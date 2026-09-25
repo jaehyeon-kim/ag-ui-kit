@@ -1,0 +1,55 @@
+name: Pipeline
+
+# Started by hand only for now: no runs on push or pull request.
+on:
+  workflow_dispatch:
+
+# Read-only by default, so a pull request build cannot write to the repository.
+permissions:
+  contents: read
+
+# A new push to a pull request supersedes the run already going for it, so the older
+# run is cancelled rather than finishing work nobody reads. Pushes to main always
+# complete, because cancel-in-progress is limited to pull requests.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Linting is not version specific, so it runs once rather than in every
+  # unit-test leg, where a single hook failure would fail the matrix five times.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Run pre-commit
+        uses: pre-commit/action@v3.0.1
+
+  unit-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      # Pre-downloads the interpreter. `uv run --python` below is what selects it.
+      - name: Fetch Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Run Unit Tests
+        # --python is what selects the interpreter. `uv python install` above only
+        # downloads it, so without this every leg of the matrix would run the
+        # version in .python-version and the other four would test nothing new.
+        run: uv run --python ${{ matrix.python-version }} --with pytest-cov pytest tests/unit/ --cov=src/ag_ui_nicegui --cov-report=xml
