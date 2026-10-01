@@ -36,3 +36,7 @@ repos:
         name: mypy (ag-ui-kit-textual)
         files: ^packages/ag-ui-kit-textual/
         args: [--ignore-missing-imports]
+      - id: mypy
+        name: mypy (ag-ui-kit-server)
+        files: ^packages/ag-ui-kit-server/
+        args: [--ignore-missing-imports]

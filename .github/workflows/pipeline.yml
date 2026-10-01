@@ -54,4 +54,4 @@ jobs:
         # version in .python-version and the other four would test nothing new.
         run: >-
           uv run --python ${{ matrix.python-version }} --all-packages
-          pytest --cov=ag_ui_kit --cov=ag_ui_kit_nicegui --cov=ag_ui_kit_textual --cov-report=xml
+          pytest --cov=ag_ui_kit --cov=ag_ui_kit_nicegui --cov=ag_ui_kit_textual --cov=ag_ui_kit_server --cov-report=xml

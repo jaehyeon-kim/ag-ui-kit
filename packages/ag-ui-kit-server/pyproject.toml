@@ -1,0 +1,44 @@
+[project]
+name = "ag-ui-kit-server"
+version = "0.1.0"
+description = "Optional server for ag-ui-kit: stores each thread's events, replays them on reconnect, keeps user memories and counts usage."
+readme = "README.md"
+authors = [
+    { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
+]
+license = "MIT"
+keywords = [
+    "ag-ui",
+    "agents",
+    "server",
+    "persistence",
+    "llm",
+]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+]
+dependencies = [
+    "ag-ui-kit",
+]
+
+[tool.uv.sources]
+ag-ui-kit = { workspace = true }
+
+[project.urls]
+Repository = "https://github.com/jaehyeon-kim/ag-ui-kit"
+Issues = "https://github.com/jaehyeon-kim/ag-ui-kit/issues"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
