@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Create a report to help us improve ag-ui-nicegui
+about: Create a report to help us improve ag-ui-kit
 title: "[BUG] "
 labels: bug
 assignees: ""
@@ -35,8 +35,8 @@ If applicable, paste the full Python traceback or terminal output here:
 
 - OS: [e.g. Ubuntu 22.04, macOS Sonoma, Windows 11]
 - Python Version: [e.g. 3.12]
-- `ag-ui-nicegui` Version: [e.g. 0.1.0]
-- `nicegui` and `ag-ui-protocol` Versions: [e.g. 3.17.1 and 1.0.0]
+- Package and version: [e.g. ag-ui-kit-nicegui 0.1.0]
+- `ag-ui-protocol`, and `nicegui` or `textual` versions: [e.g. 1.0.0 and 3.17.1]
 
 ## **Additional context**
 

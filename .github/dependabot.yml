@@ -6,8 +6,8 @@ updates:
     schedule:
       interval: "weekly"
 
-  # Automate Python dependency updates via pyproject.toml
-  - package-ecosystem: "pip"
+  # Automate Python dependency updates through the workspace's uv.lock
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"

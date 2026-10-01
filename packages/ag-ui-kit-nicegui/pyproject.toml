@@ -1,0 +1,45 @@
+[project]
+name = "ag-ui-kit-nicegui"
+version = "0.1.0"
+description = "NiceGUI front end for ag-ui-kit: streamed chat, tool cards, generative UI and approval in the browser."
+readme = "README.md"
+authors = [
+    { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
+]
+license = "MIT"
+keywords = [
+    "ag-ui",
+    "nicegui",
+    "agents",
+    "generative-ui",
+    "llm",
+]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Software Development :: User Interfaces",
+]
+dependencies = [
+    "ag-ui-kit",
+    "nicegui>=3.17.1",
+]
+
+[tool.uv.sources]
+ag-ui-kit = { workspace = true }
+
+[project.urls]
+Repository = "https://github.com/jaehyeon-kim/ag-ui-kit"
+Issues = "https://github.com/jaehyeon-kim/ag-ui-kit/issues"
+
+[build-system]
+requires = ["uv_build>=0.9.16,<0.12.0"]
+build-backend = "uv_build"

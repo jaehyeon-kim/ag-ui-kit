@@ -52,4 +52,6 @@ jobs:
         # --python is what selects the interpreter. `uv python install` above only
         # downloads it, so without this every leg of the matrix would run the
         # version in .python-version and the other four would test nothing new.
-        run: uv run --python ${{ matrix.python-version }} --with pytest-cov pytest tests/unit/ --cov=src/ag_ui_nicegui --cov-report=xml
+        run: >-
+          uv run --python ${{ matrix.python-version }} --all-packages
+          pytest --cov=ag_ui_kit --cov=ag_ui_kit_nicegui --cov=ag_ui_kit_textual --cov-report=xml

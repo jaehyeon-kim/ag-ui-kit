@@ -20,7 +20,19 @@ repos:
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     # Must match the mypy floor in pyproject.toml dev dependencies, for the same reason.
+    # One hook per package: each has a tests folder, and one mypy run over all of
+    # them fails on modules that share a name.
     rev: v2.3.1
     hooks:
       - id: mypy
+        name: mypy (ag-ui-kit)
+        files: ^packages/ag-ui-kit/
+        args: [--ignore-missing-imports]
+      - id: mypy
+        name: mypy (ag-ui-kit-nicegui)
+        files: ^packages/ag-ui-kit-nicegui/
+        args: [--ignore-missing-imports]
+      - id: mypy
+        name: mypy (ag-ui-kit-textual)
+        files: ^packages/ag-ui-kit-textual/
         args: [--ignore-missing-imports]

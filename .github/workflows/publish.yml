@@ -1,8 +1,18 @@
 name: Publish to PyPI
 
 # Started by hand only for now: publishing a release does not run it.
+# Each run publishes one package, chosen when the run is started.
 on:
   workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        required: true
+        type: choice
+        options:
+          - ag-ui-kit
+          - ag-ui-kit-nicegui
+          - ag-ui-kit-textual
 
 jobs:
   pypi-publish:
@@ -24,7 +34,7 @@ jobs:
         run: uv python install 3.10
 
       - name: Build Wheel and sdist
-        run: uv build
+        run: uv build --package ${{ inputs.package }}
 
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

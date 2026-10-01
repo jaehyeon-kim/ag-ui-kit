@@ -1,46 +1,7 @@
-[project]
-name = "ag-ui-nicegui"
-version = "0.1.0"
-description = "A Python AG-UI client that renders agent events with NiceGUI."
-readme = "README.md"
-authors = [
-    { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
-]
-keywords = [
-    "ag-ui",
-    "nicegui",
-    "agents",
-    "generative-ui",
-    "llm",
-]
-requires-python = ">=3.10"
-classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
-    "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
-    "Topic :: Software Development :: Libraries :: Python Modules",
-    "Topic :: Software Development :: User Interfaces",
-]
-dependencies = [
-    "ag-ui-protocol>=1.0.0",
-    "httpx>=0.28.1",
-    "nicegui>=3.17.1",
-]
-
-[project.urls]
-Repository = "https://github.com/jaehyeon-kim/ag-ui-nicegui"
-Issues = "https://github.com/jaehyeon-kim/ag-ui-nicegui/issues"
-
-[build-system]
-requires = ["uv_build>=0.9.16,<0.12.0"]
-build-backend = "uv_build"
+# The workspace root: it holds the shared development tools, and no package of its own.
+# Each package under packages/ is built and released on its own.
+[tool.uv.workspace]
+members = ["packages/*"]
 
 [dependency-groups]
 dev = [
@@ -50,3 +11,8 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.16.9",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+# Each package has its own tests folder, so test files can share names across packages.
+addopts = "--import-mode=importlib"
