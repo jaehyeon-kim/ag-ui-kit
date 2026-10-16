@@ -30,7 +30,7 @@ classifiers = [
 ]
 dependencies = [
     "ag-ui-kit",
-    "nicegui>=3.17.1",
+    "nicegui>=3.18.0",
 ]
 
 [tool.uv.sources]
