@@ -278,16 +278,14 @@ uv run --all-extras python -m examples.shop_operations.terminal
 The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka if it is not running." and approves the start. This output is from the test of the example, which replays the answers of odctl and runs desflow without Kafka:
 
 ```text
-┃ Send an hour of orders with 3 packers to Kafka, and start Kafka if
-┃ it is not running.
+┃ Send an hour of orders with 3 packers to Kafka, and start Kafka if it
+┃ is not running.
 
 ✓ Ask services
 
     No container is running.
 
-✓ Ps ▸
-
-  Kafka is not running.
+✓ Services agent: done ▸
 
 ✓ Start services ▸
 
@@ -310,9 +308,7 @@ The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka 
     kafka-ui   running             8086
     karapace   running   healthy   8081
 
-✓ Ps ▸
-
-  Kafka is running at 127.0.0.1:9092.
+✓ Services agent: done ▸
 
 ✓ Ask simulation
 
@@ -325,9 +321,7 @@ The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka 
     Orders in Kafka
     Read them in Kafka UI at http://127.0.0.1:8086, topic sim-events.
 
-✓ Used 3 tools ▸
-
-  An order waits 0.95 seconds with 3 packers.
+✓ Simulation agent: done ▸
 
   The events of 2086 orders are in the topic sim-events.
 ```

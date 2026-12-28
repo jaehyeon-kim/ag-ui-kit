@@ -812,5 +812,6 @@ def test_every_entry_point_has_the_same_options() -> None:
     own = {"theme": None, "parts": None}
     assert options(terminal.ChatApp.__init__) == {**expected, **own}
     assert options(terminal.run) == {**expected, **own}
-    server = {"host": "127.0.0.1", "port": 8080, "show": True}
+    # A page has many users, so it takes a function that names one
+    server = {"host": "127.0.0.1", "port": 8080, "show": True, "user": None}
     assert options(web.run) == {**expected, **look, **server}

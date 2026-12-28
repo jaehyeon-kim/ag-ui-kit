@@ -1076,13 +1076,14 @@ Raises:
 ### ChatApp
 
 ```text
-ChatApp(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
+ChatApp(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 
-A chat with one agent in the terminal.
+A chat in the terminal.
 
 Args:
-    agent (str | Agent): Address of an AG-UI agent, or an agent such as
-        `ScriptedAgent`.
+    agent (str | Agent | Agents): Address of an AG-UI agent, or an agent such as
+        `ScriptedAgent`. For several agents to choose from, a mapping of a name and
+        an agent, which starts with the first one.
     title (str | None): Title of the chat. Without it, the name the agent gives.
     cards (ComponentRegistry | None): Functions that turn a result, a state or an
         activity into a card.
@@ -1105,6 +1106,13 @@ Args:
         bad, with the session. Without it, no rating is asked for.
     on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
         card, for example to report it.
+    conversations (ConversationStore | None): Where to keep the conversation and the
+        earlier ones, which Ctrl+L lists. Without it, nothing is kept.
+    user (str): Whose conversations these are. The chat shows no others.
+    attachments (Attachments | None): Which files the user may send. Without it,
+        none.
+    commands (Iterable[Command]): What the user can start with a slash in the
+        message box.
     theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
         light theme that Ctrl+T switches between.
     parts (Parts | None): Functions of the session that return a Textual widget for a
@@ -1125,9 +1133,14 @@ Members:
     action_scroll_chat(way: Literal['up', 'down']) -> None: Go one page through the chat.
     action_focus_next() -> None: Go to the next control. The first one is in the question that waits.
     action_help_quit() -> None: Say which key quits, because Ctrl+C does not.
+    action_quit() -> None: Close the chat, and save what a run has brought so far.
     action_retry() -> None: Start the run again that ended with an error.
     action_newest_message() -> None: Go to the end of the chat, and follow the answer again.
     action_to_answer() -> None: Go to the newest answer, or from an answer to the one before it.
+    action_to_own_message() -> None: Go to the newest message that the user can change, or to the one before it.
+    action_add_files() -> None: Open the line for the path of a file.
+    action_show_conversations() -> None: Show the conversations that the chat keeps.
+    action_show_agents() -> None: Show the agents to choose from.
     action_to_message() -> None: Go back to the message box.
     action_stop_run() -> None: Stop the agent's run.
     action_switch_theme() -> None: Change between the dark and the light theme.
@@ -1177,13 +1190,14 @@ Returns:
 ### run
 
 ```text
-run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
+run(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 
 Open a chat with an agent in the terminal, until the user quits.
 
 Args:
-    agent (str | Agent): Address of an AG-UI agent, or an agent such as
-        `ScriptedAgent`.
+    agent (str | Agent | Agents): Address of an AG-UI agent, or an agent such as
+        `ScriptedAgent`. For several agents to choose from, a mapping of a name and an
+        agent, which starts with the first one.
     title (str | None): Title of the chat. Without it, the name the agent gives.
     cards (ComponentRegistry | None): Functions that turn a result, a state or an
         activity into a card.
@@ -1206,6 +1220,12 @@ Args:
         with the session. Without it, no rating is asked for.
     on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
         card, for example to report it.
+    conversations (ConversationStore | None): Where to keep the conversation and the
+        earlier ones, which Ctrl+L lists. Without it, nothing is kept.
+    user (str): Whose conversations these are. The chat shows no others.
+    attachments (Attachments | None): Which files the user may send. Without it, none.
+    commands (Iterable[Command]): What the user can start with a slash in the message
+        box.
     theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
         theme that Ctrl+T switches between.
     parts (Parts | None): Functions of the session that return a Textual widget for a

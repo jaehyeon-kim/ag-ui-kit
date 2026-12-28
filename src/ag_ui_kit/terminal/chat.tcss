@@ -29,11 +29,26 @@ Screen { background: $background; }
 /* The user on a quiet ground, the agent as plain text */
 .item.message { max-width: 100; }
 .item.message > .said {
+    height: auto;
     background: $panel;
     border-left: heavy $secondary;
     padding: 0 1;
 }
 .item.message > SafeMarkdown { padding: 0 0 0 2; }
+
+.item.message > .said > .file { color: $text-muted; }
+.item.message:focus > .said { border-left: heavy $border; background: $primary 20%; }
+.item.message > .edit-note { color: $text-warning; padding: 0 2; }
+
+/* The work of a sub-agent stands below its line, behind a thin one */
+.item.subagent > .about { color: $text-muted; padding-left: 2; }
+.item.subagent > .work {
+    height: auto;
+    margin: 1 0 0 0;
+    border-left: solid $border-blurred 60%;
+    padding: 0 0 0 1;
+}
+.item.subagent > .work > .item:last-child { margin-bottom: 0; }
 
 /* A tool call is one quiet line, with its card below it */
 .item > .item-line { color: $text-muted; }
@@ -50,9 +65,9 @@ FoldLine:focus { color: $foreground; text-style: bold; background: $panel; }
 .item.-grouped.-last { margin: 0 0 1 2; }
 
 /* The answer that the keys act on */
-.item.message:focus { border-left: heavy $border; }
-.item.message:focus > SafeMarkdown { padding: 0 0 0 1; }
-.item.message:focus > .rating { padding-left: 1; }
+AnswerView.item.message:focus { border-left: heavy $border; }
+AnswerView.item.message:focus > SafeMarkdown { padding: 0 0 0 1; }
+AnswerView:focus > .rating { padding-left: 1; }
 .rating { color: $text-muted; padding-left: 2; }
 .item > .card { background: $surface; padding: 1 2; margin-left: 2; }
 .item.tool > .card { margin: 1 0 0 2; }
@@ -93,7 +108,54 @@ RetryButton:focus { text-style: bold reverse; }
 #status.-running, #status.-waiting { display: block; }
 #status.-waiting { color: $text-warning; }
 
-#message {
+/* What goes with the next message, above its box */
+#waiting, #files, #path { padding: 0 3; }
+#waiting, #files { height: auto; }
+.lines-title { color: $text-muted; padding-left: 1; }
+BoxLine {
+    height: 1;
+    padding: 0 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+    border-left: none;
+}
+BoxLine:hover { background: $panel; }
+BoxLine:focus { background: $primary 30%; text-style: bold; }
+#path > Input { background: $panel; padding: 0 1; }
+.choices { max-height: 8; background: $surface; padding: 0 1; }
+.choices > .option-list--option-highlighted {
+    background: $primary 30%;
+    color: $foreground;
+    text-style: none;
+}
+#commands { margin: 0 3; width: 1fr; }
+
+/* The lists over the chat */
+.over { background: $background; }
+.over-title { height: 1; padding: 0 4; background: $surface; text-style: bold; }
+.over-note { padding: 1 4 0 4; color: $text-muted; }
+.over > OptionList {
+    height: 1fr;
+    margin: 1 2;
+    padding: 0 0;
+    background: $background;
+    scrollbar-size-vertical: 1;
+}
+.over > OptionList:focus { background-tint: transparent; }
+.over > OptionList > .option-list--option { padding: 0 2; }
+.over > OptionList > .option-list--option-highlighted {
+    background: $primary 30%;
+    color: $foreground;
+    text-style: bold;
+}
+#change { height: auto; padding: 0 4; }
+#change > * { margin-bottom: 1; }
+#change Input { background: $panel; padding: 0 1; }
+#change Button { width: auto; min-width: 0; margin-right: 1; padding: 0 1; background: $panel; }
+#change Button.-danger { color: $text-error; }
+#change Button:focus { text-style: bold reverse; }
+
+#message, EditBox {
     height: auto;
     min-height: 3;
     max-height: 8;
@@ -101,7 +163,8 @@ RetryButton:focus { text-style: bold reverse; }
     border: round $border-blurred;
     background: $background;
 }
-#message:focus { border: round $border; }
+#message:focus, EditBox:focus { border: round $border; }
+EditBox { margin: 0; }
 
 .-narrow .items { padding: 1 1 0 1; }
 .-narrow #title { padding: 0 3; }

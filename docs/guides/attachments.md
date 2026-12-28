@@ -6,18 +6,24 @@ This guide lets the customers of the shop send a photo or a PDF file with their 
 
 A chat takes no files until you pass `Attachments`, which says which ones it takes:
 
-```python title="docs/snippets/attachments/example.py:attachments" hl_lines="1 2 3 6"
+```python title="docs/snippets/attachments/example.py:attachments"
 photos = Attachments(
     types=["image/*", "application/pdf"], max_size=2_000_000, max_count=3
 )
-
-if __name__ in {"__main__", "__mp_main__"}:
-    web.run(agent, title="Shop Assistant", attachments=photos)
+options = {"title": "Shop Assistant", "attachments": photos}
 ```
 
-The message box then has a button that opens the files of the computer. The user can also drop files on the box, or paste a picture into it. The files stand in the box until the message is sent, and the cross at each one removes it.
+With `web.run(agent, **options)`, the message box has a button that opens the files of the computer. The user can also drop files on the box, or paste a picture into it. The files stand in the box until the message is sent, and the cross at each one removes it.
 
-![The user drops a photo of a parcel on the message box, where it appears as a small picture, and sends it with a question. The photo stands above the message, and the agent answers](../assets/moving/attachments-web.gif)
+With `terminal.run(agent, **options)`, Ctrl+P opens a line for the path of a file, and lists the files that fit to what is typed. Up and Down choose one, Tab writes it, and Enter adds it. A terminal that writes the path of a dropped file fills in the line too. The added files stand above the message box. Shift+Tab goes to them, and Delete removes one. In the message, the terminal shows a file by its name and size, and a picture too.
+
+=== "Web"
+
+    ![The user drops a photo of a parcel on the message box, where it appears as a small picture, and sends it with a question. The photo stands above the message, and the agent answers](../assets/moving/attachments-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user types the start of a file name, takes the photo of a parcel from the list, and sends it with a message. The agent answers](../assets/moving/attachments-terminal.gif)
 
 | Field | Default | What it limits |
 |---|---|---|
@@ -45,7 +51,7 @@ Whether the model reads them is a matter of the model, and one that does not end
 
 An agent can say in its capabilities what it takes, under `multimodal.input`. With [`capabilities_url`](connect-an-agent.md#give-the-agent-as-an-object), the chat asks for them:
 
-- **None of your `types`:** the button is grey, and a click on it says that the agent takes no files.
+- **None of your `types`:** the button is grey, and a click on it says that the agent takes no files. In the terminal, Ctrl+P says so.
 - **Some of them:** a file of another type is refused with its name.
 - **Nothing said:** the chat sends the files.
 
@@ -54,5 +60,6 @@ An agent can say in its capabilities what it takes, under `multimodal.input`. Wi
 [`docs/snippets/attachments/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/attachments/example.py) holds the chat with a scripted agent, and [`parcel.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/attachments/parcel.png) is a picture to try it with:
 
 ```bash
-uv run --all-extras python docs/snippets/attachments/example.py
+uv run --all-extras python docs/snippets/attachments/example.py web
+uv run --all-extras python docs/snippets/attachments/example.py terminal
 ```

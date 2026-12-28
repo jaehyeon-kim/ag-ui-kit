@@ -204,7 +204,7 @@ commands = [
 ]
 ```
 
-The arrow keys choose a command, Enter or Tab writes it into the box, and Escape closes the list. Enter after a full name runs it. A text with an unknown name, such as a path, is sent as it is. When a command fails, the page says which one, what the user typed is back in the box, and `on_error` gets the error.
+The arrow keys choose a command, Enter or Tab writes it into the box, and Escape closes the list. Enter after a full name runs it. A text with an unknown name, such as a path, is sent as it is. When a command fails, the chat says which one, what the user typed is back in the box, and `on_error` gets the error.
 
 `suggestions` takes a list, or [a function of the session](shared-state.md#offer-messages-that-fit-the-state). An async function may take its time, for example to ask a small model:
 

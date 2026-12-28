@@ -6,21 +6,25 @@ A chat forgets its messages when the page or the program ends. This guide lets t
 
 `ConversationStore` takes the path of a file and creates it when it does not exist. Pass the store as `conversations`:
 
-```python title="docs/snippets/conversations/example.py:store" hl_lines="1 7"
-store = ConversationStore("conversations.db")
-
-if __name__ in {"__main__", "__mp_main__"}:
-    web.run(
-        agent,
-        title="Shop Assistant",
-        conversations=store,
-        suggestions=["Which orders are late?", "What sold best this week?"],
-    )
+```python title="docs/snippets/conversations/example.py:store" hl_lines="3"
+options = {
+    "title": "Shop Assistant",
+    "conversations": ConversationStore("conversations.db"),
+    "suggestions": ["Which orders are late?", "What sold best this week?"],
+}
 ```
 
-The list beside the chat holds the conversations, with the latest one first. On a narrow window it opens with the button in the title bar.
+`web.run(agent, **options)` shows the conversations in a list beside the chat, with the latest one first. On a narrow window it opens with the button in the title bar. After `terminal.run(agent, **options)`, Ctrl+L shows the list in place of the chat.
 
-![The user opens an earlier conversation from the list beside the chat, asks one more question in it, and starts a new conversation](../assets/moving/conversations-web.gif)
+=== "Web"
+
+    ![The user opens an earlier conversation from the list beside the chat, asks one more question in it, and starts a new conversation](../assets/moving/conversations-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user opens the list of conversations, goes on with an earlier one, and starts a new one from the list](../assets/moving/conversations-terminal.gif)
+
+In the terminal, Enter opens the chosen conversation, and the last line names the keys for the rest.
 
 - **New conversation** starts an empty chat, and keeps the one before.
 - **The title** is the first message, until the user gives another one with Rename.
@@ -57,7 +61,7 @@ The function has to return a name that a visitor cannot choose. With a header, a
 - The login replaces a header of this name that comes from outside.
 - The page can be reached only through the login.
 
-`web.chat` takes the name itself as `user`, because your own page already knows who opened it.
+`web.chat` takes the name itself as `user`, because your own page already knows who opened it. `terminal.run` takes the name too, for a file that several people share.
 
 ## Two Windows on One Conversation
 
@@ -81,7 +85,8 @@ A conversation can end with a question, such as whether to [cancel an order](app
 [`docs/snippets/conversations/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/conversations/example.py) holds the first chat. Ask something, stop the program and start it again to find the conversation in the list:
 
 ```bash
-uv run --all-extras python docs/snippets/conversations/example.py
+uv run --all-extras python docs/snippets/conversations/example.py web
+uv run --all-extras python docs/snippets/conversations/example.py terminal
 ```
 
 [`docs/snippets/conversations/users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/conversations/users.py) holds the chat with users.

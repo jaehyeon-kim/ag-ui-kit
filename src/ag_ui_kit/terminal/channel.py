@@ -23,6 +23,7 @@ from ag_ui_kit.client.items import (
     MessageItem,
     NoticeItem,
     ReasoningItem,
+    SubagentItem,
     ToolGroup,
     ToolItem,
 )
@@ -31,6 +32,7 @@ from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
 from ag_ui_kit.client.tools import as_text
 from ag_ui_kit.models import Card, Fields
+from ag_ui_kit.terminal.box import EditBox, MessageBox, file_lines
 from ag_ui_kit.terminal.cards import (
     CardButton,
     CardSelect,
@@ -119,6 +121,11 @@ class Conversation(VerticalScroll):
         """Whether newer lines stand below what the user sees."""
         return self.max_scroll_y - self.scroll_y > 1
 
+    def on_resize(self) -> None:
+        """Stay at the end, which Textual looks for with the size before the change."""
+        if self.is_anchored and not self._anchor_released:
+            self.scroll_end(animate=False)
+
     def watch_scroll_y(self, old_value: float, new_value: float) -> None:
         """
         Offer the way to the newest message once the user scrolled away from it.
@@ -140,6 +147,16 @@ class FoldLine(Static, can_focus=True):
 
     class Toggled(Message):
         """The user opened or closed the line."""
+
+        def __init__(self, line: "FoldLine") -> None:
+            """
+            Hold the line.
+
+            Args:
+                line (FoldLine): The line.
+            """
+            super().__init__()
+            self.line = line
 
     def __init__(self, *, classes: str = "item-line") -> None:
         """
@@ -174,7 +191,7 @@ class FoldLine(Static, can_focus=True):
         if self.can_focus:
             self.is_open = not self.is_open
             self.write(self._text)
-            self.post_message(self.Toggled())
+            self.post_message(self.Toggled(self))
 
 
 class RetryButton(Button):
@@ -256,7 +273,9 @@ class ItemView(VerticalGroup):
         widgets: list[Widget] = []
         native = self._native()
         if isinstance(item, MessageItem):
-            widgets.append(Static(content(item.text), classes="said"))
+            lines = [Static(content(item.text))] if item.text else []
+            lines += file_lines(item.attachments)
+            widgets.append(VerticalGroup(*lines, classes="said"))
         elif isinstance(item, ToolItem):
             widgets.append(Static(_tool_line(item, labels), classes="item-line"))
             if item.status == "failed" and item.text:
@@ -382,6 +401,71 @@ class AnswerView(ItemView, can_focus=True):
         )
 
 
+class SaidView(ItemView, can_focus=True):
+    """A message of the user, which can be changed."""
+
+    item: MessageItem
+
+    def __init__(
+        self, item: MessageItem, session: ChatSession, components: ComponentRegistry
+    ) -> None:
+        """
+        Prepare the place of a message, and its key.
+
+        Args:
+            item (MessageItem): The message.
+            session (ChatSession): The chat, with its texts.
+            components (ComponentRegistry): The Textual widgets to draw in place of cards.
+        """
+        super().__init__(item, session, components)
+        self._bindings.bind("enter", "edit", plain(session.labels.edit))
+        self._bindings.bind("ctrl+b", "app.to_own_message", show=False)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """
+        Offer to change the message only while the agent does not work.
+
+        Args:
+            action (str): The name of the action.
+            parameters (tuple[object, ...]): Its parameters.
+
+        Returns:
+            bool | None: Whether the action can run now.
+        """
+        if action == "edit":
+            return self.session.can_edit(self.item) and not self.query(EditBox)
+        return True
+
+    async def action_edit(self) -> None:
+        """Put a box in place of the message, and say what a change removes."""
+        box = EditBox(self.item.text, self.labels)
+        note = Static(content(self.labels.edit_note), classes="edit-note")
+        self.query_one(".said").display = False
+        await self.mount_all([box, note])
+        box.focus()
+
+    @on(EditBox.Cancelled)
+    async def _leave(self, event: EditBox.Cancelled) -> None:
+        event.stop()
+        await self._end_edit()
+        self.focus()
+
+    @on(MessageBox.Submitted)
+    async def _save(self, event: MessageBox.Submitted) -> None:
+        event.stop()
+        text = self.query_one(EditBox).text
+        if text.strip() and self.session.can_edit(self.item):
+            await self._end_edit()
+        # Otherwise the session says why not, and the text stays in its box
+        self.post_message(
+            Conversation.Asked(lambda: self.session.edit(self.item.id, text))
+        )
+
+    async def _end_edit(self) -> None:
+        await self.remove_children("EditBox, .edit-note")
+        self.query_one(".said").display = True
+
+
 class FoldView(ItemView):
     """A tool call without a card, or reasoning: one line that opens."""
 
@@ -489,6 +573,69 @@ class GroupLine(FoldLine):
         await self.remove()
 
 
+class SubagentView(ItemView):
+    """A sub-agent: one line with what it does now, which opens to its work."""
+
+    item: SubagentItem
+
+    def __init__(
+        self, item: SubagentItem, session: ChatSession, components: ComponentRegistry
+    ) -> None:
+        """
+        Prepare the place of a sub-agent.
+
+        Args:
+            item (SubagentItem): The sub-agent.
+            session (ChatSession): The chat, with its texts.
+            components (ComponentRegistry): Not used, because a sub-agent has no card.
+        """
+        super().__init__(item, session, components)
+        self.work = VerticalGroup(classes="work")
+        """The place of its items."""
+        self._head = FoldLine()
+        self._head.is_open = True
+        self._about = Static(classes="about")
+        self._reason = Static(classes="reason")
+        # A line that the user has opened or closed stays so
+        self._is_chosen = False
+
+    def compose(self) -> ComposeResult:
+        """
+        Put the work below the line.
+
+        Yields:
+            Widget: The line, the description, the reason of a failure and the work.
+        """
+        yield self._head
+        yield self._about
+        yield self._reason
+        yield self.work
+
+    async def show(self) -> None:
+        """Show what the sub-agent does now. Its work closes once it is done."""
+        if not self._is_chosen:
+            self._head.is_open = self.item.status != "done"
+        self._place()
+
+    @on(FoldLine.Toggled)
+    def _toggle(self, event: FoldLine.Toggled) -> None:
+        # The lines of its work report here too
+        if event.line is self._head:
+            event.stop()
+            self._is_chosen = True
+            self._place()
+
+    def _place(self) -> None:
+        item = self.item
+        has_work = bool(self.work.children)
+        text = _status_line(item.status, self.labels.subagent_line(item), "")
+        self._head.write(text, opens=has_work or bool(item.description or item.text))
+        for line, words in ((self._about, item.description), (self._reason, item.text)):
+            line.update(content(words))
+            line.display = self._head.is_open and bool(words)
+        self.work.display = self._head.is_open and has_work
+
+
 class TerminalChannel(Channel):
     """Draws a chat in a Textual app. The app mounts `view` and passes its clicks on."""
 
@@ -516,6 +663,7 @@ class TerminalChannel(Channel):
         self.view = Conversation(welcome or self._greeting, id="conversation")
         self._views: dict[int, ItemView] = {}
         self._groups: dict[int, GroupLine] = {}
+        self._subagents: dict[str, SubagentView] = {}
 
     def _greeting(self) -> Widget:
         labels = self.session.labels
@@ -558,15 +706,24 @@ class TerminalChannel(Channel):
         self.view.add_class("-started")
         view = self._view_of(item)
         self._views[id(item)] = view
-        await self.view.items.mount(view)
+        owner = self._subagents.get(item.subagent)
+        await (owner.work if owner else self.view.items).mount(view)
+        if isinstance(view, SubagentView):
+            self._subagents[item.id] = view
         await view.show()
+        if owner:
+            await owner.show()
         await self._group_calls()
         return view
 
     def _view_of(self, item: Item) -> ItemView:
         """Choose the widget for an item."""
+        if isinstance(item, SubagentItem):
+            return SubagentView(item, self.session, self.components)
         if isinstance(item, MessageItem) and item.role != "user":
             return AnswerView(item, self.session, self.components)
+        if isinstance(item, MessageItem) and not item.subagent:
+            return SaidView(item, self.session, self.components)
         kind = ItemView
         if isinstance(item, ReasoningItem) or (
             isinstance(item, ToolItem)
@@ -587,7 +744,9 @@ class TerminalChannel(Channel):
                 continue
             if key not in self._groups:
                 self._groups[key] = GroupLine()
-                await self.view.items.mount(self._groups[key], before=views[0])
+                around = views[0].parent
+                assert isinstance(around, VerticalGroup)
+                await around.mount(self._groups[key], before=views[0])
             self._groups[key].hold(group, views, self.session.labels)
 
     async def update(self, ref: ItemView, item: Item) -> None:
@@ -624,8 +783,15 @@ class TerminalChannel(Channel):
         """
         await ref.end_stream()
         self._views.pop(id(ref.item), None)
+        if self._subagents.get(ref.item.id) is ref:
+            del self._subagents[ref.item.id]
         await self._group_calls()
         await ref.remove()
+        if owner := self._subagents.get(ref.item.subagent):
+            await owner.show()
+        if not self._views:
+            # The greeting of a new conversation
+            self.view.remove_class("-started")
 
     def decode_interaction(
         self, payload: Button.Pressed | Select.Changed
@@ -678,7 +844,8 @@ def _look(item: Item) -> tuple[Any, ...]:
     if isinstance(item, NoticeItem):
         return (item.text, item.retry)
     if isinstance(item, MessageItem | ReasoningItem):
-        return (item.text, item.done)
+        files = item.attachments if isinstance(item, MessageItem) else ()
+        return (item.text, item.done, files)
     return ()
 
 

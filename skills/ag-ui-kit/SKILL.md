@@ -99,7 +99,7 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 | `theme` | colours: a `web.Theme`, or in the terminal a `Theme` of Textual, or a dark and a light one |
 | `parts` | functions of the session that draw the `title`, the `welcome` or a `footer` with the toolkit |
 
-In place of one agent, the web channel takes a mapping, `{"Shop": "http://127.0.0.1:8000", "Operations": "http://127.0.0.1:8001"}`, and the user chooses in the title bar. `headers` goes to all of them, so agents with different tokens are given as `HttpAgent(address, headers=...)`. The work of a sub-agent appears under its name when the agent sends the `SUBAGENT_*` events: in LangGraph and Strands with `subagent_visibility="attributed"`.
+In place of one agent, both channels take a mapping, `{"Shop": "http://127.0.0.1:8000", "Operations": "http://127.0.0.1:8001"}`, and the user chooses in the title bar, or with Ctrl+G in the terminal. `headers` goes to all of them, so agents with different tokens are given as `HttpAgent(address, headers=...)`. The work of a sub-agent appears under its name when the agent sends the `SUBAGENT_*` events: in LangGraph and Strands with `subagent_visibility="attributed"`.
 
 Allow only the `types` of files that the agent's model reads. Files reach the model through the AG-UI integration of each framework; the one of CrewAI passes images only.
 

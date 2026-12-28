@@ -5,29 +5,45 @@ import os
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, ClassVar, Literal, get_args
+from typing import Any, Literal, get_args
 
-from textual import events, on
+from textual import on
 from textual.app import App, ComposeResult
-from textual.binding import Binding, BindingType
 from textual.containers import HorizontalGroup, VerticalGroup
-from textual.message import Message
 from textual.theme import Theme
 from textual.timer import Timer
 from textual.widget import Widget
-from textual.widgets import Button, Footer, Select, Static, TextArea
-from textual.widgets._footer import FooterKey
+from textual.widgets import Button, Select, Static
 
 from ag_ui_kit.channels import Delivery
-from ag_ui_kit.client import Agent, ChatSession, FrontendTool
+from ag_ui_kit.client import (
+    Agent,
+    Attachment,
+    Attachments,
+    ChatSession,
+    Command,
+    ConversationStore,
+    FrontendTool,
+    NotSentError,
+)
 from ag_ui_kit.client.errors import AgUiKitError
+from ag_ui_kit.client.items import WaitingMessage
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import (
     ActionHandler,
+    Agents,
     ErrorHandler,
     MessageHandler,
     Suggestions,
+)
+from ag_ui_kit.terminal.box import (
+    BoxLine,
+    Choices,
+    FileLine,
+    MessageBox,
+    PathBox,
+    WaitingLine,
 )
 from ag_ui_kit.terminal.cards import CardButton, CardSelect
 from ag_ui_kit.terminal.channel import (
@@ -35,8 +51,10 @@ from ag_ui_kit.terminal.channel import (
     Conversation,
     ItemView,
     RetryButton,
+    SaidView,
     TerminalChannel,
 )
+from ag_ui_kit.terminal.lists import AgentScreen, HistoryScreen, KeyLine
 from ag_ui_kit.terminal.text import content, plain
 from ag_ui_kit.terminal.theme import first_theme, next_theme, themes_of
 
@@ -69,57 +87,8 @@ class _SuggestionLine(HorizontalGroup):
         super().__init__(Static("›", classes="sign"), _Suggestion(text))
 
 
-class MessageBox(TextArea):
-    """The box for a message, which keeps the lines of a pasted text."""
-
-    # A message has a few lines, so these keys move through the chat
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("pageup", "app.scroll_chat('up')", show=False),
-        Binding("pagedown", "app.scroll_chat('down')", show=False),
-    ]
-
-    class Submitted(Message):
-        """The user pressed Enter."""
-
-    def on_key(self, event: events.Key) -> None:
-        """
-        Send with Enter, and start a new line with Ctrl+J.
-
-        Args:
-            event (events.Key): The key that the user pressed.
-        """
-        if event.key == "enter":
-            event.prevent_default()
-            event.stop()
-            self.post_message(self.Submitted())
-        elif event.key == "ctrl+j":
-            event.prevent_default()
-            event.stop()
-            self.insert("\n")
-
-
-class _KeyLine(Footer):
-    """The keys with their names. A narrow window leaves out whole ones, but never Quit."""
-
-    async def recompose(self) -> None:
-        """Draw the keys that work now, as far as there is room."""
-        await super().recompose()
-        self._fit()
-
-    def on_resize(self) -> None:
-        """Choose again when the window gets another size."""
-        self._fit()
-
-    def _fit(self) -> None:
-        keys = list(self.query(FooterKey))
-        room = self.size.width - sum(key.render().cell_len for key in keys[-1:])
-        for key in keys[:-1]:
-            room -= key.render().cell_len
-            key.display = room >= 0
-
-
 class ChatApp(App[None]):
-    """A chat with one agent in the terminal."""
+    """A chat in the terminal."""
 
     # The whole path, because Textual looks for a name beside the file of a subclass
     CSS_PATH = Path(__file__).with_name("chat.tcss")
@@ -131,7 +100,7 @@ class ChatApp(App[None]):
 
     def __init__(
         self,
-        agent: str | Agent,
+        agent: str | Agent | Agents,
         *,
         title: str | None = None,
         cards: ComponentRegistry | None = None,
@@ -146,6 +115,10 @@ class ChatApp(App[None]):
         message_actions: Mapping[str, MessageHandler] | None = None,
         on_rating: MessageHandler | None = None,
         on_error: ErrorHandler | None = None,
+        conversations: ConversationStore | None = None,
+        user: str = "",
+        attachments: Attachments | None = None,
+        commands: Iterable[Command] = (),
         theme: Theme | Sequence[Theme] | None = None,
         parts: Parts | None = None,
     ) -> None:
@@ -153,8 +126,9 @@ class ChatApp(App[None]):
         Prepare the chat. `run` of the app opens it.
 
         Args:
-            agent (str | Agent): Address of an AG-UI agent, or an agent such as
-                `ScriptedAgent`.
+            agent (str | Agent | Agents): Address of an AG-UI agent, or an agent such as
+                `ScriptedAgent`. For several agents to choose from, a mapping of a name and
+                an agent, which starts with the first one.
             title (str | None): Title of the chat. Without it, the name the agent gives.
             cards (ComponentRegistry | None): Functions that turn a result, a state or an
                 activity into a card.
@@ -177,6 +151,13 @@ class ChatApp(App[None]):
                 bad, with the session. Without it, no rating is asked for.
             on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
                 card, for example to report it.
+            conversations (ConversationStore | None): Where to keep the conversation and the
+                earlier ones, which Ctrl+L lists. Without it, nothing is kept.
+            user (str): Whose conversations these are. The chat shows no others.
+            attachments (Attachments | None): Which files the user may send. Without it,
+                none.
+            commands (Iterable[Command]): What the user can start with a slash in the
+                message box.
             theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
                 light theme that Ctrl+T switches between.
             parts (Parts | None): Functions of the session that return a Textual widget for a
@@ -204,6 +185,9 @@ class ChatApp(App[None]):
             self.theme = first_theme(self._themes, self.console.color_system)
         self._spinner: Timer | None = None
         self._frame = 0
+        self._files: list[Attachment] = []
+        self._offered: list[str] = []
+        self._last_status = "idle"
         self.session = ChatSession(
             agent,
             title=title,
@@ -219,9 +203,14 @@ class ChatApp(App[None]):
             message_actions=message_actions,
             on_rating=on_rating,
             on_error=on_error,
+            conversations=conversations,
+            user=user,
+            attachments=attachments,
+            commands=commands,
         )
         self.labels = self.session.labels
         """The texts of the interface."""
+        self._shown_thread = self.session.thread_id
         self._bind_keys()
         draw = self._parts.get("welcome")
         self.channel = TerminalChannel(
@@ -239,12 +228,16 @@ class ChatApp(App[None]):
             ("escape", "to_message", labels.back),
             ("ctrl+r", "retry", labels.try_again),
             ("ctrl+n", "newest_message", labels.newest_message),
+            ("ctrl+b", "to_own_message", labels.edit),
+            ("ctrl+p", "add_files", labels.attach),
+            ("ctrl+l", "show_conversations", labels.conversations),
+            ("ctrl+g", "show_agents", labels.agent),
             ("ctrl+o", "to_answer", labels.answers),
             ("ctrl+t", "switch_theme", labels.switch_theme),
             ("ctrl+q", "quit", labels.quit),
         ):
             self._bindings.bind(key, action, plain(text), priority=key == "ctrl+q")
-        # While the agent works or waits, nothing else has the focus and takes them
+        # While a question waits, nothing else has the focus and takes them
         for key, way in (("pageup", "up"), ("pagedown", "down")):
             self._bindings.bind(key, f"scroll_chat('{way}')", show=False)
 
@@ -262,14 +255,20 @@ class ChatApp(App[None]):
         yield self.channel.view
         yield VerticalGroup(id="suggestions")
         yield Static(id="status")
+        yield VerticalGroup(id="waiting")
+        yield VerticalGroup(id="files")
+        yield PathBox(self.session, id="path")
+        commands = Choices(id="commands")
+        yield commands
         yield MessageBox(
-            placeholder=plain(self.labels.placeholder),
+            placeholder=self.labels.placeholder,
             id="message",
-            highlight_cursor_line=False,
+            find_commands=self.session.find_commands,
+            choices=commands,
         )
         if "footer" in self._parts:
             yield self._parts["footer"](self.session)
-        yield _KeyLine()
+        yield KeyLine()
 
     def on_mount(self) -> None:
         """Start to draw the chat."""
@@ -285,39 +284,107 @@ class ChatApp(App[None]):
 
     @on(Conversation.StatusChanged)
     async def _show_status(self, event: Conversation.StatusChanged) -> None:
-        """Lock the message box while the agent works, and offer the suggestions."""
+        """Show what the chat does now, what waits, and the suggestions."""
         if not self.is_running:
             # The user quit while this message waited, and the widgets are gone
             return
+        # The session may have gone on since, and a later message tells what it does then
+        status = event.status
         self._show_title()
+        self._show_line(status)
+        box = self.query_one("#message", MessageBox)
+        is_new, self._last_status = status != self._last_status, status
+        chat = self.default_screen
+        if status == "waiting":
+            if chat.focused is box:
+                # Textual would go to the first line of the chat
+                chat.set_focus(None)
+            box.disabled = True
+            self.query_one("#path", PathBox).close()
+        else:
+            was_locked, box.disabled = box.disabled, False
+            # What had the focus goes away with the run that starts, such as a button
+            if was_locked or (is_new and status == "running"):
+                box.focus()
+        is_other = self._shown_thread != self.session.thread_id
+        self._shown_thread = self.session.thread_id
+        if is_other:
+            # What had the focus belongs to the conversation before
+            box.focus()
+            self.action_newest_message()
+        if self.session.waiting and (status == "idle" or is_other):
+            # The run failed or was stopped, or the messages were meant for another
+            # conversation, so the user decides what becomes of them
+            message = self.session.take_waiting()
+            await self._put_into_box(message.text, message.attachments)
+        await self._draw_waiting()
+        await self._draw_suggestions(event.suggestions if status == "idle" else [])
+        if isinstance(self.screen, HistoryScreen):
+            self.screen.follow()
+        self.refresh_bindings()
+
+    def _show_line(self, status: str) -> None:
+        """Say above the message box that the agent works, or waits for an answer."""
         line = self.query_one("#status", Static)
         waits = fill(self.labels.waiting, key=_STOP_KEY)
-        line.update(content(waits if event.status == "waiting" else ""))
-        line.set_class(event.status == "running", "-running")
-        line.set_class(event.status == "waiting", "-waiting")
+        line.update(content(waits if status == "waiting" else ""))
+        line.set_class(status == "running", "-running")
+        line.set_class(status == "waiting", "-waiting")
         if self._spinner is not None:
             self._spin()
-            if event.status == "running":
+            if status == "running":
                 self._spinner.resume()
             else:
                 self._spinner.pause()
-        self.refresh_bindings()
+
+    async def _draw_waiting(self) -> None:
+        """Draw the messages that go out when the run ends."""
+        place = self.query_one("#waiting")
+        shown = [line.message for line in place.query(WaitingLine)]
+        if shown == self.session.waiting:
+            return
+        lines: list[Widget] = [
+            WaitingLine(message, self.labels) for message in self.session.waiting
+        ]
+        if lines:
+            title = Static(content(self.labels.waiting_messages), classes="lines-title")
+            lines.insert(0, title)
+        await self._replace(place, lines)
+
+    async def _draw_files(self) -> None:
+        """Draw the files that go with the next message."""
+        lines = [FileLine(file, self.labels) for file in self._files]
+        await self._replace(self.query_one("#files"), lines)
+
+    async def _draw_suggestions(self, suggestions: list[str]) -> None:
+        """Offer messages, unless the same ones are there already."""
+        if suggestions != self._offered:
+            self._offered = suggestions
+            lines = [_SuggestionLine(text) for text in suggestions]
+            await self._replace(self.query_one("#suggestions"), lines)
+
+    async def _replace(self, place: Widget, lines: Sequence[Widget]) -> None:
+        """Draw lines anew. The message box takes the focus of one that goes away."""
+        focused = self.default_screen.focused
+        if focused is not None and place in focused.ancestors:
+            self.query_one("#message").focus()
+        await place.remove_children()
+        await place.mount_all(lines)
+
+    async def _put_into_box(self, text: str, files: Iterable[Attachment]) -> None:
+        """Put a message before what the user has typed and added already."""
         box = self.query_one("#message", MessageBox)
-        unlocked = box.disabled and event.status == "idle"
-        if event.status == "running":
-            # Textual would go to the first line of the chat when the button goes away
-            self.screen.set_focus(None)
-        box.disabled = event.status != "idle"
-        if unlocked:
-            box.focus()
-        bar = self.query_one("#suggestions")
-        await bar.remove_children()
-        if event.status == "idle":
-            await bar.mount_all([_SuggestionLine(text) for text in event.suggestions])
+        box.write("\n\n".join(part for part in (text, box.text) if part))
+        if files := list(files):
+            self._files[:0] = files
+            await self._draw_files()
 
     def _show_title(self) -> None:
         # The agent may give its name with its capabilities
-        self.title = plain(self.session.title)
+        names = [self.session.title]
+        if len(self.session.agent_names) > 1 and self.session.agent_name not in names:
+            names.append(self.session.agent_name)
+        self.title = plain(" · ".join(names))
         for line in self.query("#title").results(Static):
             line.update(content(self.title))
 
@@ -343,16 +410,30 @@ class ChatApp(App[None]):
             bool | None: Whether the action can run now.
         """
         if action == "stop_run":
-            return self.session.status != "idle"
+            on_line = isinstance(self.focused, BoxLine)
+            return self.session.status != "idle" and not on_line
         if action == "to_message":
             on_box = isinstance(self.focused, MessageBox)
-            return self.session.status == "idle" and not on_box
+            # While the agent works, the same key stops it
+            can_leave = isinstance(self.focused, BoxLine)
+            return can_leave or (self.session.status == "idle" and not on_box)
         if action == "retry":
             return self.session.status == "idle" and bool(self.query(RetryButton))
         if action == "newest_message":
             return self.channel.view.is_behind
         if action == "to_answer":
-            return bool(self.query(AnswerView))
+            return bool(self._answers())
+        if action == "to_own_message":
+            return bool(self._own_messages())
+        if action == "add_files":
+            is_open = any(path.display for path in self.query("#path"))
+            waits = self.session.status == "waiting"
+            return self.session.attachments is not None and not (is_open or waits)
+        if action == "show_conversations":
+            return self.session.conversations is not None
+        if action == "show_agents":
+            has_choice = len(self.session.agent_names) > 1
+            return has_choice and self.session.status != "running"
         if action == "switch_theme":
             return next_theme(self._themes, self.theme) != self.theme
         return True
@@ -361,9 +442,64 @@ class ChatApp(App[None]):
     def _send_message(self) -> None:
         box = self.query_one("#message", MessageBox)
         text = box.text.strip()
-        if text and self.session.status == "idle":
+        # While a question is open, the box is locked
+        if (text or self._files) and self.session.status != "waiting":
+            files, self._files = tuple(self._files), []
             box.clear()
-            self.ask(text)
+            self.action_newest_message()
+            self._do(self._enter(text, files))
+
+    async def _enter(self, text: str, files: tuple[Attachment, ...]) -> None:
+        """Pass a message or a command on, and put back what was not sent."""
+        if files:
+            await self._draw_files()
+        try:
+            is_sent = await self.session.enter(text, files)
+        except NotSentError:
+            await self._put_into_box(text, files)
+            raise
+        if not is_sent:
+            await self._put_into_box("", files)
+
+    @on(PathBox.Chosen)
+    async def _add_file(self, event: PathBox.Chosen) -> None:
+        self._files.append(event.file)
+        await self._draw_files()
+        self._close_path()
+
+    @on(PathBox.Closed)
+    def _close_path(self) -> None:
+        self.query_one("#message").focus()
+        self.query_one("#path", PathBox).close()
+        self.refresh_bindings()
+
+    @on(BoxLine.Removed)
+    async def _remove_line(self, event: BoxLine.Removed) -> None:
+        line = event.line
+        if isinstance(line, WaitingLine):
+            self._do(self._take_back(line.message, to_change=False))
+        elif isinstance(line, FileLine):
+            # Two equal files are two entries, so compare the object
+            self._files = [file for file in self._files if file is not line.file]
+            await self._draw_files()
+
+    @on(WaitingLine.Changed)
+    def _change_waiting(self, event: WaitingLine.Changed) -> None:
+        self._do(self._take_back(event.line.message, to_change=True))
+
+    async def _take_back(self, message: WaitingMessage, *, to_change: bool) -> None:
+        """Take back a message that waits, so that it is not sent while the user types."""
+        taken = await self.session.take_back(message.id)
+        self.query_one("#message").focus()
+        if to_change:
+            await self._put_into_box(taken.text, taken.attachments)
+
+    @on(Choices.OptionSelected, "#commands")
+    def _take_command(self, event: Choices.OptionSelected) -> None:
+        """Write the command that the user clicked."""
+        box = self.query_one("#message", MessageBox)
+        box.write(f"{self.query_one('#commands', Choices).chosen} ")
+        box.focus()
 
     @on(Button.Pressed)
     def _press_button(self, event: Button.Pressed) -> None:
@@ -426,17 +562,26 @@ class ChatApp(App[None]):
     def action_focus_next(self) -> None:
         """Go to the next control. The first one is in the question that waits."""
         if self.focused is None and self.session.status == "waiting":
-            for question in self.query(".item.approval.-open").results(ItemView):
-                for control in question.query("*"):
-                    if control.focusable:
-                        control.focus()
-                        return
+            for control in self.screen.focus_chain:
+                if any(
+                    isinstance(a, ItemView) and a.has_class("-open")
+                    for a in control.ancestors
+                ):
+                    control.focus()
+                    return
         super().action_focus_next()
 
     def action_help_quit(self) -> None:
         """Say which key quits, because Ctrl+C does not."""
         text = fill(self.labels.press_to_quit, key=_QUIT_KEY)
         self.notify(plain(text), markup=False)
+
+    async def action_quit(self) -> None:
+        """Close the chat, and save what a run has brought so far."""
+        # Textual ends its workers first, and the run could not draw its end any more
+        await self._delivery.stop()
+        await self.session.close()
+        self.exit()
 
     def action_retry(self) -> None:
         """Start the run again that ended with an error."""
@@ -448,9 +593,46 @@ class ChatApp(App[None]):
 
     def action_to_answer(self) -> None:
         """Go to the newest answer, or from an answer to the one before it."""
-        answers = list(self.query(AnswerView))
-        place = answers.index(self.focused) if self.focused in answers else 0
-        answers[place - 1].focus()
+        self._go_back_in(self._answers())
+
+    def _answers(self) -> list[AnswerView]:
+        """The answers of the agent itself, because the work of a sub-agent can be closed."""
+        return [view for view in self.query(AnswerView) if not view.item.subagent]
+
+    def action_to_own_message(self) -> None:
+        """Go to the newest message that the user can change, or to the one before it."""
+        self._go_back_in(self._own_messages())
+
+    def _own_messages(self) -> Sequence[Widget]:
+        """The messages that wait, and otherwise the sent ones."""
+        if waiting := list(self.query(WaitingLine)):
+            return waiting
+        views = self.query(SaidView)
+        return [view for view in views if self.session.can_edit(view.item)]
+
+    def _go_back_in(self, places: Sequence[Widget]) -> None:
+        """Go to the last of some places, or from one of them to the one before it."""
+        now = next((n for n, place in enumerate(places) if place is self.focused), 0)
+        places[now - 1].focus()
+
+    def action_add_files(self) -> None:
+        """Open the line for the path of a file."""
+        if not self.session.takes_files:
+            text = plain(self.labels.files_unsupported)
+            self.notify(text, severity="warning", markup=False)
+            return
+        path = self.query_one("#path", PathBox)
+        path.count = len(self._files) + 1
+        path.open()
+        self.refresh_bindings()
+
+    def action_show_conversations(self) -> None:
+        """Show the conversations that the chat keeps."""
+        self.push_screen(HistoryScreen(self.session, self._do))
+
+    def action_show_agents(self) -> None:
+        """Show the agents to choose from."""
+        self.push_screen(AgentScreen(self.session, self._do))
 
     def action_to_message(self) -> None:
         """Go back to the message box."""
@@ -484,7 +666,7 @@ class ChatApp(App[None]):
 
 
 def run(
-    agent: str | Agent,
+    agent: str | Agent | Agents,
     *,
     title: str | None = None,
     cards: ComponentRegistry | None = None,
@@ -499,6 +681,10 @@ def run(
     message_actions: Mapping[str, MessageHandler] | None = None,
     on_rating: MessageHandler | None = None,
     on_error: ErrorHandler | None = None,
+    conversations: ConversationStore | None = None,
+    user: str = "",
+    attachments: Attachments | None = None,
+    commands: Iterable[Command] = (),
     theme: Theme | Sequence[Theme] | None = None,
     parts: Parts | None = None,
 ) -> None:
@@ -506,8 +692,9 @@ def run(
     Open a chat with an agent in the terminal, until the user quits.
 
     Args:
-        agent (str | Agent): Address of an AG-UI agent, or an agent such as
-            `ScriptedAgent`.
+        agent (str | Agent | Agents): Address of an AG-UI agent, or an agent such as
+            `ScriptedAgent`. For several agents to choose from, a mapping of a name and an
+            agent, which starts with the first one.
         title (str | None): Title of the chat. Without it, the name the agent gives.
         cards (ComponentRegistry | None): Functions that turn a result, a state or an
             activity into a card.
@@ -530,6 +717,12 @@ def run(
             with the session. Without it, no rating is asked for.
         on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
             card, for example to report it.
+        conversations (ConversationStore | None): Where to keep the conversation and the
+            earlier ones, which Ctrl+L lists. Without it, nothing is kept.
+        user (str): Whose conversations these are. The chat shows no others.
+        attachments (Attachments | None): Which files the user may send. Without it, none.
+        commands (Iterable[Command]): What the user can start with a slash in the message
+            box.
         theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
             theme that Ctrl+T switches between.
         parts (Parts | None): Functions of the session that return a Textual widget for a
@@ -556,6 +749,10 @@ def run(
         message_actions=message_actions,
         on_rating=on_rating,
         on_error=on_error,
+        conversations=conversations,
+        user=user,
+        attachments=attachments,
+        commands=commands,
         theme=theme,
         parts=parts,
     ).run()

@@ -1,6 +1,8 @@
-"""Keeps the conversations of a chat in a file, and lists them beside it."""
+"""Keeps the conversations of a chat in a file. Run it with `web` or `terminal`."""
 
-from ag_ui_kit import ConversationStore, ScriptedAgent, web
+import sys
+
+from ag_ui_kit import ConversationStore, ScriptedAgent
 from ag_ui_kit.client.scripted import say
 
 
@@ -14,13 +16,19 @@ def answer(run_input):
 agent = ScriptedAgent([answer], repeat=True)
 
 # --8<-- [start:store]
-store = ConversationStore("conversations.db")
-
-if __name__ in {"__main__", "__mp_main__"}:
-    web.run(
-        agent,
-        title="Shop Assistant",
-        conversations=store,
-        suggestions=["Which orders are late?", "What sold best this week?"],
-    )
+options = {
+    "title": "Shop Assistant",
+    "conversations": ConversationStore("conversations.db"),
+    "suggestions": ["Which orders are late?", "What sold best this week?"],
+}
 # --8<-- [end:store]
+
+if __name__ == "__main__":
+    if sys.argv[1] == "web":
+        from ag_ui_kit import web
+
+        web.run(agent, **options)
+    else:
+        from ag_ui_kit import terminal
+
+        terminal.run(agent, **options)

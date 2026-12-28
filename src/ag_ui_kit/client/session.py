@@ -356,6 +356,8 @@ class ChatSession:
         self._goes_on = False
         self._listeners: list[SessionListener] = []
         self._task: asyncio.Task[None] | None = None
+        # What must not stay half done, such as saving a run that ended
+        self._endings: set[asyncio.Task[None]] = set()
         self._inside: Callable[[], AbstractContextManager[Any]] = nullcontext
         """What the functions of the application run in. A page sets it, so that a front-end
         tool or `on_error` can use its toolkit."""
@@ -1060,6 +1062,10 @@ class ChatSession:
         if self._task is not None and not self._task.done():
             self._task.cancel()
             await asyncio.wait({self._task})
+            # Whoever started the run now begins to save it, and a program may end after this
+            await asyncio.sleep(0)
+        while self._endings:
+            await asyncio.wait(self._endings)
 
     # Runs
 
@@ -1119,6 +1125,8 @@ class ChatSession:
                 await work
 
         task = asyncio.create_task(inside())
+        self._endings.add(task)
+        task.add_done_callback(self._endings.discard)
         try:
             await asyncio.shield(task)
         except asyncio.CancelledError:
@@ -1135,8 +1143,12 @@ class ChatSession:
         try:
             if task.cancelled():
                 await self._cancel_questions()
-                await self._end_open_items()
-                await self._notify("info", self.labels.stopped)
+                try:
+                    await self._end_open_items()
+                    await self._notify("info", self.labels.stopped)
+                except Exception:  # noqa: BLE001
+                    # A window that closes draws nothing, and the run is saved all the same
+                    _log.exception("the end of a stopped run could not be shown")
             elif error is not None and not is_refused:
                 try:
                     await self._end_open_items()

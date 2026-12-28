@@ -6,16 +6,30 @@ This guide puts the Shop Assistant and an agent for the operations of the shop i
 
 Pass a mapping of names and agents in place of one agent. An agent is an address or an object, as everywhere else:
 
-```python title="docs/snippets/several-agents/example.py:agents" hl_lines="1 4"
+```python title="docs/snippets/several-agents/example.py:agents" hl_lines="1 8 12"
 agents = {"Shop Assistant": shop, "Operations": operations}
+options = {"suggestions": ["Which orders are late?", "Why is the shop slow?"]}
 
-if __name__ in {"__main__", "__mp_main__"}:
-    web.run(agents, suggestions=["Which orders are late?", "Why is the shop slow?"])
+if __name__ == "__main__":
+    if sys.argv[1] == "web":
+        from ag_ui_kit import web
+
+        web.run(agents, **options)
+    else:
+        from ag_ui_kit import terminal
+
+        terminal.run(agents, **options)
 ```
 
-The title bar then holds a list of the names. The chat starts with the first one.
+The chat starts with the first one. In the web page, the title bar holds a list of the names. In the terminal, Ctrl+G opens it, and the title shows the open agent.
 
-![The user chooses Operations in the title bar and asks why the shop is slow. Two sub-agents work one after the other, each under its name, before the answer](../assets/moving/several-agents-web.gif)
+=== "Web"
+
+    ![The user chooses Operations in the title bar and asks why the shop is slow. Two sub-agents work one after the other, each under its name, before the answer](../assets/moving/several-agents-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user chooses Operations from the list of agents and asks why the shop is slow. Two sub-agents work one after the other, each under its name, before the answer](../assets/moving/several-agents-terminal.gif)
 
 - **Each agent has its own conversation**, with its own messages, shared state and `thread_id`. It learns nothing of the others.
 - **A change of agent** is possible whenever no run goes on. An approval that is open stays open until the user comes back.
@@ -42,7 +56,7 @@ agents = {
 An agent can give a part of its work to another agent. When it says so with the `SUBAGENT_*` events of AG-UI, the chat needs no code. It puts the messages, tool calls, cards and approvals of a sub-agent below a line with its name:
 
 - The line is open while the sub-agent works, waits for the user or has failed.
-- It closes when the sub-agent is done. A click opens it again.
+- It closes when the sub-agent is done. A click opens it again, or Enter in the terminal.
 - Two sub-agents that work at the same time have a line each.
 
 The agent has to send these events. This is how to set it up:
@@ -89,5 +103,6 @@ In `session.items`, a sub-agent is an item of the kind `subagent`. The items of 
 [`docs/snippets/several-agents/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/several-agents/example.py) holds both agents and the chat, and needs no other program:
 
 ```bash
-uv run --all-extras python docs/snippets/several-agents/example.py
+uv run --all-extras python docs/snippets/several-agents/example.py web
+uv run --all-extras python docs/snippets/several-agents/example.py terminal
 ```

@@ -1,6 +1,8 @@
-"""Lets the user send photos and PDF files to the agent of a shop."""
+"""Lets the user send photos and PDF files. Run it with `web` or `terminal`."""
 
-from ag_ui_kit import Attachments, ScriptedAgent, web
+import sys
+
+from ag_ui_kit import Attachments, ScriptedAgent
 from ag_ui_kit.client.scripted import say
 
 
@@ -19,7 +21,15 @@ agent = ScriptedAgent([look], repeat=True, delay=0.05)
 photos = Attachments(
     types=["image/*", "application/pdf"], max_size=2_000_000, max_count=3
 )
-
-if __name__ in {"__main__", "__mp_main__"}:
-    web.run(agent, title="Shop Assistant", attachments=photos)
+options = {"title": "Shop Assistant", "attachments": photos}
 # --8<-- [end:attachments]
+
+if __name__ == "__main__":
+    if sys.argv[1] == "web":
+        from ag_ui_kit import web
+
+        web.run(agent, **options)
+    else:
+        from ag_ui_kit import terminal
+
+        terminal.run(agent, **options)

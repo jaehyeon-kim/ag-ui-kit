@@ -145,7 +145,7 @@ def cancel_order(arguments: dict[str, Any]) -> Card:
 
 ## Keep the Conversations
 
-In the browser, the chat keeps its conversations in the file `shop_assistant.db` and lists them beside the chat, as [Conversations](../guides/conversations.md) shows:
+Both channels keep the conversations in the file `shop_assistant.db`, as [Conversations](../guides/conversations.md) shows. This is the web page:
 
 ```python title="examples/shop_assistant/web.py:run" hl_lines="6"
 if __name__ in {"__main__", "__mp_main__"}:
