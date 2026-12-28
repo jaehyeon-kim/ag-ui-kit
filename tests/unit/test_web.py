@@ -207,7 +207,7 @@ async def test_tools_and_state_are_drawn_as_cards() -> None:
         await user.should_see("1 late")
         await user.should_see(ui.table)
         (table,) = _elements(user, ui.table)
-        assert table.rows == [{"key": 0, "0": 1042, "1": "cancelled"}]
+        assert table.rows == [{"key": 0, "0": 1042, "0-text": "1042", "1": "cancelled"}]
         (tool,) = _elements(user, ui.expansion)
         assert tool.text == "Count: done"
         # The name of the function and the arguments are in the details
@@ -437,6 +437,16 @@ async def test_a_column_is_drawn_by_what_it_holds() -> None:
             ("right", "agk-cell-number"),
             ("left", "agk-cell-long"),
         ]
+
+
+async def test_a_number_of_a_table_keeps_its_form() -> None:
+    """The browser gets the text of a number, because it would write 59.0 as 59."""
+    table = Table(columns=["Packers", "Used"], rows=[[2, 88.6], [3, 59.0], ["?", None]])
+    async with _open(lambda: web.draw_card(Card(widgets=[table]))) as user:
+        (drawn,) = _elements(user, ui.table)
+        assert [row["1"] for row in drawn.rows] == [88.6, 59.0, None]
+        assert [row.get("1-text") for row in drawn.rows] == ["88.6", "59.0", None]
+        assert "1-text" in drawn.columns[1][":format"]
 
 
 async def test_only_a_box_with_several_lines_grows() -> None:
