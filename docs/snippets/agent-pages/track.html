@@ -43,10 +43,11 @@
   <script>
     // MCP Apps speaks JSON-RPC: a message with an id is a request, and one without is a notice
     const open = new Map();
+    let last = 0;
     const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
     const ask = (method, params) =>
       new Promise((resolve, reject) => {
-        const id = open.size + 1;
+        const id = (last += 1);
         open.set(id, { resolve, reject });
         send({ id, method, params });
       });
@@ -65,14 +66,17 @@
     };
     const wear = ({ theme, styles }) => {
       const { style } = document.documentElement;
-      style.colorScheme = theme;
-      for (const [name, value] of Object.entries(styles.variables)) style.setProperty(name, value);
+      if (theme) style.colorScheme = theme;
+      for (const [name, value] of Object.entries(styles?.variables ?? {})) {
+        style.setProperty(name, value);
+      }
     };
 
     addEventListener("message", ({ source, data }) => {
       if (source !== parent) return;
       if (open.has(data.id)) {
         const { resolve, reject } = open.get(data.id);
+        open.delete(data.id);
         return data.error ? reject(data.error) : resolve(data.result);
       }
       if (data.method === "ui/notifications/tool-input") order = data.params.arguments.order;

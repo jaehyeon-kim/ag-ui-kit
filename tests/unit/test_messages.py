@@ -190,7 +190,7 @@ async def test_a_waiting_message_waits_for_an_open_question() -> None:
 
 
 async def test_a_waiting_message_and_a_front_end_error() -> None:
-    """A listener that fails leaves the message in the list."""
+    """A listener that fails to draw the message does not lose it: it is in the chat."""
     agent = ScriptedAgent([say("Yes.")], repeat=True, delay=0.002)
     session = ChatSession(agent)
 
@@ -209,6 +209,8 @@ async def test_a_waiting_message_and_a_front_end_error() -> None:
     with pytest.raises(RuntimeError, match="cannot draw it"):
         await run
     assert session.status == "idle"
+    assert not session.waiting
+    assert [m.content for m in session.messages] == ["One", "Yes.", "Two"]
 
 
 async def test_a_changed_message_is_saved(tmp_path: Path) -> None:
