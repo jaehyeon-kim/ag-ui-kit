@@ -25,7 +25,13 @@ def link_local_addresses(html: str) -> str:
     Returns:
         str: The HTML with every bare inline-code `http://127.0.0.1` address linked.
     """
-    return _LOCAL.sub(r'<a href="\1" rel="nofollow"><code>\1</code></a>', html)
+
+    def link(found: re.Match[str]) -> str:
+        # In code a quotation mark stands as it is, and it would end the attribute
+        address = found[1].replace('"', "&quot;")
+        return f'<a href="{address}" rel="nofollow">{found[0]}</a>'
+
+    return _LOCAL.sub(link, html)
 
 
 def on_page_content(html, page, config, files):

@@ -36,6 +36,9 @@ def _repository_paths() -> set[str]:
     )
     paths = set()
     for line in listed.stdout.splitlines():
+        # Git lists a moved file until the move is staged
+        if not (ROOT / line).exists():
+            continue
         parts = line.split("/")
         for start in range(len(parts)):
             for end in range(start + 1, len(parts) + 1):

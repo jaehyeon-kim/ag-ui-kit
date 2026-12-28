@@ -138,6 +138,8 @@ def test_half_a_pair_is_shown(extra: list[str], tmp_path: Path) -> None:
     for command, file in (("validate", card), ("check", stream)):
         result = _run(command, file, *extra)
         assert result.exit_code == 1, result.exception
+        # Any other error has the same exit code here
+        assert isinstance(result.exception, SystemExit)
         assert result.stdout
 
 

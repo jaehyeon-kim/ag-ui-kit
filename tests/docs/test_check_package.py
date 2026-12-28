@@ -55,7 +55,18 @@ def test_a_folder_with_an_old_build(tmp_path):
     """The upload takes every file of the folder, so an old one must not be there."""
     _build(tmp_path, check_package.sources())
     (tmp_path / "ag_ui_kit-0.0.9.tar.gz").write_text("")
-    assert "must hold one wheel and one source archive" in _run(tmp_path).stderr
+    done = _run(tmp_path)
+    assert done.returncode == 1
+    assert "must hold one wheel and one source archive" in done.stderr
+
+
+def test_archives_of_two_builds(tmp_path):
+    """A wheel must not go to PyPI with the source of another version."""
+    _build(tmp_path, check_package.sources())
+    (tmp_path / "ag_ui_kit-0.1.0.tar.gz").rename(tmp_path / "ag_ui_kit-0.2.0.tar.gz")
+    done = _run(tmp_path)
+    assert done.returncode == 1
+    assert "are not of one build" in done.stderr
 
 
 @pytest.mark.parametrize(
@@ -64,6 +75,8 @@ def test_a_folder_with_an_old_build(tmp_path):
         ("[License](LICENSE) and ![x](docs/x.png)", ["LICENSE", "docs/x.png"]),
         ('<img src="docs/x.png"> [here](#install)', ["docs/x.png"]),
         ("```md\n[in code](a.md)\n```\n[Docs](https://example.com)", []),
+        ("[Write](mailto:a@example.com)", []),
+        ("[Guide][g]\n\n[g]: docs/a.md\n[h]: <https://x.org>", ["docs/a.md"]),
     ],
 )
 def test_relative_links(text, links):

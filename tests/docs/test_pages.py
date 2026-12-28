@@ -128,3 +128,5 @@ def test_local_addresses_become_nofollow_links():
         "<code>http://127.0.0.1:8080</code></a>" in out
     )
     assert "<code>127.0.0.1:&lt;port&gt;</code>" in out
+    quoted = hook.link_local_addresses('<code>http://127.0.0.1/?a="b"</code>')
+    assert 'href="http://127.0.0.1/?a=&quot;b&quot;"' in quoted
