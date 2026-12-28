@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from nicegui import ElementFilter, ui
+from nicegui import ElementFilter, app, ui
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import (
@@ -517,7 +517,13 @@ async def test_a_reload_keeps_the_conversation(tmp_path: Path) -> None:
         await user.should_see("Hello.")
         _send(user, "Hi")
         await user.should_see("Again.")
-        user.tab_id = "another tab"
+        first, user.tab_id = user.tab_id, "another tab"
+        await user.open("/")
+        await user.should_see("Shop")
+        await user.should_not_see("Hello.")
+        # What NiceGUI does for a tab that the user duplicates
+        await app.storage._create_tab_storage("a copy", first)
+        user.tab_id = "a copy"
         await user.open("/")
         await user.should_see("Shop")
         await user.should_not_see("Hello.")

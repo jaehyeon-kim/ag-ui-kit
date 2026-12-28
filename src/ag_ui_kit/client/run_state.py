@@ -266,8 +266,11 @@ class RunState:
             return parent
         # A message of another role with that id cannot hold calls, so the call names its own
         taken = parent is not None or event.parent_message_id is None
+        message_id = event.tool_call_id if taken else str(event.parent_message_id)
+        while self.find(message_id) is not None:
+            message_id = f"{message_id}-call"
         created = AssistantMessage(
-            id=event.tool_call_id if taken else str(event.parent_message_id),
+            id=message_id,
             subagent_run_id=event.subagent_run_id,
         )
         self.messages.append(created)
@@ -397,6 +400,12 @@ def _patched(value: Any, operations: list[Any], what: str, warn: Warn) -> Any:
                     f"a patch nests the {what} deeper than {MAX_JSON_DEPTH} levels"
                 )
             changed = operation.apply(changed, in_place=True)
+        # Many patches that are small one by one could fill the memory
+        if _measure(changed)[0] > MAX_EVENT_SIZE:
+            raise StreamError(
+                f"a patch makes the {what} longer than {MAX_EVENT_SIZE} characters, the "
+                "limit"
+            )
         return changed
     except (
         jsonpatch.JsonPatchException,

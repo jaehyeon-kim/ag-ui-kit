@@ -175,3 +175,19 @@ async def test_only_web_and_mail_links_open(address, opens):
         markdown.post_message(SafeMarkdown.LinkClicked(markdown, address))
         await pilot.pause()
     assert app.opened == ([address] if opens else [])
+
+
+async def test_markdown_that_is_changed_later_holds_no_control_sign():
+    class MarkdownApp(App[None]):
+        def compose(self):
+            yield SafeMarkdown("One.")
+
+    app = MarkdownApp()
+    async with app.run_test(size=(80, 10)) as pilot:
+        markdown = app.query_one(SafeMarkdown)
+        await markdown.append("\n\nTwo\x1b[31m.")
+        assert "\x1b" not in markdown.source
+        await markdown.update("Three\x1b[31m.")
+        assert "\x1b" not in markdown.source
+        await pilot.pause()
+        assert "Three" in screen_text(app)

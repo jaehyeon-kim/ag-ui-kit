@@ -86,7 +86,9 @@ class HttpAgent:
             AgentError: The address does not start with http:// or https://.
         """
         for address in (url, capabilities_url):
-            if address is not None and not address.startswith(("http://", "https://")):
+            if address is not None and not address.lower().startswith(
+                ("http://", "https://")
+            ):
                 raise AgentError(
                     f"the agent's address {address!r} must start with http:// or https://"
                 )

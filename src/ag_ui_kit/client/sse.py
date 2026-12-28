@@ -91,8 +91,11 @@ class _BoundedText:
             # chunk before are looked at again.
             seen = tail + chunk
             ends = [match.end() for match in _EVENT_END.finditer(seen)]
-            size = len(seen) - ends[-1] if ends else size + len(chunk)
-            if size > MAX_EVENT_SIZE:
+            # The events that end in this chunk, the first with what came of it before
+            starts = [len(tail) - size, *ends]
+            sizes = [end - start for start, end in zip(starts, [*ends, len(seen)])]
+            size = sizes[-1]
+            if max(sizes) > MAX_EVENT_SIZE:
                 raise StreamError(
                     f"one event is larger than {MAX_EVENT_SIZE} characters, the limit for "
                     "an event"

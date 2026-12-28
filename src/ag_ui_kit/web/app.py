@@ -44,7 +44,7 @@ _SEND = """(event) => {
 """Enter sends, unless it only picks a word of an input method, as for Korean or Japanese."""
 
 _SESSION = "ag_ui_kit_session"
-"""Where a browser tab keeps its conversation, so that it survives a reload of the page."""
+"""Where a browser tab keeps its id and its conversation, which survives a reload."""
 
 
 def run(
@@ -133,9 +133,12 @@ def run(
         load_styles()
         # The storage of a tab is known only once the browser has connected
         await ui.context.client.connected()
-        session = app.storage.tab.get(_SESSION)
-        if session is None:
-            session = app.storage.tab[_SESSION] = ChatSession(agent, **options)
+        # A duplicated tab gets a copy of the storage, and starts a conversation of its own
+        tab = ui.context.client.tab_id
+        owner, session = app.storage.tab.get(_SESSION, (None, None))
+        if session is None or owner != tab:
+            session = ChatSession(agent, **options)
+            app.storage.tab[_SESSION] = (tab, session)
         ui.query(".nicegui-content").classes("p-0")
         with ui.element("div").classes(f"{look.classes()} agk-page") as place:
             place.style.update(look.variables())

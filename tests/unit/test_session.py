@@ -22,6 +22,7 @@ from ag_ui.core import (
     ToolCallStartEvent,
     ToolMessage,
     ToolsCapabilities,
+    UserMessage,
 )
 
 from ag_ui_kit import (
@@ -38,6 +39,7 @@ from ag_ui_kit import (
     frontend_tool,
 )
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Delivery
+from ag_ui_kit.client import run_state
 from ag_ui_kit.client.interrupts import is_expired
 from ag_ui_kit.client.items import (
     ActivityItem,
@@ -376,6 +378,47 @@ async def test_a_schema_becomes_a_form() -> None:
     assert isinstance(entry.payload["packers"], int)
 
 
+async def test_lists_and_objects_of_a_form_are_json() -> None:
+    """The agent gets the type that it asked for, and the user hears what is wrong."""
+    fields = {
+        "to": {"type": "array", "title": "To", "default": ["é"]},
+        "options": {"type": "object"},
+    }
+    step = _interrupt(response_schema={"properties": fields})
+    agent = ScriptedAgent([step, say("Done.")])
+    session = ChatSession(agent)
+    await session.send("Go")
+    item = _last(session, ApprovalItem)
+    assert item.card.actions()[0].value == '["é"]'
+    for wrong in ("alice", '{"a": 1}', "[" * 5000):
+        await session.interact(_click(item, "submit", to=wrong))
+        assert _last(session, NoticeItem).text.startswith(
+            'To takes JSON such as ["a", "b"], not '
+        )
+    await session.interact(_click(item, "submit", to='["alice"]', options='{"a": 1}'))
+    (entry,) = agent.inputs[1].resume or []
+    assert entry.payload == {"to": ["alice"], "options": {"a": 1}}
+
+
+@pytest.mark.parametrize(
+    ("required", "shown"),
+    [
+        (["approved"], ["approve", "deny"]),
+        (["approved", "reason"], ["approved", "reason", "submit", "cancel"]),
+    ],
+)
+async def test_an_approval_that_needs_more_is_a_form(
+    required: list[str], shown: list[str]
+) -> None:
+    """The two buttons could not send the other required field."""
+    fields = {"approved": {"type": "boolean"}, "reason": {"type": "string"}}
+    step = _interrupt(response_schema={"properties": fields, "required": required})
+    session = ChatSession(ScriptedAgent([step]))
+    await session.send("Go")
+    item = _last(session, ApprovalItem)
+    assert [widget.id for widget in item.card.actions()] == shown
+
+
 async def test_a_whole_number_may_be_longer_than_a_float() -> None:
     """JSON has no limit on it."""
     step = _interrupt(response_schema={"type": "integer"})
@@ -617,6 +660,18 @@ async def test_a_call_with_the_id_of_an_earlier_one_is_named() -> None:
     assert [call.function.arguments for call in calls] == ['{"path": "a"}']
 
 
+def test_a_call_with_the_id_of_a_message_gets_a_message_of_its_own() -> None:
+    """Two messages with one id would hide the later one."""
+    question = UserMessage(id="shared", content="Hi")
+    state = run_state.RunState([question])
+    state.apply(
+        ToolCallStartEvent(tool_call_id="shared", tool_call_name="look"),
+        lambda text: None,
+    )
+    assert state.find("shared") is question
+    assert [message.id for message in state.messages] == ["shared", "shared-call"]
+
+
 async def test_a_question_cannot_take_the_place_of_an_approval() -> None:
     """An interrupt with the id of the tool's question does not answer for the tool."""
     ran: list[str] = []
@@ -678,6 +733,21 @@ async def test_a_patch_cannot_fill_the_memory() -> None:
     await session.send("Go")
     assert "longer than 8388608 characters" in _last(session, NoticeItem).text
     assert (session.state, session.status) == ({"a": 1}, "idle")
+
+
+async def test_many_small_patches_cannot_fill_the_memory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The limit holds for the state, not only for one event."""
+    monkeypatch.setattr(run_state, "MAX_EVENT_SIZE", 100)
+    text = "x" * 30
+    steps = [
+        patch_state([{"op": "add", "path": f"/k{n}", "value": text}]) for n in range(4)
+    ]
+    session = ChatSession(ScriptedAgent([[set_state({}), *steps]]))
+    await session.send("Go")
+    assert "makes the state longer than 100" in _last(session, NoticeItem).text
+    assert session.state == {"k0": text, "k1": text}
 
 
 async def test_patches_cannot_nest_the_state_without_end() -> None:
@@ -759,8 +829,10 @@ async def test_a_channel_without_edits_forgets_an_item_that_is_gone() -> None:
             assert isinstance(item, MessageItem)
             sent.append(item.text)
 
-    delivery = Delivery(ChatSession(ScriptedAgent([])), Mail())
+    session = ChatSession(ScriptedAgent([]))
+    delivery = Delivery(session, Mail())
     item = MessageItem(id="a", role="assistant", text="One")
+    session.items.append(item)
     await delivery.item_added(item)
     await delivery.item_removed(item)
     item.text = "Two"
@@ -969,6 +1041,30 @@ async def test_a_call_that_is_stated_again_after_the_approval_keeps_its_argument
     message = session.messages[1]
     assert isinstance(message, AssistantMessage) and message.tool_calls
     assert message.tool_calls[0].function.arguments == '{"order_id": 1042}'
+
+
+async def test_a_front_end_tool_waits_for_the_question_of_google_adk() -> None:
+    """The metadata names the call, which must not run before the user approves."""
+    ran = []
+
+    @frontend_tool
+    def cancel_order(order_id: int) -> str:
+        ran.append(order_id)
+        return "cancelled"
+
+    question = Interrupt(
+        id="ask-1",
+        reason="confirmation",
+        tool_call_id="ask-1",
+        metadata={"adk": {"originalFunctionCall": {"id": "call-1"}}},
+    )
+    events: list[BaseEvent | Interrupt] = [
+        *_call_events("call-1", "cancel_order", '{"order_id": 1042}'),
+        question,
+    ]
+    session = ChatSession(ScriptedAgent([Step(lambda _: events)]), tools=[cancel_order])
+    await session.send("Cancel order 1042")
+    assert (ran, session.status) == ([], "waiting")
 
 
 @pytest.mark.parametrize(

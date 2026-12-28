@@ -36,6 +36,16 @@ DIFFERENCES: dict[str, tuple[set[str], str]] = {
     "era-pinned-peer-omits-protocol-version": ({"requestAbsentPaths"}, _OLD_PEER),
 }
 
+# The specification says that an unknown role is left out. This stream holds what its reference
+# implementation does instead, and names that a gap.
+RULE_OF_THE_SPECIFICATION: dict[str, dict[str, Any]] = {
+    "unknown-enum-value-role-fatal": {
+        "outcome": "completed",
+        "warnings": ["/role"],
+        "messageCount": 1,
+    }
+}
+
 # The streams quote the validator of the TypeScript client. Pydantic says the same in other
 # words.
 ERROR_WORDS = {
@@ -108,9 +118,8 @@ async def test_stream(name: str) -> None:
     """The client does with the stream what the specification expects."""
     fixture = FIXTURES[name]
     ignored = DIFFERENCES.get(name, (set(), ""))[0]
-    expect = {
-        key: value for key, value in fixture["expect"].items() if key not in ignored
-    }
+    expected = RULE_OF_THE_SPECIFICATION.get(name, fixture["expect"])
+    expect = {key: value for key, value in expected.items() if key not in ignored}
     requests: list[Any] = []
     body = "".join(f"data: {json.dumps(event)}\n\n" for event in fixture["stream"])
 

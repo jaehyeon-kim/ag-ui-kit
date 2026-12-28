@@ -70,7 +70,8 @@ def test_run_opens_the_terminal_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
     monkeypatch.setattr(terminal, "run", seen.append)
     assert _run("run", "http://127.0.0.1:8000/").exit_code == 0
-    assert seen == ["http://127.0.0.1:8000/"]
+    assert _run("run", "HTTP://127.0.0.1:8000/A").exit_code == 0
+    assert seen == ["http://127.0.0.1:8000/", "HTTP://127.0.0.1:8000/A"]
     refused = _run("run", "127.0.0.1:8000")
     assert refused.exit_code == 2
     assert "Start it with http://" in refused.stderr

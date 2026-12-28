@@ -126,7 +126,7 @@ class Theme:
                     "them, such as Inter, sans-serif"
                 )
         if self.radius is not None and not (
-            isinstance(self.radius, int) and 0 <= self.radius <= _MAX_RADIUS
+            type(self.radius) is int and 0 <= self.radius <= _MAX_RADIUS
         ):
             raise ValueError(
                 f"radius is {self.radius!r}. Use a whole number from 0 to {_MAX_RADIUS}"
@@ -302,7 +302,11 @@ def _text_on(color: str) -> str:
 
 
 def _readable(color: str, colors: dict[str, str]) -> str:
-    """Return the shade closest to a colour that can be read on each ground of a mode."""
+    """Return the shade closest to a colour that can be read on each ground of a mode.
+
+    Raises:
+        ValueError: Not even black or white can be read on all of them.
+    """
     surface = colors["surface"]
     end = "#000000" if _luminance(surface) > 0.18 else "#ffffff"
     shade = color
@@ -310,8 +314,11 @@ def _readable(color: str, colors: dict[str, str]) -> str:
         shade = mix(end, color, step / 20)
         grounds = [colors[name] for name in _GROUNDS] + [mix(shade, surface, _TINT)]
         if min(contrast(shade, ground) for ground in grounds) >= _TEXT_CONTRAST:
-            break
-    return shade
+            return shade
+    raise ValueError(
+        f"no shade of {color} can be read on page {colors['page']}, surface {surface} and "
+        "the other grounds. Use lighter or darker ones"
+    )
 
 
 _DEFAULTS: dict[str, dict[str, str]] = {

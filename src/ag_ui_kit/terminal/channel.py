@@ -214,9 +214,9 @@ class ItemView(VerticalGroup):
         await self.end_stream()
         item = self.item
         native = self._components.find(item.kind, item.name)
-        # The chat changes the data of an item in place, so a component compares a copy
-        data = copy.deepcopy(item.data) if native else None
-        look = (_look(item), item.card, data)
+        # The chat changes the data of an item in place, and a function of the application
+        # can do so with its card, so what is compared is a copy
+        look = copy.deepcopy((_look(item), item.card, item.data if native else None))
         if self._drawn == look:
             return
         self._drawn = look
