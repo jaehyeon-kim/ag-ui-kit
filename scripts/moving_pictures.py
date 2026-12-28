@@ -440,7 +440,7 @@ async def _fetch(address: str) -> bytes:
     for _ in range(300):
         try:
             return await asyncio.to_thread(
-                lambda: urllib.request.urlopen(address).read()
+                lambda: urllib.request.urlopen(address, timeout=10).read()
             )
         except OSError:
             await asyncio.sleep(0.2)

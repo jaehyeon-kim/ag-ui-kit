@@ -116,6 +116,8 @@ def page():
         )
 ```
 
+NiceGUI signs the cookie that names the browser with the `storage_secret` of `ui.run`. On a real server, give it a secret of your own that stays the same after a restart, because whoever knows it can write the cookie of another user. [`users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/users.py) reads it from the variable `STORAGE_SECRET`, and its default is only for a first try.
+
 All users share one Python process:
 
 - **Waiting:** a function of yours that needs time, such as a front-end tool that calls another service, has to be `async`. Otherwise every chat stops until it returns.

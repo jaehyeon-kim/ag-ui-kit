@@ -1,18 +1,25 @@
 """The Local Services Agent and Shop Operations, on a stand-in for odctl's MCP server."""
 
+from types import SimpleNamespace
+
 import pytest
 from example_chat import answer, rows, session_of, tools
 from fastmcp.client.transports import StdioTransport
 from odctl_stand_in import Odctl
 from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
+from pydantic_ai.models.function import FunctionModel
 from snippet_runs import assert_on_page, screens, served
 
 from ag_ui_kit.terminal import ChatApp
 from examples.local_services_agent import agent as services
 from examples.local_services_agent import cards as services_cards
+from examples.local_services_agent.scripted import answer as services_answer
 from examples.local_services_agent.scripted import kafka_port
+from examples.models import Turn
 from examples.shop_operations import agent as operations
 from examples.shop_operations import cards as operations_cards
+from examples.shop_operations.scripted import coordinator
 
 KAFKA_QUESTION = "Is Kafka running? Start it if not."
 ORDERS_QUESTION = (
@@ -107,13 +114,31 @@ def test_a_stopped_kafka_does_not_run():
     assert kafka_port([kafka | running]) == 9092
 
 
+def test_a_kafka_without_a_port_is_not_started_again():
+    """A changed Compose file may publish no port."""
+    kafka = {"service": "kafka", "state": "running", "ports": []}
+    look = ToolReturnPart("ps", {"containers": [kafka]}, "1")
+    answer = services_answer(Turn(KAFKA_QUESTION, [look]))
+    assert answer == "Kafka is running, but it has no port on this computer."
+    report = ToolReturnPart("ask_services", SimpleNamespace(containers=[kafka]), "1")
+    answer = coordinator(Turn(ORDERS_QUESTION, [report]))
+    assert "did not send" in answer
+
+
 async def test_the_agent_cannot_call_down(odctl):
-    toolset = services.with_approval(services.odctl)
+    offered = set()
+
+    def look(messages, info):
+        offered.update(tool.name for tool in info.function_tools)
+        return ModelResponse(parts=[TextPart("Nothing to do.")])
+
     async with services.odctl:
         names = [tool.name for tool in await services.odctl.list_tools()]
     assert "down" in names
-    assert "down" not in services.TOOLS
-    assert toolset is not None
+    with services.agent.override(model=FunctionModel(look)):
+        await services.agent.run("Remove Kafka.")
+    assert offered == services.TOOLS
+    assert "down" not in offered
 
 
 async def test_operations_start_kafka_and_run_the_shop(odctl, desflow):

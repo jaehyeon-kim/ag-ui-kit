@@ -685,7 +685,8 @@ async def test_a_question_shows_a_command_in_its_own_order() -> None:
     async with _chat(agent) as user:
         _send(user, "Go")
         await user.should_see("delete knil.on")
-        assert "\u202e" not in str([e.text for e in _elements(user, ui.label)])
+        # In the text of a list, Python would write the sign as an escape
+        assert not [e for e in _elements(user, ui.label) if "\u202e" in e.text]
 
 
 async def test_calls_in_a_row_are_one_line() -> None:

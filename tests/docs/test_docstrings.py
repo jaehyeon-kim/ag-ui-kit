@@ -26,7 +26,9 @@ def _gaps(node, prefix, path, found):
         if not doc:
             found.append(f"{where}: no docstring")
         elif not isinstance(child, ast.ClassDef):
-            arguments = child.args.args + child.args.kwonlyargs
+            every = child.args
+            arguments = [*every.posonlyargs, *every.args, *every.kwonlyargs]
+            arguments += [a for a in (every.vararg, every.kwarg) if a is not None]
             named = [a.arg for a in arguments if a.arg not in ("self", "cls")]
             decorators = {ast.unparse(d) for d in child.decorator_list}
             if named and "property" not in decorators and "Args:" not in doc:

@@ -865,7 +865,12 @@ class ChatSession:
     async def _close_calls(self, reason: str) -> None:
         """Answer the calls that a stopped run left open."""
         for call in self._run_state.unanswered_calls():
-            await self._refuse(call, reason)
+            item = self._find(ToolItem, call.id)
+            if item is not None and item.status == "denied":
+                # Its agent said nothing about the call, and it still did not fail
+                await self._refuse(call, "The user denied this call.", "denied")
+            else:
+                await self._refuse(call, reason)
 
     # What the chat shows
 

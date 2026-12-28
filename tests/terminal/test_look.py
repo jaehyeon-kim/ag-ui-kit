@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 from terminal_screen import screen_text
+from textual.app import App
 from textual.theme import BUILTIN_THEMES, Theme
 
 from ag_ui_kit import Button, Card, ComponentRegistry, ScriptedAgent, Table
@@ -141,7 +142,8 @@ async def test_a_single_theme_offers_no_change():
 
 async def test_a_theme_of_the_environment_stays(monkeypatch):
     monkeypatch.setenv("TEXTUAL_THEME", "nord")
-    assert _chat([]).theme not in (DARK.name, LIGHT.name)
+    # Textual reads the variable once, when it is imported, and gives its theme to each app
+    assert _chat([]).theme == App().theme
 
 
 @pytest.mark.parametrize("theme", sorted(BUILTIN_THEMES))
@@ -256,7 +258,10 @@ async def test_a_narrow_window_leaves_out_whole_keys():
             await pilot.pause(0.2)
             line = screen_text(app).splitlines()[-1]
             keys = line.split("^q")
-            assert wide[0].startswith(keys[0].rstrip()), line
+            kept = keys[0].rstrip()
+            assert wide[0].startswith(kept), line
+            # Two spaces stand between two keys, and one inside the text of a key
+            assert wide[0].removeprefix(kept).startswith("  "), line
             assert keys[1].strip() == "Quit", line
         await pilot.resize_terminal(100, 24)
         await pilot.pause(0.2)
