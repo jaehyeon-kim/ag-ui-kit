@@ -345,6 +345,8 @@ class PathBox(VerticalGroup):
         self._bindings.bind("escape", "close", plain(session.labels.back))
         self.count = 1
         """How many files the message has with the next one."""
+        # The text that the list belongs to
+        self._listed: str | None = None
         self.display = False
 
     def compose(self) -> ComposeResult:
@@ -412,14 +414,18 @@ class PathBox(VerticalGroup):
             or not self._session.file_refusal(Path(path).name, None, 1)
         ]
         self._choices.offer([(path, content(path)) for path in fitting[:_MOST_PATHS]])
+        self._listed = begun
 
     @on(Input.Submitted)
     async def _take(self, event: Input.Submitted) -> None:
         """Open the chosen folder, or add the file."""
         event.stop()
+        if self._listed != event.value:
+            # The list still belongs to an earlier text, and would add another file
+            await self._read(event.value)
         chosen, typed = self._choices.chosen, event.value.strip()
         path = _as_typed(typed)
-        if chosen is not None and not path.is_file():
+        if chosen is not None and not os.path.isfile(path):
             if chosen.endswith(os.sep):
                 self._write(chosen)
                 return
@@ -471,7 +477,8 @@ def paths_for(begun: str) -> list[str]:
 def _as_typed(text: str) -> Path:
     """Read a path that the user typed, or that the terminal wrote for a dropped file."""
     path = _expanded(text)
-    if not path.exists():
+    # `Path.exists` raises an error for a path that is too long
+    if not os.path.exists(path):
         # A dropped file has quotes, or a backslash before each space
         try:
             words = shlex.split(text)
