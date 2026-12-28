@@ -965,8 +965,8 @@ class ChatSession:
     async def choose_agent(self, name: str) -> None:
         """Talk to another agent, and go on with the conversation that it had.
 
-        Each agent has a conversation, a state and a thread of its own, and learns nothing
-        of the others.
+        Each agent has a conversation, a state and a thread of its own, and the chat sends it
+        nothing of the others.
 
         Args:
             name: The agent, from `agent_names`.
