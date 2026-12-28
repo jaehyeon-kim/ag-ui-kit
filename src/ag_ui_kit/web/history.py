@@ -153,6 +153,10 @@ class History:
             title.classes("agk-button agk-button-quiet agk-history-title")
             title.props("no-caps unelevated align=left").set_enabled(not locked)
             title.props["title"] = conversation.title
+            if len(self._session.agent_names) > 1:
+                with title:
+                    name = conversation.agent or self._session.agent_names[0]
+                    ui.label(name).classes("agk-history-agent")
             if is_open:
                 line.classes("agk-history-now")
                 title.props["aria-current"] = "true"

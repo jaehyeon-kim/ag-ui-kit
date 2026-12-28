@@ -36,6 +36,12 @@ CALLS: dict[str, tuple[str, dict[str, Any]]] = {
     "cancel": ("cancel_order", {"order_id": 1041}),
     "note": ("add_note", {"text": "Call Ana Souza"}),
     "open": ("open_page", {"page": "returns"}),
+    # Each framework has its own form of the tool that starts a sub-agent
+    "expert": ("ask_expert", {"input": "Which orders are late?"}),
+    "specialist": (
+        "task",
+        {"description": "Which orders are late?", "subagent_type": "Expert"},
+    ),
 }
 
 
@@ -58,6 +64,21 @@ def _text(content: Any) -> str:
     return "".join(part.get("text", "") for part in content or [])
 
 
+def _files(content: Any) -> list[str]:
+    """The kinds of the parts of a message that are no text."""
+    parts = content if isinstance(content, list) else []
+    return [
+        part.get("type") or next(iter(part))
+        for part in parts
+        if "text" not in part and "functionResponse" not in part
+    ]
+
+
+def _look(said: Answer, files: list[str]) -> Answer:
+    """Name the files of the last message, when it has any."""
+    return Answer(text=f"I got {', '.join(files)}.") if files else said
+
+
 def _sse(data: dict[str, Any], event: str = "") -> str:
     """One event of the stream."""
     name = f"event: {event}\n" if event else ""
@@ -73,14 +94,16 @@ async def chat_completions(request: Request) -> StreamingResponse:
     """OpenAI's chat completions, with the thoughts as `reasoning_content`."""
     body = await request.json()
     question = ""
+    files: list[str] = []
     results: list[str] = []
     for message in body["messages"]:
         if message["role"] == "user":
             question, results = _text(message["content"]), []
+            files = _files(message["content"])
         elif message["role"] == "tool":
             results.append(_text(message["content"]))
     tools = [tool["function"]["name"] for tool in body.get("tools") or []]
-    said = answer(question, results, tools)
+    said = _look(answer(question, results, tools), files)
     answer_id = uuid4().hex
 
     def chunk(delta: dict[str, Any], finish: str | None = None) -> str:
@@ -124,6 +147,7 @@ async def responses(request: Request) -> StreamingResponse:
     """OpenAI's responses, with the thoughts as a summary of the reasoning."""
     body = await request.json()
     question = ""
+    files: list[str] = []
     results: list[str] = []
     turns = body["input"]
     if isinstance(turns, str):
@@ -131,10 +155,11 @@ async def responses(request: Request) -> StreamingResponse:
     for item in turns:
         if item.get("role") == "user":
             question, results = _text(item["content"]), []
+            files = _files(item["content"])
         elif item.get("type") == "function_call_output":
             results.append(_text(item["output"]))
     tools = [tool.get("name", "") for tool in body.get("tools") or []]
-    said = answer(question, results, tools)
+    said = _look(answer(question, results, tools), files)
     # LangGraph keeps the message under this id
     answer_id = uuid4().hex
     output: list[dict[str, Any]] = []
@@ -251,8 +276,11 @@ async def gemini(request: Request) -> StreamingResponse:
     """Gemini's streamGenerateContent, with the thoughts as parts marked `thought`."""
     body = await request.json()
     question = ""
+    files: list[str] = []
     results: list[str] = []
     for content in body["contents"]:
+        if content.get("role") == "user":
+            files = _files(content["parts"])
         for part in content["parts"]:
             if "functionResponse" in part:
                 results.append(json.dumps(part["functionResponse"]["response"]))
@@ -263,7 +291,7 @@ async def gemini(request: Request) -> StreamingResponse:
         for tool in body.get("tools") or []
         for function in tool.get("functionDeclarations", [])
     ]
-    said = answer(question, results, declared)
+    said = _look(answer(question, results, declared), files)
 
     def chunk(part: dict[str, Any], finish: str | None = None) -> str:
         candidate: dict[str, Any] = {

@@ -221,7 +221,7 @@ A test of ag-ui-kit runs an agent of each framework, with a scripted model. In a
 | Strands | No set-up | `state_from_result` | `interrupt_on_call=True` |
 | OpenAI Agents SDK | No set-up | `shared_state()` | `needs_approval=True` |
 
-LangGraph, CrewAI and Google ADK send the question of an approval only with `emit_interrupt_outcome=True`. A CrewAI flow also sends the result of each tool, with `copilotkit_emit_tool_result`. Reasoning appears when the model sends it. The [agents of the test](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/tests/docs/frameworks) use every feature of the table.
+LangGraph, CrewAI and Google ADK send the question of an approval only with `emit_interrupt_outcome=True`. A CrewAI flow also sends the result of each tool, with `copilotkit_emit_tool_result`. Reasoning appears when the model sends it. The [agents of the test](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/tests/docs/frameworks) use every feature of the table. [Several Agents](several-agents.md#show-the-work-of-sub-agents) lists the set-up for sub-agents.
 
 The [AG-UI documentation](https://docs.ag-ui.com/integrations) lists more frameworks. `ag-ui-kit check` tests whether an agent's answer follows the rules of AG-UI. [Test an Interface](test-an-interface.md#find-the-event-that-breaks-a-rule) shows how.
 

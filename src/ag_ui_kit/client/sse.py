@@ -18,13 +18,18 @@ _EVENT_END = re.compile(r"(\r\n|\n|\r(?!\n))(\r\n|\n|\r)")
 
 
 async def read_events(
-    chunks: AsyncIterator[str], *, content_type: str = "text/event-stream"
+    chunks: AsyncIterator[str],
+    *,
+    content_type: str = "text/event-stream",
+    sent: int = 0,
 ) -> AsyncIterator[Any]:
     """Read the JSON value of each event of a stream.
 
     Args:
         chunks: The text of the stream, split anywhere.
         content_type: The Content-Type the agent answered with.
+        sent: Characters of the run that the agent got. It may send them back in one event,
+            with the files of the user, so the limit on an event grows by them.
 
     Yields:
         The parsed `data` of each event. Comments and events without data are skipped.
@@ -33,7 +38,7 @@ async def read_events(
         StreamError: The answer is not an event stream, an event is not JSON, or it passes the
             limits of `ag_ui_kit.config`.
     """
-    source = EventSource(cast(httpx.Response, _BoundedText(chunks, content_type)))
+    source = EventSource(cast(httpx.Response, _BoundedText(chunks, content_type, sent)))
     try:
         async for event in source.aiter_sse():
             if event.data:
@@ -72,8 +77,11 @@ class _BoundedText:
     would fill the memory. This class stands in front of it and counts.
     """
 
-    def __init__(self, chunks: AsyncIterator[str], content_type: str) -> None:
+    def __init__(
+        self, chunks: AsyncIterator[str], content_type: str, sent: int
+    ) -> None:
         self.headers = {"content-type": content_type}
+        self._limit = MAX_EVENT_SIZE + sent
         self._chunks = chunks
 
     async def aiter_text(self) -> AsyncIterator[str]:
@@ -92,9 +100,9 @@ class _BoundedText:
             seen = tail + chunk
             ends = [match.end() for match in _EVENT_END.finditer(seen)]
             size = len(seen) - ends[-1] if ends else size + len(chunk)
-            if size > MAX_EVENT_SIZE:
+            if size > self._limit:
                 raise StreamError(
-                    f"one event is larger than {MAX_EVENT_SIZE} characters, the limit for "
+                    f"one event is larger than {self._limit} characters, the limit for "
                     "an event"
                 )
             tail = seen[-3:]

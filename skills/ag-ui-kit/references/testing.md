@@ -80,6 +80,7 @@ The steps come from `ag_ui_kit.client.scripted`:
 | `set_state(state)` | sends the whole shared state |
 | `patch_state(operations)` | changes a part of the state with a JSON Patch |
 | `show_activity(activity_type, content)` | reports progress |
+| `delegate(name, steps)` | does the steps as a sub-agent with that name |
 | `fail(message)` | ends the run with an error |
 
 An entry is a step, a list of steps, or a function that takes the request and returns one of these.

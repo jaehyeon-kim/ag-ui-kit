@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 
-from ag_ui_kit.client.items import ReasoningItem, ToolGroup
+from ag_ui_kit.client.items import ReasoningItem, SubagentItem, ToolGroup
 
 TOOL_STATUS = {
     "running": "running",
@@ -48,6 +48,23 @@ class Labels:
     """The name of the message box, for a screen reader."""
     send: str = "Send"
     stop: str = "Stop"
+    commands: str = "Commands"
+    """The name of the list that a slash opens, for a screen reader."""
+    command_failed: str = "/{name} failed"
+
+    # The files of a message
+    attach: str = "Add files"
+    attachments: str = "Files"
+    """The name of the list of files, for a screen reader."""
+    remove_file: str = "Remove {name}"
+    file_type: str = "{name} is not a type of file that this chat takes."
+    file_size: str = "{name} is larger than {limit}, the limit."
+    file_count: str = "A message takes up to {count} files."
+    file_empty: str = "{name} is empty."
+    file_damaged: str = "{name} is damaged, or its name has the wrong ending."
+    file_unreadable: str = "{name} cannot be read."
+    file_unsupported: str = "The agent does not take files such as {name}."
+    files_unsupported: str = "The agent takes no files."
 
     # What the chat does now
     working: str = "The agent is working."
@@ -87,7 +104,8 @@ class Labels:
 
     # A tool call
     tools: Mapping[str, str] = field(default_factory=dict)
-    """The words for a tool, by its name. Without them, `list_orders` is "List orders"."""
+    """The words for a tool or a sub-agent, by its name. Without them, `list_orders` is
+    "List orders"."""
     tool_running: str = "running"
     tool_waiting: str = "waiting for you"
     tool_done: str = "done"
@@ -102,6 +120,18 @@ class Labels:
     tool_result: str = "Result"
     no_rows: str = "No rows"
     """Stands in an empty table."""
+
+    # A sub-agent
+    subagent: str = "Sub-agent"
+    """Stands in place of a name that the agent did not give."""
+    subagent_running: str = "{name}: working"
+    subagent_waiting: str = "{name}: waiting for you"
+    subagent_done: str = "{name}: done"
+    subagent_failed: str = "{name}: failed"
+
+    # The agents that the user chooses from
+    agent: str = "Agent"
+    """The name of the choice, for a screen reader."""
 
     # A question of the agent
     question: str = "{tool}?"
@@ -214,6 +244,21 @@ class Labels:
         if group.failed:
             text += f" · {fill(self.tools_failed, count=str(group.failed))}"
         return text
+
+    def subagent_line(self, item: SubagentItem) -> str:
+        """Return the line for a sub-agent.
+
+        Args:
+            item: The sub-agent.
+
+        Returns:
+            Its name and what it does now, such as "Research: working".
+        """
+        name = item.name or self.subagent
+        # A name of several words is for people already
+        if item.name in self.tools or (item.name and " " not in item.name):
+            name = self.tool(item.name)
+        return fill(getattr(self, f"subagent_{item.status}"), name=name)
 
     @property
     def tool_status(self) -> dict[str, str]:

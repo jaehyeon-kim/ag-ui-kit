@@ -27,6 +27,9 @@ PAGES = {
 } | {
     "conversations-web": ["guides/conversations.md"],
     "messages-web": ["guides/web-channel.md"],
+    "several-agents-web": ["guides/several-agents.md"],
+    "attachments-web": ["guides/attachments.md"],
+    "commands-web": ["guides/web-channel.md"],
 }
 
 

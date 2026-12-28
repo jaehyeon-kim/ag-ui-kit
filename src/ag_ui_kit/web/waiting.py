@@ -53,6 +53,8 @@ class Waiting:
             ui.label(self._labels.waiting_messages).classes("agk-small")
             for message in messages:
                 with ui.row().classes("agk-waiting-line"):
-                    ui.label(message.text).classes("agk-waiting-text")
+                    names = [file.name for file in message.attachments]
+                    text = " · ".join([message.text, *names] if message.text else names)
+                    ui.label(text).classes("agk-waiting-text")
                     for icon, label, act in self._buttons:
                         icon_button(icon, label, partial(act, message.id))

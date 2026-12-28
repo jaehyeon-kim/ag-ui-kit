@@ -31,6 +31,21 @@ def icon_button(
     return button
 
 
+def style_menu(select: ui.select) -> None:
+    """Give the open list of a select the look of the chat around it.
+
+    Args:
+        select: The select. The browser draws its list at the end of the page, outside the
+            chat.
+    """
+    select.props("dropdown-icon=sym_r_expand_more")
+    chat = next((e for e in select.ancestors() if "agk-chat" in e.classes), None)
+    mode = [name for name in ("agk-light", "agk-dark") if chat and name in chat.classes]
+    select.props["popup-content-class"] = " ".join(["agk agk-menu", *mode])
+    if chat is not None:
+        select.props["popup-content-style"] = dict(chat.style)
+
+
 def switch(element: ui.element, name: str, *, on: bool) -> None:
     """Give an element a class, or take it away.
 

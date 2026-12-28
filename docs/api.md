@@ -16,6 +16,12 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.Conversation
 
+::: ag_ui_kit.Attachments
+
+::: ag_ui_kit.Attachment
+
+::: ag_ui_kit.Command
+
 ::: ag_ui_kit.Labels
 
 ::: ag_ui_kit.ComponentRegistry
@@ -128,6 +134,8 @@ The steps of a `ScriptedAgent`, for tests.
 
 ::: ag_ui_kit.client.scripted.show_activity
 
+::: ag_ui_kit.client.scripted.delegate
+
 ::: ag_ui_kit.client.scripted.fail
 
 ## Errors
@@ -141,5 +149,9 @@ The steps of a `ScriptedAgent`, for tests.
 ::: ag_ui_kit.ChatBusyError
 
 ::: ag_ui_kit.StoreError
+
+::: ag_ui_kit.NotSentError
+
+::: ag_ui_kit.AttachmentError
 
 ::: ag_ui_kit.MissingExtraError

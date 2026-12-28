@@ -123,8 +123,8 @@ async def test_messages_wait_for_the_end_of_a_run() -> None:
         await session.send_later(text)
     two, three, four = session.waiting
     assert (two.text, three.text, four.text) == ("Two", "Three", "Four")
-    assert await session.take_back(two.id) == "Two"
-    assert await session.take_back(four.id) == "Four"
+    assert (await session.take_back(two.id)).text == "Two"
+    assert (await session.take_back(four.id)).text == "Four"
     with pytest.raises(ValueError, match="does not wait"):
         await session.take_back(two.id)
     await session.send_later("Two!")
@@ -168,7 +168,7 @@ async def test_a_waiting_message_stays_after_a_broken_run(ends: str) -> None:
         await session.stop()
     await run
     assert (session.status, _asked(session)) == ("idle", ["One"])
-    assert session.take_waiting() == "Two\n\nThree"
+    assert session.take_waiting().text == "Two\n\nThree"
     assert session.waiting == []
 
 

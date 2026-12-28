@@ -16,16 +16,22 @@ from nicegui import app, background_tasks, core, ui
 from ag_ui_kit.channels import Delivery, Interaction
 from ag_ui_kit.client import (
     Agent,
+    Attachment,
+    AttachmentError,
+    Attachments,
     ChatSession,
+    Command,
     ComponentRegistry,
     ConversationStore,
     FrontendTool,
+    NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
-from ag_ui_kit.client.items import MessageItem
+from ag_ui_kit.client.items import MessageItem, WaitingMessage
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.session import (
     ActionHandler,
+    Agents,
     ErrorHandler,
     MessageHandler,
     Status,
@@ -33,7 +39,9 @@ from ag_ui_kit.client.session import (
 )
 from ag_ui_kit.web.brand import Brand, address
 from ag_ui_kit.web.channel import WebChannel
-from ag_ui_kit.web.elements import focus, icon_button, switch
+from ag_ui_kit.web.commands import CommandList
+from ag_ui_kit.web.elements import focus, icon_button, style_menu, switch
+from ag_ui_kit.web.files import Files
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.theme import Theme, load_styles
 from ag_ui_kit.web.waiting import Waiting
@@ -53,7 +61,7 @@ _SESSION = "ag_ui_kit_session"
 
 
 def run(
-    agent: str | Agent,
+    agent: str | Agent | Agents,
     *,
     title: str | None = None,
     cards: ComponentRegistry | None = None,
@@ -70,6 +78,8 @@ def run(
     on_error: ErrorHandler | None = None,
     conversations: ConversationStore | None = None,
     user: Callable[[], Any] | None = None,
+    attachments: Attachments | None = None,
+    commands: Iterable[Command] = (),
     theme: Theme | None = None,
     brand: Brand | None = None,
     parts: Parts | None = None,
@@ -90,19 +100,21 @@ def run(
         ```
 
     Args:
-        agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`.
+        agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`. A mapping of
+            a name and an agent lets the user choose between several.
         title: Title of the chat. Without it, the name the agent gives.
         cards: Functions that turn a result, a state or an activity into a card.
         components: Functions that draw NiceGUI elements in place of a card.
         tools: Front-end tools the agent may call.
         suggestions: Messages to offer, or a function of the session that returns them after
-            each run.
+            each run. The chat does not wait for an async one.
         context: What the agent should know, as a description and a value, or a function that
             returns the value at each run.
         actions: Functions of an interaction and the session, by the id of the button that
             starts them.
         state: The shared state the conversation starts from.
-        headers: Headers for every request to an address, such as an authorization.
+        headers: Headers for every request to an address, such as an authorization. With
+            several agents, each address gets them.
         labels: The texts of the interface, for another language.
         message_actions: Functions of an answer and the session, by the label of the button
             that each answer shows for them.
@@ -115,6 +127,9 @@ def run(
         user: Returns the name of the user of the current page, who sees no conversations
             of others. For an empty name or None, nothing is kept. `host` has to be this
             computer without it.
+        attachments: Which files the user may send, by a button, by dropping or by pasting.
+            Without it, none.
+        commands: What the user can start with a slash in the message box.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
@@ -145,6 +160,8 @@ def run(
         "message_actions": message_actions,
         "on_rating": on_rating,
         "on_error": on_error,
+        "attachments": attachments,
+        "commands": tuple(commands),
     }
 
     look, signs = theme or Theme(), brand or Brand()
@@ -182,7 +199,7 @@ def run(
 
 
 def chat(
-    agent: str | Agent,
+    agent: str | Agent | Agents,
     *,
     title: str | None = None,
     cards: ComponentRegistry | None = None,
@@ -199,6 +216,8 @@ def chat(
     on_error: ErrorHandler | None = None,
     conversations: ConversationStore | None = None,
     user: str = "",
+    attachments: Attachments | None = None,
+    commands: Iterable[Command] = (),
     theme: Theme | None = None,
     brand: Brand | None = None,
     parts: Parts | None = None,
@@ -219,19 +238,21 @@ def chat(
         ```
 
     Args:
-        agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`.
+        agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`. A mapping of
+            a name and an agent lets the user choose between several.
         title: Title of the chat. Without it, the name the agent gives.
         cards: Functions that turn a result, a state or an activity into a card.
         components: Functions that draw NiceGUI elements in place of a card.
         tools: Front-end tools the agent may call.
         suggestions: Messages to offer, or a function of the session that returns them after
-            each run.
+            each run. The chat does not wait for an async one.
         context: What the agent should know, as a description and a value, or a function that
             returns the value at each run.
         actions: Functions of an interaction and the session, by the id of the button that
             starts them.
         state: The shared state the conversation starts from.
-        headers: Headers for every request to an address, such as an authorization.
+        headers: Headers for every request to an address, such as an authorization. With
+            several agents, each address gets them.
         labels: The texts of the interface, for another language.
         message_actions: Functions of an answer and the session, by the label of the button
             that each answer shows for them.
@@ -243,6 +264,9 @@ def chat(
             nothing is kept.
         user: The user of this page, who sees no conversations of others. `conversations`
             needs it.
+        attachments: Which files the user may send, by a button, by dropping or by pasting.
+            Without it, none.
+        commands: What the user can start with a slash in the message box.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
@@ -280,6 +304,8 @@ def chat(
         on_error=on_error,
         conversations=conversations,
         user=user,
+        attachments=attachments,
+        commands=commands,
     )
     if layout not in ("inline", "sidebar", "popup"):
         raise ValueError(f"layout is {layout!r}. Use inline, sidebar or popup")
@@ -324,7 +350,11 @@ class _Chat:
         )
         self._delivery = Delivery(session, channel)
         self._title: ui.label | None = None
+        self._agents: ui.select | None = None
+        self._thread_id = session.thread_id
         self._history: History | None = None
+        self._files: Files | None = None
+        self._command_list: CommandList | None = None
         load_styles(theme)
         with (
             self._draw_frame(theme),
@@ -336,6 +366,8 @@ class _Chat:
                 if self._history is not None:
                     self._history.draw_opener()
                 self._draw_part("title", self._draw_title)
+                if len(session.agent_names) > 1:
+                    self._draw_agents()
                 if on_close is not None:
                     icon_button("sym_r_close", self._labels.close_chat, on_close)
             with ui.column().classes("agk-welcome"):
@@ -392,6 +424,24 @@ class _Chat:
         self._title = ui.label(self._session.title).classes("agk-title-text")
         self._title.props("role=heading aria-level=1")
 
+    def _draw_agents(self) -> None:
+        """Draw the list that the user chooses the agent from."""
+        self._agents = ui.select(
+            self._session.agent_names,
+            value=self._session.agent_name,
+            on_change=lambda event: self._choose_agent(event.value),
+        )
+        self._agents.classes("agk-input agk-agents").props("outlined dense")
+        self._agents.props["aria-label"] = self._labels.agent
+        style_menu(self._agents)
+
+    def _choose_agent(self, name: str) -> None:
+        """Go on with another agent, and put the cursor into the message box."""
+        # The session changes the choice too, when it opens an earlier conversation
+        if name != self._session.agent_name:
+            self._do(self._session.choose_agent(name))
+            self.focus()
+
     def _draw_welcome(self) -> None:
         """Draw the greeting of an empty chat."""
         _draw_logo(self._brand)
@@ -446,7 +496,12 @@ class _Chat:
 
     def _draw_message_box(self) -> None:
         """Draw the box and its button, which sends, or stops the agent while it works."""
+        if self._session.attachments is not None:
+            self._files = Files(self._session, on_change=self._show_buttons)
         with ui.row().classes("agk-composer"):
+            if self._files is not None:
+                self._files.draw_list()
+                self._files.draw_button(self._root)
             self._box = (
                 ui.textarea(placeholder=self._labels.placeholder)
                 .classes("agk-box")
@@ -461,6 +516,8 @@ class _Chat:
                 "sym_r_arrow_upward", self._labels.send, self._send, look
             )
             self._stop_button = icon_button("stop", self._labels.stop, self._stop, look)
+            if self._session.find_commands("/"):
+                self._command_list = CommandList(self._session, self._box)
 
     async def _start(self) -> None:
         """Draw what the session holds and follow its changes."""
@@ -469,11 +526,31 @@ class _Chat:
 
     def _send(self) -> None:
         """Send what is in the box."""
-        text = self._box.value or ""
+        if self._command_list is not None and self._command_list.complete():
+            return
+        text, files = self._box.value or "", self._files
+        if files is not None and files.is_loading:
+            return
+        has_files = files is not None and not files.is_empty
         # While a question is open, the box is locked
-        if text.strip() and self._session.status != "waiting":
+        if (text.strip() or has_files) and self._session.status != "waiting":
             self._box.value = ""
-            self._do(self._session.send_later(text))
+            self._do(self._enter(text, files.take() if files is not None else ()))
+
+    async def _enter(self, text: str, files: tuple[Attachment, ...]) -> None:
+        """Pass a message or a command on, and put back what was not sent."""
+        try:
+            is_sent = await self._session.enter(text, files)
+        except NotSentError as error:
+            message = WaitingMessage(id="", text=text)
+            if not isinstance(error, AttachmentError):
+                self._put_into_box(message, files)
+                raise
+            # The reason belongs to the files, and stands beside them
+            self._put_into_box(message, files, str(error))
+            return
+        if not is_sent:
+            self._put_into_box(WaitingMessage(id="", text=""), files)
 
     def _stop(self) -> None:
         """Stop the run, or cancel the open question."""
@@ -494,6 +571,14 @@ class _Chat:
         # The agent may give its name with its capabilities
         if self._title is not None:
             self._title.set_text(self._session.title)
+            # The choice beside it shows the name of the agent already
+            is_twice = self._agents is not None and (
+                self._session.title == self._session.agent_name
+            )
+            switch(self._title, "agk-hidden", on=is_twice)
+        if self._agents is not None:
+            self._agents.set_value(self._session.agent_name)
+            self._agents.set_enabled(status != "running")
         texts = {
             "idle": "",
             "running": self._labels.working,
@@ -505,10 +590,15 @@ class _Chat:
         is_empty = status == "idle" and not self._session.items
         switch(self._root, "agk-empty", on=is_empty)
         self._box.set_enabled(status != "waiting")
-        if status == "idle" and self._session.waiting:
-            # The run failed or was stopped, so the user decides what becomes of them
+        is_other = self._thread_id != self._session.thread_id
+        self._thread_id = self._session.thread_id
+        if self._session.waiting and (status == "idle" or is_other):
+            # The run failed or was stopped, or the messages were meant for another
+            # conversation, so the user decides what becomes of them
             self._put_into_box(self._session.take_waiting())
         self._waiting.draw(self._session.waiting)
+        if self._files is not None:
+            self._files.show()
         self._show_buttons()
         self._stop_button.set_visibility(status != "idle")
         if self._history is not None:
@@ -521,10 +611,18 @@ class _Chat:
                 )
                 button.props("no-caps unelevated").classes("agk-button agk-suggestion")
 
-    def _put_into_box(self, text: str) -> None:
-        """Put a text before what the user has typed already."""
-        typed = self._box.value or ""
-        self._box.value = f"{text}\n\n{typed}" if typed else text
+    def _put_into_box(
+        self,
+        message: WaitingMessage,
+        files: tuple[Attachment, ...] = (),
+        problem: str = "",
+    ) -> None:
+        """Put a message before what the user has typed and added already."""
+        texts = [text for text in (message.text, self._box.value or "") if text]
+        self._box.value = "\n\n".join(texts)
+        files = files or message.attachments
+        if self._files is not None and (files or problem):
+            self._files.put(files, problem)
 
     async def _change_waiting(self, message_id: str) -> None:
         """Move a message that waits back into the box, so that it is not sent meanwhile."""
@@ -538,10 +636,14 @@ class _Chat:
 
     def _show_buttons(self) -> None:
         """Offer to send during a run only once there is something to send."""
-        status, text = self._session.status, self._box.value or ""
-        self._send_button.set_visibility(
-            status == "idle" or (status == "running" and bool(text.strip()))
+        status, files = self._session.status, self._files
+        has_message = bool((self._box.value or "").strip()) or (
+            files is not None and not files.is_empty
         )
+        self._send_button.set_visibility(
+            status == "idle" or (status == "running" and has_message)
+        )
+        self._send_button.set_enabled(files is None or not files.is_loading)
 
     def _ask(self, text: str) -> None:
         """Send a suggestion."""

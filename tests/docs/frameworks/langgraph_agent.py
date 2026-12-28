@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from ag_ui_langgraph import LangGraphAgent, add_langgraph_fastapi_endpoint
 from fastapi import FastAPI
+from langchain.agents import create_agent
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import InjectedToolCallId, tool
 from langchain_openai import ChatOpenAI
@@ -55,8 +56,20 @@ def add_note(
     return Command(update={"notes": notes, "messages": [done]})
 
 
-BACK_END = [list_orders, cancel_order, add_note]
 model = ChatOpenAI(model="gpt-5", reasoning={"effort": "low", "summary": "auto"})
+expert = create_agent(model, tools=[list_orders], name="Expert")
+
+
+@tool
+async def task(description: str, subagent_type: str) -> str:
+    """Give a task to a sub-agent."""
+    done = await expert.ainvoke(
+        {"messages": [{"role": "user", "content": description}]}
+    )
+    return done["messages"][-1].text
+
+
+BACK_END = [list_orders, cancel_order, add_note, task]
 
 
 async def chat(state: ShopState) -> Command:
@@ -80,6 +93,8 @@ agent = LangGraphAgent(
     graph=graph.compile(checkpointer=MemorySaver()),
     # Without it the graph pauses, but the chat gets no question to show
     emit_interrupt_outcome=True,
+    # Without it the work of a sub-agent looks like that of the agent
+    subagent_visibility="attributed",
 )
 app = FastAPI()
 add_langgraph_fastapi_endpoint(app, agent, "/")

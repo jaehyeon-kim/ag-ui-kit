@@ -83,7 +83,7 @@ def test_the_code_of_the_references_is_that_of_the_examples():
                 lines = [x for x in source.splitlines() if "--8<-- [" not in x]
                 assert code.strip("\n") in "\n".join(lines), path
                 copied += 1
-    assert copied == 12
+    assert copied == 13
 
 
 def test_the_python_code_of_the_instructions_compiles():

@@ -20,6 +20,9 @@ def _gaps(node, prefix, path, found):
         # The signatures of an overloaded function share the docstring of the last one
         if any(ast.unparse(d) == "overload" for d in child.decorator_list):
             continue
+        # A property has the docstring of its getter
+        if any(ast.unparse(d).endswith(".setter") for d in child.decorator_list):
+            continue
         name = f"{prefix}{child.name}"
         where = f"{path.relative_to(SOURCE)}:{child.lineno} {name}"
         doc = ast.get_docstring(child)

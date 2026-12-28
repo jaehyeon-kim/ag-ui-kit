@@ -274,7 +274,61 @@ async def record(
 
 ## Several Agents
 
-A tool of the coordinator runs the other agent, with the same `deps` and `usage`:
+A tool of the coordinator runs the other agent, with the same `deps` and `usage`. This function does it, and shows the work of the other agent under its name:
+
+```python
+# examples/shop_operations/agent.py
+@dataclass(kw_only=True)
+class Shown(CustomEvent):
+    """An event of AG-UI from another agent, which the adapter sends as it is."""
+
+    event: BaseEvent
+
+    def to_payload(self) -> BaseEvent:
+        """
+        Return what the chat receives.
+
+        Returns:
+            BaseEvent: The event.
+        """
+        return self.event
+
+
+async def delegate(
+    ctx: RunContext[Found], helper: Agent[Found, str], question: str
+) -> str:
+    """
+    Let another agent answer a question, and show its work under its name.
+
+    Args:
+        ctx (RunContext[Found]): The run of the coordinator.
+        helper (Agent[Found, str]): The other agent.
+        question (str): What the coordinator asks it.
+
+    Returns:
+        str: The answer.
+    """
+    own_id = str(ctx.tool_call_id)
+    start = SubagentStartedEvent(subagent_run_id=own_id, name=str(helper.name))
+    await ctx.emit(Shown(event=start))
+    error = ""
+    async with helper.run_stream_events(
+        question, deps=ctx.deps, usage=ctx.usage
+    ) as work:
+        async for event in AGUIEventStream().transform_stream(work):
+            if isinstance(event, RunErrorEvent):
+                error = event.message
+            # The run is that of the coordinator, and has one start and one end
+            elif not isinstance(event, RunStartedEvent | RunFinishedEvent):
+                owned = event.model_copy(update={"subagent_run_id": own_id})
+                await ctx.emit(Shown(event=owned))
+    if work.result is None:
+        raise RuntimeError(error)
+    await ctx.emit(Shown(event=SubagentFinishedEvent(subagent_run_id=own_id)))
+    return work.result.output
+```
+
+The tool calls it:
 
 ```python
 # examples/shop_operations/agent.py
@@ -288,8 +342,8 @@ class ServicesReport(BaseModel):
 @agent.tool
 async def ask_services(ctx: RunContext[Found], question: str) -> ServicesReport:
     """Ask the services agent about the local services, such as whether Kafka runs."""
-    result = await services_agent.run(question, deps=ctx.deps, usage=ctx.usage)
-    return ServicesReport(answer=result.output, containers=ctx.deps.containers)
+    answer = await delegate(ctx, services_agent, question)
+    return ServicesReport(answer=answer, containers=ctx.deps.containers)
 ```
 
 An approval sits on a tool of the coordinator, and not on a tool of the other agent. The tool then calls the MCP server with exactly what the user approved:

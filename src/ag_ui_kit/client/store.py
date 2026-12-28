@@ -112,6 +112,28 @@ class ConversationStore:
             for row in rows
         ]
 
+    def agent_of(self, user: str, conversation_id: str) -> str:
+        """Return the name of the agent that a conversation belongs to.
+
+        Args:
+            user: The user it belongs to.
+            conversation_id: The conversation.
+
+        Returns:
+            The name, empty for a chat with a single agent.
+
+        Raises:
+            StoreError: The user has no such conversation, or the file cannot be read.
+        """
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT agent FROM conversation WHERE user = ? AND id = ?",
+                (user, conversation_id),
+            ).fetchone()
+        if row is None:
+            raise _unknown(conversation_id)
+        return str(row[0])
+
     def rename(self, user: str, conversation_id: str, title: str) -> None:
         """Give a conversation another title.
 

@@ -1,14 +1,50 @@
-"""What a chat shows, from top to bottom: messages, reasoning, tool calls, state and more.
+"""What a chat shows, from top to bottom: messages, reasoning, tool calls, sub-agents and more.
 
 A `ChatSession` creates the items and changes them in place, and a channel draws them.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
 
+from ag_ui_kit.config import MAX_FILE_NAME_LENGTH
 from ag_ui_kit.models import Card
+
+_PICTURES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Attachment:
+    """A file that the user sends with a message."""
+
+    name: str
+    """The name without a folder, or "file" when it has none."""
+    media_type: str
+    """The type, such as `image/png`."""
+    data: bytes = field(repr=False)
+    """The content. It is empty when the agent sent the message back without it."""
+
+    def __post_init__(self) -> None:
+        """Keep the part of the name that is safe to show and to save under."""
+        name = re.split(r"[/\\]", self.name)[-1]
+        name = "".join(sign for sign in name if sign.isprintable()).strip(" .")
+        if len(name) > MAX_FILE_NAME_LENGTH:
+            # The end says what kind of file it is
+            half = MAX_FILE_NAME_LENGTH // 2
+            name = f"{name[: half - 1]}…{name[-half:]}"
+        object.__setattr__(self, "name", name or "file")
+
+    @property
+    def size(self) -> int:
+        """The size in bytes."""
+        return len(self.data)
+
+    @property
+    def is_picture(self) -> bool:
+        """Whether every browser can show it as an image."""
+        return self.media_type in _PICTURES and bool(self.data)
 
 
 @dataclass(kw_only=True)
@@ -16,7 +52,8 @@ class Item:
     """One entry of a chat."""
 
     kind: ClassVar[str]
-    """What the item is: message, reasoning, tool, state, activity, approval or notice."""
+    """What the item is: message, reasoning, tool, subagent, state, activity, approval or
+    notice."""
     id: str
     """Identifies the item in its chat."""
     name: str = ""
@@ -25,6 +62,8 @@ class Item:
     """The card that shows the item, or None when it has none."""
     data: Any = None
     """The value behind the card, such as the parsed result of a tool."""
+    subagent: str = ""
+    """The id of the `SubagentItem` that it belongs to, empty for the agent itself."""
 
 
 @dataclass(kw_only=True)
@@ -40,6 +79,8 @@ class MessageItem(Item):
     """Whether the text is complete."""
     rating: Literal["up", "down"] | None = None
     """What the user thinks of the answer."""
+    attachments: tuple[Attachment, ...] = ()
+    """The files that the user sent with it."""
 
 
 @dataclass(kw_only=True)
@@ -93,6 +134,23 @@ class ToolGroup:
 
 
 @dataclass(kw_only=True)
+class SubagentItem(Item):
+    """An agent that the agent gave a part of the work to. `name` is what the agent calls it.
+
+    The items that name it in `subagent` come after it, but not always next to each other,
+    because two sub-agents can work at once.
+    """
+
+    kind = "subagent"
+    description: str = ""
+    """What it does, in the words of the agent."""
+    status: Literal["running", "waiting", "done", "failed"] = "running"
+    """`waiting` is a sub-agent that waits for an answer of the user."""
+    text: str = ""
+    """Why it failed."""
+
+
+@dataclass(kw_only=True)
 class StateItem(Item):
     """A part of the shared state. `name` is its JSON pointer and `data` its value."""
 
@@ -142,6 +200,7 @@ class WaitingMessage:
     id: str
     """Identifies the message until it is sent."""
     text: str
+    attachments: tuple[Attachment, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)

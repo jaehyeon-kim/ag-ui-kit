@@ -11,12 +11,15 @@ from collections.abc import (
     Awaitable,
     Callable,
     Iterable,
+    Iterator,
     Mapping,
     Sequence,
 )
 from contextlib import asynccontextmanager
 from copy import deepcopy
-from typing import Any, Literal, Protocol, TypeVar
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal, Protocol, TypeGuard, TypeVar
 from uuid import uuid4
 
 import jsonpointer
@@ -30,6 +33,7 @@ from ag_ui.core import (
     Interrupt,
     Message,
     MessagesSnapshotEvent,
+    MultimodalInputCapabilities,
     ReasoningEndEvent,
     ReasoningMessage,
     ReasoningMessageContentEvent,
@@ -45,6 +49,10 @@ from ag_ui.core import (
     RunStartedEvent,
     StateDeltaEvent,
     StateSnapshotEvent,
+    SubagentErrorEvent,
+    SubagentFinishedEvent,
+    SubagentFinishedSuspendedOutcome,
+    SubagentStartedEvent,
     TextInputContent,
     TextMessageContentEvent,
     TextMessageEndEvent,
@@ -57,9 +65,21 @@ from ag_ui.core import (
 )
 
 from ag_ui_kit.client.agent import Agent, HttpAgent
+from ag_ui_kit.client.attachments import (
+    Attachments,
+    files_in,
+    looks_like,
+    read_file,
+    to_part,
+    type_of,
+)
+from ag_ui_kit.client.commands import Command, begun_name, by_name, split
 from ag_ui_kit.client.errors import (
     AgentError,
+    AgUiKitError,
+    AttachmentError,
     ChatBusyError,
+    NotSentError,
     StoreError,
     StreamError,
 )
@@ -76,12 +96,14 @@ from ag_ui_kit.client.interrupts import (
 from ag_ui_kit.client.items import (
     ActivityItem,
     ApprovalItem,
+    Attachment,
     Interaction,
     Item,
     MessageItem,
     NoticeItem,
     ReasoningItem,
     StateItem,
+    SubagentItem,
     ToolGroup,
     ToolItem,
     WaitingMessage,
@@ -92,10 +114,18 @@ from ag_ui_kit.client.run_state import RunState
 from ag_ui_kit.client.saved import SavedChat, read_chat, write_chat
 from ag_ui_kit.client.store import Conversation, ConversationStore, short_title
 from ag_ui_kit.client.tools import FrontendTool, as_text, parse_arguments, parse_result
-from ag_ui_kit.config import DEFAULT_TITLE, MAX_TOOL_ROUNDS, PROTOCOL_VERSION
+from ag_ui_kit.config import (
+    DEFAULT_TITLE,
+    MAX_SUBAGENT_DEPTH,
+    MAX_TOOL_ROUNDS,
+    PROTOCOL_VERSION,
+)
 from ag_ui_kit.models import Button, Card, Fields, Header
 
 _log = logging.getLogger("ag_ui_kit.client")
+
+Agents = Mapping[str, str | Agent]
+"""Several agents to choose from, by the name that the user sees."""
 
 Status = Literal["idle", "running", "waiting"]
 """`idle` takes a message, `running` has a run going, `waiting` has an open approval."""
@@ -128,6 +158,20 @@ _REASONING_EVENTS = (
 )
 
 ItemT = TypeVar("ItemT", bound=Item)
+
+
+@dataclass(kw_only=True)
+class _Seat:
+    """One of the agents, with its conversation while another agent is chosen."""
+
+    agent: Agent
+    title: str = DEFAULT_TITLE
+    is_started: bool = False
+    takes_tools: bool = True
+    inputs: MultimodalInputCapabilities | None = None
+    chat: SavedChat | None = None
+    thread_id: str = ""
+    revision: int = 0
 
 
 class SessionListener(Protocol):
@@ -188,7 +232,7 @@ class ChatSession:
 
     def __init__(
         self,
-        agent: str | Agent,
+        agent: str | Agent | Agents,
         *,
         title: str | None = None,
         cards: ComponentRegistry | None = None,
@@ -205,17 +249,22 @@ class ChatSession:
         on_error: ErrorHandler | None = None,
         conversations: ConversationStore | None = None,
         user: str = "",
+        attachments: Attachments | None = None,
+        commands: Iterable[Command] = (),
     ) -> None:
         """Prepare a conversation. Nothing is sent before the first message.
 
         Args:
-            agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`.
-            title: Title of the chat. Without it, the name the agent's capabilities give.
+            agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`. For
+                several agents to choose from, a mapping of a name and an agent, which
+                starts with the first one.
+            title: Title of the chat. Without it, the name of the chosen agent, or the name
+                that a single agent's capabilities give.
             cards: Functions that turn a result, a state or an activity into a card.
             components: Functions that draw with the toolkit of one channel instead.
             tools: Front-end tools the agent may call.
             suggestions: Messages to offer, or a function of the session that returns them
-                after each run.
+                after each run. The chat does not wait for an async one.
             context: What the agent should know, as a description and a value, or a function
                 that returns the value at each run.
             actions: Functions of an interaction and the session, by the id of the button
@@ -223,6 +272,7 @@ class ChatSession:
                 as the user's message.
             state: The shared state the conversation starts from.
             headers: Headers for every request to an address, such as an authorization.
+                With several agents, each address gets them.
             labels: The texts of the interface, for another language.
             message_actions: Functions of an answer and the session, by the label of the
                 button that each answer shows for them.
@@ -233,20 +283,34 @@ class ChatSession:
             conversations: Where to keep the conversation and the earlier ones. Without
                 it, nothing is kept.
             user: Whose conversations these are. A session sees no others.
+            attachments: Which files the user may send. Without it, none.
+            commands: What the user can start with a slash in the message box.
 
         Raises:
-            ValueError: `headers` is given with an agent that is not an address, or two tools
-                have the same name.
+            ValueError: `headers` is given without an address, two tools or two commands
+                have the same name, or `agent` is a mapping without an agent.
         """
-        if isinstance(agent, str):
-            agent = HttpAgent(agent, headers=headers)
-        elif headers:
+        agents = dict(agent) if isinstance(agent, Mapping) else {"": agent}
+        if not agents:
+            raise ValueError("`agent` is a mapping without an agent")
+        if headers and not any(isinstance(entry, str) for entry in agents.values()):
             raise ValueError(
                 "`headers` needs the agent as an address. Give them to the agent"
             )
-        self.agent: Agent = agent
-        self.title = title or DEFAULT_TITLE
-        self._has_title = title is not None
+        self._seats = {
+            name: _Seat(
+                agent=HttpAgent(entry, headers=headers)
+                if isinstance(entry, str)
+                else entry,
+                title=title or name or DEFAULT_TITLE,
+            )
+            for name, entry in agents.items()
+        }
+        self.agent_names = list(agents) if isinstance(agent, Mapping) else []
+        """The names of the agents that the user chooses from, empty with a single agent."""
+        self.agent_name = next(iter(agents))
+        """The name of the chosen agent, empty with a single agent."""
+        self._has_title = title is not None or isinstance(agent, Mapping)
         self.cards = cards or ComponentRegistry()
         self.components = components or ComponentRegistry()
         self._tools: dict[str, FrontendTool] = {}
@@ -254,7 +318,11 @@ class ChatSession:
             if tool.name in self._tools:
                 raise ValueError(f"two front-end tools are named {tool.name!r}")
             self._tools[tool.name] = tool
+        self._commands = by_name(commands)
+        self.attachments = attachments
+        """Which files the user may send, or None for no files."""
         self._suggest = suggestions
+        self._suggesting: asyncio.Task[None] | None = None
         self._context = dict(context or {})
         self._actions = dict(actions or {})
         self.labels = labels or Labels()
@@ -286,7 +354,6 @@ class ChatSession:
         self._goes_on = False
         self._listeners: list[SessionListener] = []
         self._task: asyncio.Task[None] | None = None
-        self._started = False
         # What each open or answered question came from, with the values of its form
         self._interrupts: dict[str, Interrupt] = {}
         self._calls: dict[str, tuple[ToolCall, ApprovalItem]] = {}
@@ -298,6 +365,9 @@ class ChatSession:
         self._thoughts: dict[str, ReasoningItem] = {}
         self._thought_since: dict[str, float] = {}
         self._open_spans: set[str] = set()
+        # The items of the sub-agents, and those that the last run left waiting
+        self._subagents: dict[str, SubagentItem] = {}
+        self._suspended: set[str] = set()
         # What the file holds of the conversation, 0 before it was saved
         self._revision = 0
         self._saving = asyncio.Lock()
@@ -305,6 +375,24 @@ class ChatSession:
         # Questions of an earlier visit, which the agent may have forgotten
         self._reopened: set[str] = set()
         self._is_refused = False
+
+    @property
+    def agent(self) -> Agent:
+        """The agent that the chat talks to."""
+        return self._seats[self.agent_name].agent
+
+    @agent.setter
+    def agent(self, agent: Agent) -> None:
+        self._seats[self.agent_name].agent = agent
+
+    @property
+    def title(self) -> str:
+        """The title of the chat."""
+        return self._seats[self.agent_name].title
+
+    @title.setter
+    def title(self, title: str) -> None:
+        self._seats[self.agent_name].title = title
 
     @property
     def state(self) -> Any:
@@ -338,68 +426,232 @@ class ChatSession:
 
         `send` does this when it was not done before.
         """
-        if self._started:
+        seat = self._seats[self.agent_name]
+        if seat.is_started:
             return
-        self._started = True
-        capabilities = await self.agent.get_capabilities()
+        seat.is_started = True
+        capabilities = await seat.agent.get_capabilities()
         if capabilities is not None:
             identity = capabilities.identity
             if not self._has_title and identity and identity.name:
-                self.title = identity.name
+                seat.title = identity.name
             tools = capabilities.tools
             if self._tools and tools and tools.client_provided is False:
                 _log.warning(
                     "the agent takes no front-end tools, so %s are not sent",
                     ", ".join(self._tools),
                 )
-                self._tools = {}
+                seat.takes_tools = False
+            if capabilities.multimodal is not None:
+                seat.inputs = capabilities.multimodal.input
         await self._show_state()
         if self.status == "idle":
             await self._set_status("idle")
 
-    async def send(self, text: str) -> None:
+    async def send(self, text: str, attachments: Iterable[Attachment] = ()) -> None:
         """Send a message of the user and follow the run until it ends or asks something.
 
         Args:
-            text: The message. An empty one is not sent.
+            text: The message. An empty one is not sent, unless it has files.
+            attachments: The files that go with it.
 
         Raises:
+            AttachmentError: A file breaks a limit of `attachments`.
             ChatBusyError: A run is going or an approval is open.
         """
-        if text.strip():
+        files = tuple(attachments)
+        if text.strip() or files:
+            await self._check_files(files)
             self._check_idle()
-            await self._post(text)
+            await self._post(text, files)
             await self._send_waiting()
 
-    async def send_later(self, text: str) -> None:
+    async def enter(self, text: str, attachments: Iterable[Attachment] = ()) -> bool:
+        """Take what the user typed into the message box: a command or a message.
+
+        A message during a run waits for its end, as with `send_later`. A command runs at
+        once, and a text that it returns goes on as the message.
+
+        Args:
+            text: What the user typed. A slash with a name that no command has is a message.
+            attachments: The files that go with it.
+
+        Returns:
+            Whether a message was sent or waits. After a command without a message, the
+            channel puts the files back into its message box.
+
+        Raises:
+            NotSentError: The command failed or cannot run now, or a file is refused. The
+                channel puts the text and the files back, and shows the error.
+            AgUiKitError: The message was taken and could not be sent. It is in the chat or
+                in `waiting`, so the channel puts nothing back.
+        """
+        found = split(text)
+        command = self._commands.get(found[0]) if found else None
+        if command is not None and found is not None:
+            try:
+                answer = await _call(command.run, found[1], self)
+            except NotSentError:
+                raise
+            except AgUiKitError as error:
+                raise NotSentError(str(error)) from error
+            except Exception as error:
+                _log.exception("the command /%s failed", command.name)
+                await self._report(error)
+                failed = fill(self.labels.command_failed, name=command.name)
+                raise NotSentError(failed) from error
+            if not answer:
+                return False
+            text = str(answer)
+        files = tuple(attachments)
+        await self.send_later(text, files)
+        return bool(text.strip() or files)
+
+    def find_commands(self, text: str) -> list[Command]:
+        """List the commands to offer for what is in the message box.
+
+        Args:
+            text: What the user has typed so far.
+
+        Returns:
+            The commands whose name begins with the text after a slash, all of them for the
+            slash alone. None once a space follows the name, or for any other text.
+        """
+        begun = begun_name(text)
+        if begun is None:
+            return []
+        return [
+            command
+            for name, command in self._commands.items()
+            if name.lower().startswith(begun.lower())
+        ]
+
+    def file_refusal(
+        self, name: str, media_type: str | None, size: int, *, count: int = 1
+    ) -> str:
+        """Say why a file cannot be sent, before it is read.
+
+        Args:
+            name: The name of the file.
+            media_type: Its type, as the browser says, or None to go by the name.
+            size: Its size in bytes.
+            count: How many files the message has with this one.
+
+        Returns:
+            A sentence for the user, or an empty text for a file that can be sent.
+        """
+        if self.attachments is None:
+            return self.labels.files_unsupported
+        return self.attachments.refusal(
+            name,
+            type_of(name, media_type),
+            size,
+            count=count,
+            inputs=self._seats[self.agent_name].inputs,
+            labels=self.labels,
+        )
+
+    @property
+    def takes_files(self) -> bool:
+        """Whether the user may send files, and the agent does not refuse all of them."""
+        inputs = self._seats[self.agent_name].inputs
+        return self.attachments is not None and self.attachments.are_taken(inputs)
+
+    def attach(
+        self, name: str, data: bytes, media_type: str | None = None, *, count: int = 1
+    ) -> Attachment:
+        """Check a file that the user chose, for `send`.
+
+        Args:
+            name: The name of the file.
+            data: Its content.
+            media_type: Its type, as the browser says, or None to go by the name.
+            count: How many files the message has with this one.
+
+        Returns:
+            The file.
+
+        Raises:
+            AttachmentError: The file cannot be sent. The message says why.
+        """
+        file = Attachment(name=name, media_type=type_of(name, media_type), data=data)
+        self._check_file(file, count)
+        return file
+
+    async def attach_path(self, path: str | Path, *, count: int = 1) -> Attachment:
+        """Read a file of this computer, for `send`.
+
+        Args:
+            path: The file. `~` is the folder of the user.
+            count: How many files the message has with this one.
+
+        Returns:
+            The file.
+
+        Raises:
+            AttachmentError: The file cannot be read or sent. The message says why.
+        """
+        if self.attachments is None:
+            raise AttachmentError(self.labels.files_unsupported)
+        await self.start()
+        place = Path(path).expanduser()
+        file = await asyncio.to_thread(read_file, place, self.attachments, self.labels)
+        self._check_file(file, count)
+        return file
+
+    async def _check_files(self, files: Sequence[Attachment]) -> None:
+        """Raise an error for the first file that breaks a limit."""
+        if files:
+            # What the agent takes is known from then on
+            await self.start()
+        for count, file in enumerate(files, start=1):
+            self._check_file(file, count)
+
+    def _check_file(self, file: Attachment, count: int) -> None:
+        """Raise an error when a file breaks a limit, or is not of its type."""
+        reason = self.file_refusal(file.name, file.media_type, file.size, count=count)
+        if not reason and not looks_like(file.media_type, file.data):
+            reason = fill(self.labels.file_damaged, name=file.name)
+        if reason:
+            raise AttachmentError(reason)
+
+    async def send_later(
+        self, text: str, attachments: Iterable[Attachment] = ()
+    ) -> None:
         """Send a message once the run that is going has ended, or at once without a run.
 
         It stays in `waiting` until it is in the chat. When the run fails or is stopped, or
         another window has a run in this conversation, it is not sent and still waits.
 
         Args:
-            text: The message. An empty one is not kept.
+            text: The message. An empty one is not kept, unless it has files.
+            attachments: The files that go with it.
 
         Raises:
+            AttachmentError: A file breaks a limit of `attachments`.
             ChatBusyError: Another window has a run in this conversation.
         """
-        if not text.strip():
+        files = tuple(attachments)
+        if not text.strip() and not files:
             return
-        self.waiting.append(WaitingMessage(id=str(uuid4()), text=text))
+        await self._check_files(files)
+        self.waiting.append(
+            WaitingMessage(id=str(uuid4()), text=text, attachments=files)
+        )
         if self.status == "idle":
             self._goes_on = True
             await self._send_waiting()
         else:
             await self._tell_status()
 
-    async def take_back(self, message_id: str) -> str:
+    async def take_back(self, message_id: str) -> WaitingMessage:
         """Take a message out of `waiting`, to change it or not to send it.
 
         Args:
             message_id: The message, from `waiting`.
 
         Returns:
-            Its text, for a message box in which the user changes it.
+            The message, for a message box in which the user changes it.
 
         Raises:
             ValueError: No message with this id waits, because it was sent or taken back.
@@ -408,21 +660,22 @@ class ChatSession:
             if message.id == message_id:
                 self.waiting.remove(message)
                 await self._tell_status()
-                return message.text
+                return message
         raise ValueError("this message does not wait any more")
 
-    def take_waiting(self) -> str:
-        """Empty `waiting` and return its texts, for the message box of a channel.
+    def take_waiting(self) -> WaitingMessage:
+        """Empty `waiting` and return its messages as one, for the message box of a channel.
 
         A channel calls it when the session is idle and messages still wait, which is after
         a run that failed or was stopped.
 
         Returns:
-            The texts, with an empty line between two of them.
+            The texts, with an empty line between two of them, and all files.
         """
-        text = "\n\n".join(message.text for message in self.waiting)
+        texts = [message.text for message in self.waiting if message.text.strip()]
+        files = tuple(file for message in self.waiting for file in message.attachments)
         self.waiting.clear()
-        return text
+        return WaitingMessage(id="", text="\n\n".join(texts), attachments=files)
 
     def can_edit(self, item: Item) -> bool:
         """Tell whether an item is a message that the user can change now.
@@ -436,6 +689,7 @@ class ChatSession:
         return (
             isinstance(item, MessageItem)
             and item.role == "user"
+            and not item.subagent
             and self.status == "idle"
         )
 
@@ -469,20 +723,35 @@ class ChatSession:
                 update={"content": _with_text(message.content, text)}
             )
             self.messages.append(message)
-            await self._add(MessageItem(id=message_id, role="user", text=text))
+            files = shown.attachments if shown is not None else ()
+            await self._add(
+                MessageItem(id=message_id, role="user", text=text, attachments=files)
+            )
             await self._end_retries()
             await self._work([])
         await self._send_waiting()
 
-    async def _post(self, text: str, waiting: WaitingMessage | None = None) -> None:
+    async def _post(
+        self,
+        text: str,
+        files: tuple[Attachment, ...],
+        waiting: WaitingMessage | None = None,
+    ) -> None:
         """Send a message, which leaves `waiting` once it is in the chat."""
         async with self._turn():
             await self.start()
             await self._end_retries()
             await self._close_calls("The user went on before this call had a result.")
-            message = UserMessage(id=str(uuid4()), content=text)
+            content: Any = text
+            if files:
+                parts = await asyncio.to_thread(lambda: [to_part(f) for f in files])
+                written = [TextInputContent(text=text)] if text.strip() else []
+                content = [*written, *parts]
+            message = UserMessage(id=str(uuid4()), content=content)
             self.messages.append(message)
-            await self._add(MessageItem(id=message.id, role="user", text=text))
+            await self._add(
+                MessageItem(id=message.id, role="user", text=text, attachments=files)
+            )
             if waiting in self.waiting:
                 self.waiting.remove(waiting)
             await self._work([])
@@ -492,7 +761,8 @@ class ChatSession:
         while self._goes_on:
             self._goes_on = False
             if self.waiting:
-                await self._post(self.waiting[0].text, self.waiting[0])
+                first = self.waiting[0]
+                await self._post(first.text, first.attachments, first)
             else:
                 # The user took the last one back meanwhile
                 await self._set_status("idle")
@@ -504,11 +774,13 @@ class ChatSession:
             item: An item of the chat.
 
         Returns:
-            True for a complete answer while no run goes on.
+            True for a complete answer while no run goes on. The text of a sub-agent is
+            not an answer.
         """
         return (
             isinstance(item, MessageItem)
             and item.role == "assistant"
+            and not item.subagent
             and item.done
             and self.status == "idle"
         )
@@ -516,13 +788,15 @@ class ChatSession:
     def tool_groups(self) -> list[ToolGroup]:
         """List the tool calls that a channel shows as one line.
 
-        A group is two or more calls in a row. A call with a card or a component of the
-        application, and one that waits for the user or was denied, stands on its own.
+        A group is two or more calls in a row by the same agent or sub-agent. A call with a
+        card or a component of the application, and one that waits for the user or was
+        denied, stands on its own.
 
         Returns:
             The groups, from top to bottom.
         """
-        groups: list[list[ToolItem]] = [[]]
+        groups: list[list[ToolItem]] = []
+        going_on: dict[str, list[ToolItem]] = {}
         for item in self.items:
             if (
                 isinstance(item, ToolItem)
@@ -530,9 +804,11 @@ class ChatSession:
                 and self.cards.find("tool", item.name) is None
                 and self.components.find("tool", item.name) is None
             ):
-                groups[-1].append(item)
+                if item.subagent not in going_on:
+                    groups.append(going_on.setdefault(item.subagent, []))
+                going_on[item.subagent].append(item)
             else:
-                groups.append([])
+                going_on.pop(item.subagent, None)
         return [ToolGroup(items=group) for group in groups if len(group) > 1]
 
     async def regenerate(self, message_id: str | None = None) -> None:
@@ -583,6 +859,7 @@ class ChatSession:
                 shown = shown or self._find(MessageItem, message_id)
                 if shown is not None and shown in self.items:
                     await self._remove(shown)
+            await self._remove_empty_subagents()
             # The agent took the answers when it went on, and must not get them twice
             resume = self._resume if len(self.messages) <= self._sent else []
             if not resume:
@@ -705,6 +982,37 @@ class ChatSession:
             self.conversations.list_conversations, self.user, limit=limit
         )
 
+    async def choose_agent(self, name: str) -> None:
+        """Talk to another agent, and go on with the conversation that it had.
+
+        Each agent has a conversation, a state and a thread of its own, and learns nothing
+        of the others.
+
+        Args:
+            name: The agent, from `agent_names`.
+
+        Raises:
+            ChatBusyError: A run is going.
+            ValueError: No agent has this name.
+        """
+        self._check_not_running()
+        if name not in self.agent_names:
+            raise ValueError(f"no agent is named {name!r}")
+        if name != self.agent_name:
+            self._leave_for(name)
+            seat = self._seats[name]
+            if seat.chat is None:
+                await self.new()
+            else:
+                await self._switch(seat.chat, seat.thread_id, seat.revision)
+
+    def _leave_for(self, name: str) -> None:
+        """Keep the conversation of the agent for later, and take another agent."""
+        seat = self._seats[self.agent_name]
+        seat.chat, seat.thread_id = self._chat(), self.thread_id
+        seat.revision = self._revision
+        self.agent_name = name
+
     async def new(self) -> None:
         """Start another conversation, with the state that the session started from.
 
@@ -715,7 +1023,7 @@ class ChatSession:
         await self._switch(SavedChat(state=deepcopy(self._first_state)))
 
     async def open(self, conversation_id: str) -> None:
-        """Go on with an earlier conversation of the user.
+        """Go on with an earlier conversation of the user, and with its agent.
 
         A question that the agent still waits for is open again. One whose time has passed
         shows that it expired.
@@ -725,16 +1033,27 @@ class ChatSession:
 
         Raises:
             ChatBusyError: A run is going.
-            StoreError: The user has no such conversation, or it cannot be read.
+            StoreError: The user has no such conversation, it cannot be read, or its agent
+                is not one of `agent_names`.
         """
         self._check_not_running()
         store = self._store()
+        name = await asyncio.to_thread(store.agent_of, self.user, conversation_id)
+        # A chat that had a single agent before has no name for it
+        name = name or next(iter(self._seats))
+        if name not in self._seats:
+            raise StoreError(
+                f"the conversation belongs to the agent {name!r}, which is not here"
+            )
         found = await asyncio.to_thread(store.load, self.user, conversation_id)
         # A run may have started while the file was read
         self._check_not_running()
         assert found is not None, "every saved conversation has a revision above 0"
         revision, content = found
-        await self._switch(read_chat(content), conversation_id, revision)
+        chat = read_chat(content)
+        if name != self.agent_name:
+            self._leave_for(name)
+        await self._switch(chat, conversation_id, revision)
 
     async def rename(self, conversation_id: str, title: str) -> None:
         """Give a conversation another title.
@@ -766,6 +1085,9 @@ class ChatSession:
         if store.is_held(self.user, conversation_id):
             raise ChatBusyError(self.labels.busy_elsewhere)
         await asyncio.to_thread(store.delete, self.user, conversation_id)
+        for seat in self._seats.values():
+            if seat.thread_id == conversation_id:
+                seat.chat = None
         if conversation_id == self.thread_id:
             await self.new()
         else:
@@ -774,6 +1096,7 @@ class ChatSession:
     async def close(self) -> None:
         """Stop the run that is going, without telling the agent or the listeners."""
         self._listeners.clear()
+        self._stop_suggesting()
         if self._task is not None and not self._task.done():
             self._task.cancel()
             await asyncio.wait({self._task})
@@ -889,12 +1212,13 @@ class ChatSession:
             state=self.state,
             # The agent made the activities, and models have no message for them
             messages=[m for m in self.messages if not isinstance(m, ActivityMessage)],
-            tools=[tool.definition() for tool in self._tools.values()],
+            tools=[tool.definition() for tool in self._offered_tools().values()],
             context=context,
             forwarded_props={},
             resume=resume or None,
         ).model_copy(deep=True)
         self._sent = len(self.messages)
+        self._suspended.clear()
         self._is_refused = False
         pending: list[str] | None = []
         async for event in self.agent.run(run_input):
@@ -925,7 +1249,7 @@ class ChatSession:
         for call in self._run_state.unanswered_calls():
             if call.id in asked or call.id in self._calls:
                 continue
-            tool = self._tools.get(call.function.name)
+            tool = self._offered_tools().get(call.function.name)
             if tool is None:
                 if call.id in pending:
                     await self._refuse(
@@ -945,6 +1269,10 @@ class ChatSession:
                 await self._execute(tool, call)
                 answered = True
         return answered
+
+    def _offered_tools(self) -> dict[str, FrontendTool]:
+        """Return the front-end tools, none for an agent that takes none."""
+        return self._tools if self._seats[self.agent_name].takes_tools else {}
 
     async def _execute(self, tool: FrontendTool, call: ToolCall) -> None:
         """Run a front-end tool and keep its result for the agent."""
@@ -991,6 +1319,7 @@ class ChatSession:
             arguments=_arguments_or_empty(call) if call else {},
         )
         self._interrupts[item.id] = interrupt
+        item.subagent = await self._owner(interrupt.subagent_run_id)
         await self._add_approval(item, call_id)
 
     async def _hide_question_call(self, asking: str | None, asked: str | None) -> None:
@@ -1005,8 +1334,13 @@ class ChatSession:
     async def _add_approval(self, item: ApprovalItem, call_id: str | None) -> None:
         """Add a question, and mark the call it is about as waiting."""
         await self._set_call_status(call_id, "waiting")
+        call = self._find(ToolItem, call_id) if call_id else None
+        if call is not None:
+            item.subagent = item.subagent or call.subagent
         await self._build_approval(item)
         await self._add(item)
+        for owner in self._owners_of(item):
+            await self._end_subagent(owner, "waiting")
 
     async def _build_approval(self, item: ApprovalItem) -> None:
         """Build the card of a question from its status."""
@@ -1064,6 +1398,9 @@ class ChatSession:
                     await self._execute(self._tools[call.function.name], call)
                 else:
                     await self._refuse(call, "The user denied this call.", "denied")
+            for subagent in self._subagents_that("waiting"):
+                subagent.status = "running"
+                await self._change(subagent)
             await self._work(resume)
             if old and self._is_refused:
                 # The agent has forgotten what it asked, so a second try asks it afresh
@@ -1182,27 +1519,35 @@ class ChatSession:
 
     async def _write(self, store: ConversationStore, is_running: bool) -> bool:
         """Write the conversation, unless the file holds a newer one."""
-        chat = SavedChat(
+        first = next((m for m in self.messages if _is_of_user(m)), None)
+        title = ""
+        if first is not None:
+            files = files_in(first.content)
+            title = short_title(_text_of(first)) or (files[0].name if files else "")
+        return await asyncio.to_thread(
+            store.save,
+            self.user,
+            self.thread_id,
+            write_chat(self._chat(is_running=is_running)),
+            revision=self._revision,
+            title=title or self.title,
+            agent=self.agent_name,
+        )
+
+    def _chat(self, *, is_running: bool = False) -> SavedChat:
+        """Return what the session needs to go on with this conversation."""
+        return SavedChat(
             messages=self.messages,
             state=self.state,
-            items=self.items,
+            items=self.items.copy(),
             interrupts=self._interrupts,
             calls={key: item.id for key, (_, item) in self._calls.items()},
             answers=self._answers,
             resume=self._resume,
             sent=self._sent,
             thoughts={key: item.id for key, item in self._thoughts.items()},
+            subagents={key: item.id for key, item in self._subagents.items()},
             is_running=is_running,
-        )
-        first = next((m for m in self.messages if isinstance(m, UserMessage)), None)
-        title = short_title(_text_of(first)) if first is not None else ""
-        return await asyncio.to_thread(
-            store.save,
-            self.user,
-            self.thread_id,
-            write_chat(chat),
-            revision=self._revision,
-            title=title or self.title,
         )
 
     async def _switch(
@@ -1234,6 +1579,11 @@ class ChatSession:
             for key, item_id in chat.thoughts.items()
             if isinstance(thought := by_id.get(item_id), ReasoningItem)
         }
+        self._subagents = {
+            key: subagent
+            for key, item_id in chat.subagents.items()
+            if isinstance(subagent := by_id.get(item_id), SubagentItem)
+        }
         self._calls = {}
         for call_id, item_id in chat.calls.items():
             call, question = self._run_state.find_call(call_id), by_id.get(item_id)
@@ -1251,8 +1601,15 @@ class ChatSession:
         """Build the card of a saved item, and end what was going on."""
         if isinstance(item, MessageItem | ReasoningItem):
             item.done = True
+            message = self._run_state.find(item.id)
+            if isinstance(item, MessageItem) and isinstance(message, UserMessage):
+                item.attachments = files_in(message.content)
         elif isinstance(item, ToolItem) and item.status == "running":
             item.status, item.text = "failed", self.labels.run_ended
+        elif isinstance(item, SubagentItem):
+            if item.status == "running":
+                item.status, item.text = "failed", self.labels.run_ended
+            return
         elif isinstance(item, ApprovalItem):
             await self._build_approval(item)
             return
@@ -1288,6 +1645,15 @@ class ChatSession:
             if asked is not None:
                 reason = "The question expired before the user answered."
                 await self._refuse(asked, reason, "denied")
+        if gone:
+            waiting = {
+                owner.id
+                for question in self._open_approvals()
+                for owner in self._owners_of(question)
+            }
+            for subagent in self._subagents_that("waiting"):
+                if subagent.id not in waiting:
+                    await self._end_subagent(subagent, "failed", self.labels.expired)
 
     async def _show_open_end(self) -> None:
         """Say that the last run has no end in the file."""
@@ -1303,6 +1669,10 @@ class ChatSession:
         """Show what one event changed."""
         if isinstance(event, _REASONING_EVENTS):
             await self._show_reasoning(event)
+        elif isinstance(
+            event, SubagentStartedEvent | SubagentFinishedEvent | SubagentErrorEvent
+        ):
+            await self._show_subagent(event)
         elif isinstance(event, TextMessageContentEvent):
             await self._add_text(event.message_id, event.delta)
         elif isinstance(event, TextMessageEndEvent):
@@ -1324,8 +1694,17 @@ class ChatSession:
                 )
         elif isinstance(event, ToolCallStartEvent):
             if self._find(ToolItem, event.tool_call_id) is None:
+                # A call without an owner has that of the message it stands in
+                parent = self._run_state.find(event.parent_message_id or "")
+                owner = event.subagent_run_id or getattr(
+                    parent, "subagent_run_id", None
+                )
                 await self._add(
-                    ToolItem(id=event.tool_call_id, name=event.tool_call_name)
+                    ToolItem(
+                        id=event.tool_call_id,
+                        name=event.tool_call_name,
+                        subagent=await self._owner(owner),
+                    )
                 )
         elif isinstance(event, ToolCallEndEvent):
             call = self._run_state.find_call(event.tool_call_id)
@@ -1348,11 +1727,109 @@ class ChatSession:
         elif isinstance(event, RunErrorEvent):
             await self._end_open_items()
             await self._fail(AgentError(event.message))
-        elif isinstance(event, RunFinishedEvent) and isinstance(
-            event.outcome, RunFinishedCancelledOutcome
+        elif isinstance(event, RunFinishedEvent):
+            if isinstance(event.outcome, RunFinishedCancelledOutcome):
+                await self._end_open_items()
+                await self._notify("info", self.labels.agent_stopped)
+                return
+            # An agent need not say that a sub-agent has ended
+            for subagent in self._subagents_that("running", "waiting"):
+                if subagent.id not in self._suspended:
+                    await self._end_subagent(subagent, "done")
+
+    async def _show_subagent(
+        self, event: SubagentStartedEvent | SubagentFinishedEvent | SubagentErrorEvent
+    ) -> None:
+        """Show that a sub-agent starts, waits or ends."""
+        item = self._subagents.get(event.subagent_run_id)
+        if isinstance(event, SubagentStartedEvent):
+            name = short_title(event.name)
+            description = short_title(event.description or "")
+            if item is None or item.status in ("done", "failed"):
+                parent = await self._owner(event.parent_subagent_run_id)
+                await self._add_subagent(
+                    event.subagent_run_id, parent, name, description
+                )
+                return
+            # It goes on after a question, or its first event came before its name
+            item.name, item.description, item.status = name, description, "running"
+            await self._change(item)
+        elif item is None:
+            return
+        elif isinstance(event, SubagentErrorEvent):
+            for call in self.items:
+                if (
+                    isinstance(call, ToolItem)
+                    and call.subagent == item.id
+                    and call.status == "running"
+                ):
+                    call.status, call.text = "failed", self.labels.run_ended
+                    await self._change(call)
+            await self._end_subagent(item, "failed", event.message)
+        elif isinstance(event.outcome, SubagentFinishedSuspendedOutcome):
+            self._suspended.add(item.id)
+            await self._end_subagent(item, "waiting")
+        else:
+            await self._end_subagent(item, "done")
+
+    async def _owner(self, subagent_id: str | None) -> str:
+        """Return the item id of a sub-agent, which an agent need not have announced."""
+        if subagent_id is None:
+            return ""
+        item = self._subagents.get(subagent_id)
+        if item is None:
+            item = await self._add_subagent(subagent_id)
+        return item.id
+
+    async def _add_subagent(
+        self, subagent_id: str, parent: str = "", name: str = "", description: str = ""
+    ) -> SubagentItem:
+        """Add a sub-agent, inside its parent unless that is too deep already."""
+        outer = self._find(SubagentItem, parent)
+        while (
+            outer and sum(1 for _ in self._owners_of(outer)) >= MAX_SUBAGENT_DEPTH - 1
         ):
-            await self._end_open_items()
-            await self._notify("info", self.labels.agent_stopped)
+            outer = self._find(SubagentItem, outer.subagent)
+        item = SubagentItem(
+            id=self._free_id(f"subagent-{subagent_id}"),
+            name=name,
+            description=description,
+            subagent=outer.id if outer else "",
+        )
+        self._subagents[subagent_id] = item
+        await self._add(item)
+        return item
+
+    async def _end_subagent(
+        self,
+        item: SubagentItem,
+        status: Literal["waiting", "done", "failed"],
+        text: str = "",
+    ) -> None:
+        """Say that a sub-agent waits, is done or has failed."""
+        item.status, item.text = status, text
+        await self._change(item)
+
+    def _owners_of(self, item: Item) -> Iterator[SubagentItem]:
+        """List the sub-agents around an item, from the inner to the outer one."""
+        owner = self._find(SubagentItem, item.subagent)
+        while owner is not None:
+            yield owner
+            owner = self._find(SubagentItem, owner.subagent)
+
+    def _subagents_that(self, *statuses: str) -> list[SubagentItem]:
+        """List the sub-agents with one of these statuses."""
+        return [
+            item
+            for item in self.items
+            if isinstance(item, SubagentItem) and item.status in statuses
+        ]
+
+    async def _remove_empty_subagents(self) -> None:
+        """Take away the sub-agents that failed before they left something to see."""
+        for item in reversed(self._subagents_that("failed")):
+            if not any(other.subagent == item.id for other in self.items):
+                await self._remove(item)
 
     async def _add_text(self, message_id: str, delta: str) -> None:
         """Add a piece of text to a message, which appears with its first text."""
@@ -1364,8 +1841,11 @@ class ChatSession:
             if not isinstance(message, UserMessage | AssistantMessage):
                 return
             role = "user" if isinstance(message, UserMessage) else "assistant"
+            owner = await self._owner(message.subagent_run_id)
             await self._add(
-                MessageItem(id=message_id, role=role, text=delta, done=False)
+                MessageItem(
+                    id=message_id, role=role, text=delta, done=False, subagent=owner
+                )
             )
             return
         item.text += delta
@@ -1376,13 +1856,22 @@ class ChatSession:
     async def _show_reasoning(self, event: BaseEvent) -> None:
         """Show that the agent thinks, what it thinks, and how long it did."""
         if isinstance(event, ReasoningStartEvent):
-            item = await self._think(event.message_id)
+            owner = await self._owner(event.subagent_run_id)
+            item = await self._think(event.message_id, owner)
             self._open_spans.add(item.id)
         elif isinstance(event, ReasoningMessageStartEvent):
             # One span can hold several messages, and a message can come without a span
-            span = next((i for i in self._thoughts.values() if not i.done), None)
+            owner = await self._owner(event.subagent_run_id)
+            span = next(
+                (
+                    item
+                    for item in self._thoughts.values()
+                    if not item.done and item.subagent == owner
+                ),
+                None,
+            )
             if span is None:
-                await self._think(event.message_id)
+                await self._think(event.message_id, owner)
                 return
             self._thoughts[event.message_id] = span
             if span.text:
@@ -1395,9 +1884,11 @@ class ChatSession:
             if isinstance(event, ReasoningEndEvent) or item.id not in self._open_spans:
                 await self._end_thought(item)
 
-    async def _think(self, message_id: str) -> ReasoningItem:
+    async def _think(self, message_id: str, owner: str) -> ReasoningItem:
         """Add reasoning that starts now."""
-        item = ReasoningItem(id=self._free_id(f"reasoning-{message_id}"))
+        item = ReasoningItem(
+            id=self._free_id(f"reasoning-{message_id}"), subagent=owner
+        )
         self._thoughts[message_id] = item
         self._thought_since[item.id] = time.monotonic()
         await self._add(item)
@@ -1457,7 +1948,8 @@ class ChatSession:
         item = self._find(ActivityItem, message_id)
         new = item is None
         if item is None:
-            item = ActivityItem(id=message_id)
+            owner = await self._owner(message.subagent_run_id)
+            item = ActivityItem(id=message_id, subagent=owner)
         item.name, item.data = message.activity_type, message.content
         await self._set_card(item)
         if item.card is None:
@@ -1467,14 +1959,19 @@ class ChatSession:
     async def _show_messages(self) -> None:
         """Bring the items in line with messages the agent restated as a whole."""
         texts = {
-            m.id: ("user" if isinstance(m, UserMessage) else "assistant", _text_of(m))
+            m.id: (
+                "user" if isinstance(m, UserMessage) else "assistant",
+                _text_of(m),
+                m.subagent_run_id,
+            )
             for m in self.messages
-            if isinstance(m, UserMessage | AssistantMessage) and _text_of(m)
+            if isinstance(m, UserMessage | AssistantMessage)
+            and (_text_of(m) or _has_files(m))
         }
         shown = [i for i in self.items if isinstance(i, MessageItem)]
         gone = [i for i in shown if i.id not in texts]
         ids = {i.id for i in shown}
-        for message_id, (role, text) in texts.items():
+        for message_id, (role, text, subagent_id) in texts.items():
             if message_id in ids:
                 item = self._find(MessageItem, message_id)
                 if item is not None and item.text != text:
@@ -1487,7 +1984,18 @@ class ChatSession:
                 gone.remove(same)
                 same.id = message_id
             else:
-                await self._add(MessageItem(id=message_id, role=role, text=text))
+                owner = await self._owner(subagent_id)
+                message = self._run_state.find(message_id)
+                files = files_in(getattr(message, "content", None))
+                await self._add(
+                    MessageItem(
+                        id=message_id,
+                        role=role,
+                        text=text,
+                        subagent=owner,
+                        attachments=files,
+                    )
+                )
         for item in gone:
             await self._remove(item)
 
@@ -1499,7 +2007,7 @@ class ChatSession:
                 await self._change(item)
             elif isinstance(item, ReasoningItem):
                 await self._end_thought(item)
-            elif isinstance(item, ToolItem) and item.status == "running":
+            elif isinstance(item, ToolItem | SubagentItem) and item.status == "running":
                 item.status, item.text = "failed", self.labels.run_ended
                 await self._change(item)
 
@@ -1560,6 +2068,9 @@ class ChatSession:
     async def _remove(self, item: Item) -> None:
         """Take an item away and tell the listeners."""
         self.items.remove(item)
+        self._subagents = {
+            key: shown for key, shown in self._subagents.items() if shown is not item
+        }
         for listener in self._listeners:
             await listener.item_removed(item)
 
@@ -1580,8 +2091,8 @@ class ChatSession:
     def _user_message(self, message_id: str) -> UserMessage:
         """Return a message of the user, or raise an error when there is none."""
         message = self._run_state.find(message_id)
-        if not isinstance(message, UserMessage):
-            raise ValueError(f"no message of the user has the id {message_id!r}")  # noqa: TRY004
+        if not _is_of_user(message):
+            raise ValueError(f"no message of the user has the id {message_id!r}")
         return message
 
     def _asked_before(self, message_id: str | None) -> UserMessage:
@@ -1589,7 +2100,7 @@ class ChatSession:
         end = len(self.messages)
         if message_id is not None:
             end = self._place_of(message_id)
-        asked = [m for m in self.messages[:end] if isinstance(m, UserMessage)]
+        asked = [m for m in self.messages[:end] if _is_of_user(m)]
         if not asked:
             raise ValueError("there is no message of the user to answer again")
         return asked[-1]
@@ -1612,7 +2123,8 @@ class ChatSession:
                 (n for n, item in enumerate(self.items) if item.id in gone),
                 len(self.items),
             )
-        for item in self.items[start:]:
+        # From the end, so that a sub-agent goes after its items
+        for item in reversed(self.items[start:]):
             if not isinstance(item, StateItem):
                 await self._remove(item)
 
@@ -1652,15 +2164,46 @@ class ChatSession:
     async def _set_status(self, status: Status) -> None:
         """Change the status and work out the suggestions that go with it."""
         self.status = status
+        self._stop_suggesting()
         self.suggestions = []
+        if status == "idle" and not callable(self._suggest):
+            self.suggestions = list(self._suggest or [])
+        elif status == "idle":
+            try:
+                offered = self._suggest(self)  # type: ignore[operator]
+            except Exception as error:  # noqa: BLE001
+                await self._suggestions_failed(error)
+            else:
+                if inspect.isawaitable(offered):
+                    self._suggesting = asyncio.create_task(self._offer_later(offered))
+                else:
+                    self.suggestions = _suggested(offered)
+        await self._tell_status()
+
+    async def _offer_later(self, offered: Awaitable[Any]) -> None:
+        """Offer suggestions once they are there, unless the user went on meanwhile."""
         try:
-            if status == "idle":
-                suggest = self._suggest
-                offered = await _call(suggest, self) if callable(suggest) else suggest
-                self.suggestions = list(offered or [])
-        finally:
-            # A failing function of the application must not leave the page locked
+            suggestions = _suggested(await offered)
+        except Exception as error:  # noqa: BLE001
+            await self._suggestions_failed(error)
+            return
+        if self.status == "idle" and suggestions:
+            self.suggestions = suggestions
             await self._tell_status()
+
+    async def _suggestions_failed(self, error: Exception) -> None:
+        """Go on without suggestions, and tell the application why."""
+        _log.error("the function for suggestions failed", exc_info=error)
+        await self._report(error)
+
+    def _stop_suggesting(self) -> None:
+        """Give up suggestions for an answer that is not the last one any more."""
+        if (
+            self._suggesting is not None
+            and self._suggesting is not asyncio.current_task()
+        ):
+            self._suggesting.cancel()
+        self._suggesting = None
 
     async def _tell_status(self) -> None:
         """Tell the listeners the status, or that the list of conversations changed."""
@@ -1672,6 +2215,19 @@ async def _call(function: Callable[..., Any | Awaitable[Any]], *arguments: Any) 
     """Call a function of the application, which may be async."""
     result = function(*arguments)
     return await result if inspect.isawaitable(result) else result
+
+
+def _suggested(offered: Any) -> list[str]:
+    """Read what a function for suggestions returned."""
+    # The text of a model would otherwise become one suggestion for each letter
+    if isinstance(offered, str):
+        return [offered] if offered.strip() else []
+    return [str(text) for text in offered or []]
+
+
+def _is_of_user(message: Message | None) -> TypeGuard[UserMessage]:
+    """Tell whether the user wrote a message, and not an agent for its sub-agent."""
+    return isinstance(message, UserMessage) and message.subagent_run_id is None
 
 
 def _is_answer(message: Message) -> bool:
@@ -1707,6 +2263,12 @@ def _text_of(message: UserMessage | AssistantMessage) -> str:
         return message.content
     parts = message.content or []
     return "\n".join(part.text for part in parts if part.type == "text")
+
+
+def _has_files(message: UserMessage | AssistantMessage) -> bool:
+    """Tell whether a message holds a file, without reading it."""
+    parts = message.content if isinstance(message.content, list) else []
+    return any(part.type != "text" for part in parts)
 
 
 def _with_text(content: Any, text: str) -> Any:

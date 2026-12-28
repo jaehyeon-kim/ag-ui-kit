@@ -6,6 +6,9 @@ Each release has one section, with the newest first.
 
 - **Conversations:** the chat keeps its conversations in a file and lists them, apart for each user. See [Conversations](../guides/conversations.md).
 - **Messages:** a sent message can be changed, and one sent during an answer waits for its end. See [Change or Queue a Message](../guides/web-channel.md#change-or-queue-a-message).
+- **Several agents:** the user chooses between agents in the title bar, and the work of a sub-agent stands under its name. See [Several Agents](../guides/several-agents.md).
+- **Attachments:** the user sends images and documents, within the limits you set. See [Attachments](../guides/attachments.md).
+- **Commands and suggestions:** a slash lists the commands of your application, and an async function can work out the suggestions. See [Commands and Suggestions](../guides/web-channel.md#commands-and-suggestions).
 
 ## 0.1.0
 

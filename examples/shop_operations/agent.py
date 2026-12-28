@@ -13,12 +13,20 @@ from pathlib import Path
 from typing import Any
 
 import uvicorn
+from ag_ui.core import (
+    BaseEvent,
+    RunErrorEvent,
+    RunFinishedEvent,
+    RunStartedEvent,
+    SubagentFinishedEvent,
+    SubagentStartedEvent,
+)
 from fastmcp.client.transports import StdioTransport
 from pydantic import BaseModel
-from pydantic_ai import Agent, DeferredToolRequests, RunContext
+from pydantic_ai import Agent, CustomEvent, DeferredToolRequests, RunContext
 from pydantic_ai.conversation_store import InMemoryConversationStore
 from pydantic_ai.mcp import CallToolFunc, MCPToolset
-from pydantic_ai.ui.ag_ui import AGUIAdapter
+from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import Response
@@ -134,6 +142,60 @@ agent = Agent(
 # --8<-- [end:coordinator]
 
 
+# --8<-- [start:show]
+@dataclass(kw_only=True)
+class Shown(CustomEvent):
+    """An event of AG-UI from another agent, which the adapter sends as it is."""
+
+    event: BaseEvent
+
+    def to_payload(self) -> BaseEvent:
+        """
+        Return what the chat receives.
+
+        Returns:
+            BaseEvent: The event.
+        """
+        return self.event
+
+
+async def delegate(
+    ctx: RunContext[Found], helper: Agent[Found, str], question: str
+) -> str:
+    """
+    Let another agent answer a question, and show its work under its name.
+
+    Args:
+        ctx (RunContext[Found]): The run of the coordinator.
+        helper (Agent[Found, str]): The other agent.
+        question (str): What the coordinator asks it.
+
+    Returns:
+        str: The answer.
+    """
+    own_id = str(ctx.tool_call_id)
+    start = SubagentStartedEvent(subagent_run_id=own_id, name=str(helper.name))
+    await ctx.emit(Shown(event=start))
+    error = ""
+    async with helper.run_stream_events(
+        question, deps=ctx.deps, usage=ctx.usage
+    ) as work:
+        async for event in AGUIEventStream().transform_stream(work):
+            if isinstance(event, RunErrorEvent):
+                error = event.message
+            # The run is that of the coordinator, and has one start and one end
+            elif not isinstance(event, RunStartedEvent | RunFinishedEvent):
+                owned = event.model_copy(update={"subagent_run_id": own_id})
+                await ctx.emit(Shown(event=owned))
+    if work.result is None:
+        raise RuntimeError(error)
+    await ctx.emit(Shown(event=SubagentFinishedEvent(subagent_run_id=own_id)))
+    return work.result.output
+
+
+# --8<-- [end:show]
+
+
 # --8<-- [start:delegate]
 class ServicesReport(BaseModel):
     """The services agent's answer, with the containers it saw."""
@@ -145,8 +207,8 @@ class ServicesReport(BaseModel):
 @agent.tool
 async def ask_services(ctx: RunContext[Found], question: str) -> ServicesReport:
     """Ask the services agent about the local services, such as whether Kafka runs."""
-    result = await services_agent.run(question, deps=ctx.deps, usage=ctx.usage)
-    return ServicesReport(answer=result.output, containers=ctx.deps.containers)
+    answer = await delegate(ctx, services_agent, question)
+    return ServicesReport(answer=answer, containers=ctx.deps.containers)
 
 
 # --8<-- [end:delegate]
@@ -173,8 +235,8 @@ class SimulationReport(BaseModel):
 @agent.tool
 async def ask_simulation(ctx: RunContext[Found], question: str) -> SimulationReport:
     """Ask the simulation agent to run the shop and send its orders to Kafka."""
-    result = await simulation_agent.run(question, deps=ctx.deps, usage=ctx.usage)
-    return SimulationReport(answer=result.output, runs=ctx.deps.runs)
+    answer = await delegate(ctx, simulation_agent, question)
+    return SimulationReport(answer=answer, runs=ctx.deps.runs)
 
 
 conversations = InMemoryConversationStore()

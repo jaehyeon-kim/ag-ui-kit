@@ -679,8 +679,7 @@ async def test_failing_suggestions_do_not_lock_the_chat() -> None:
 
     session = ChatSession(ScriptedAgent([say("Hi")]), suggestions=suggest)
     session.add_listener(Listener())
-    with pytest.raises(RuntimeError, match="no suggestions"):
-        await session.send("Go")
+    await session.send("Go")
     assert (session.status, heard[-1]) == ("idle", "idle")
 
 

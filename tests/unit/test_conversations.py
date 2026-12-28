@@ -354,7 +354,7 @@ async def test_a_run_keeps_the_other_window_out(store: ConversationStore) -> Non
     # What the user typed is still there, for the message box
     with pytest.raises(ChatBusyError, match="another window"):
         await two.send_later("Two")
-    assert (two.status, two.take_waiting()) == ("idle", "Two")
+    assert (two.status, two.take_waiting().text) == ("idle", "Two")
     with pytest.raises(ChatBusyError, match="another window"):
         await two.delete(one.thread_id)
     for busy in (one.new(), one.open(one.thread_id), one.delete(one.thread_id)):

@@ -10,6 +10,8 @@ Each guide does one task on the Shop Assistant, an agent that lists the orders o
 | [Approvals](approvals.md) | a question that the user answers before the agent acts |
 | [Front-End Tools](front-end-tools.md) | a Python function of the interface that the agent calls |
 | [Conversations](conversations.md) | a list of earlier conversations, kept in a file for each user |
+| [Several Agents](several-agents.md) | a choice of agents, and the work of sub-agents under their names |
+| [Attachments](attachments.md) | photos and PDF files with a message, within limits |
 | [Web Channel](web-channel.md) | the chat inside a NiceGUI page, with a chart |
 | [Terminal Channel](terminal-channel.md) | the chat in a Textual app, with a chart, and `ag-ui-kit run` |
 | [Test an Interface](test-an-interface.md) | tests without a model, and the event that breaks a rule |

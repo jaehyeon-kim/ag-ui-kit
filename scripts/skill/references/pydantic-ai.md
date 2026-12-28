@@ -63,7 +63,11 @@ A `process_tool_call` function sees each result. This one adds the results to th
 
 ## Several Agents
 
-A tool of the coordinator runs the other agent, with the same `deps` and `usage`:
+A tool of the coordinator runs the other agent, with the same `deps` and `usage`. This function does it, and shows the work of the other agent under its name:
+
+<!-- code: examples/shop_operations/agent.py:show -->
+
+The tool calls it:
 
 <!-- code: examples/shop_operations/agent.py:delegate -->
 

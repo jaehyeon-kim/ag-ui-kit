@@ -10,6 +10,8 @@
 |---|---|---|
 | `conversations` | `None` | the file that keeps the conversations, as [Conversations](conversations.md) shows |
 | `user` | `None` | a function that names the user, who then sees only their own conversations |
+| `attachments` | `None` | the files that a message may have, as [Attachments](attachments.md) shows |
+| `commands` | `()` | commands after a slash, as [Commands and Suggestions](#commands-and-suggestions) shows |
 | `theme` | `None` | colours, fonts and corners, as [Your Own Style](#your-own-style) shows |
 | `brand` | `None` | logo, icon of the browser tab and pictures of the speakers |
 | `parts` | `None` | functions that draw the title bar, the welcome or a footer |
@@ -155,6 +157,48 @@ The message box stays open while the agent answers. A message sent then stands a
 
 ![The user sends a second question while the agent answers the first, it waits above the message box and is then sent, and the user changes the first question](../assets/moving/messages-web.gif)
 
+## Commands and Suggestions
+
+A slash at the start of the message box lists the commands of your application. Each one is a function:
+
+```python title="docs/snippets/web-channel/commands.py:commands"
+def late(argument, session):
+    """Send a question. The text after the name of the command is the argument."""
+    return f"Which orders of {argument or 'all shops'} are late?"
+
+
+async def new(argument, session):
+    """Start again. A command that returns nothing sends nothing."""
+    await session.new()
+
+
+commands = [
+    Command("late", "Ask for the late orders of a shop", late),
+    Command("new", "Start a new conversation", new),
+]
+```
+
+The arrow keys choose a command, Enter or Tab writes it into the box, and Escape closes the list. Enter after a full name runs it. A text with an unknown name, such as a path, is sent as it is. When a command fails, the page says which one, what the user typed is back in the box, and `on_error` gets the error.
+
+`suggestions` takes a list, or [a function of the session](shared-state.md#offer-messages-that-fit-the-state). An async function may take its time, for example to ask a small model:
+
+```python title="docs/snippets/web-channel/commands.py:suggestions"
+async def suggest(session):
+    """Offer what the user may ask next, as a small model could work it out."""
+    if not session.messages:
+        return ["Which orders are late?"]
+    await asyncio.sleep(1)  # the call of the model
+    return ["Where are the parcels?"]
+
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(agent, title="Shop Assistant", commands=commands, suggestions=suggest)
+```
+
+The user can write meanwhile. When the next message is sent first, the function is cancelled. When it fails, the chat shows no suggestions, and `on_error` gets the error.
+
+![The user types a slash and picks the command that asks for the late orders, adds the name of a shop and sends it. A suggestion appears a moment after the answer](../assets/moving/commands-web.gif)
+
 ## Your Own Style
 
 The chat takes the colours, the logo and the words of your application. Here it gets those of the shop:
@@ -241,4 +285,4 @@ A function in `parts` draws a part with NiceGUI. It gets the session. `title` ta
 uv run --all-extras python docs/snippets/web-channel/example.py
 ```
 
-[`docs/snippets/web-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/own_style.py) holds the chat with the style of the shop. [`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/answers.py) holds the one with the buttons and the German texts. The stylesheet of the shop is [`docs/snippets/web-channel/shop.css`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/shop.css), and its logo [`docs/snippets/web-channel/logo.svg`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/logo.svg).
+[`docs/snippets/web-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/own_style.py) holds the chat with the style of the shop. [`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/answers.py) holds the one with the buttons and the German texts. [`docs/snippets/web-channel/commands.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/commands.py) holds the one with the commands. The stylesheet of the shop is [`docs/snippets/web-channel/shop.css`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/shop.css), and its logo [`docs/snippets/web-channel/logo.svg`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/logo.svg).

@@ -20,6 +20,7 @@ from ag_ui_kit.client.items import (
     NoticeItem,
     ReasoningItem,
     StateItem,
+    SubagentItem,
     ToolItem,
 )
 
@@ -29,14 +30,16 @@ _KINDS: dict[str, type[Item]] = {
         MessageItem,
         ReasoningItem,
         ToolItem,
+        SubagentItem,
         StateItem,
         ActivityItem,
         ApprovalItem,
         NoticeItem,
     )
 }
-# A card is built again, so that a changed function of the application shows its new card
-_BUILT_AGAIN = {"card", "controls"}
+# A card is built again, so that a changed function of the application shows its new card.
+# The files are in the messages already.
+_BUILT_AGAIN = {"card", "controls", "attachments"}
 _MESSAGES: TypeAdapter[list[Message]] = TypeAdapter(list[Message])
 
 
@@ -59,6 +62,8 @@ class SavedChat:
     """How many messages the last run took."""
     thoughts: dict[str, str] = field(default_factory=dict)
     """The reasoning that each message belongs to."""
+    subagents: dict[str, str] = field(default_factory=dict)
+    """The item of each sub-agent, by the id that the agent gave it."""
     is_running: bool = False
     """Whether a run was going when the conversation was saved."""
 

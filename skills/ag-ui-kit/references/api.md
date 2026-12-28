@@ -32,6 +32,44 @@ AgentError: class
 The agent cannot be reached, or it refused the run.
 ```
 
+### Attachment
+
+```text
+Attachment(*, name: str, media_type: str, data: bytes) -> None
+
+A file that the user sends with a message.
+
+Members:
+    size: property: The size in bytes.
+    is_picture: property: Whether every browser can show it as an image.
+```
+
+### AttachmentError
+
+```text
+AttachmentError: class
+
+A file cannot be sent. The message is a sentence for the user.
+```
+
+### Attachments
+
+```text
+Attachments(*, types: Sequence[str] = ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/*'), max_size: int = 5242880, max_count: int = 5) -> None
+
+Lets the user send files, and says which ones.
+
+Example:
+    ```python
+    photos = Attachments(types=["image/*"], max_count=3)
+    web.run("http://127.0.0.1:8000/", attachments=photos)
+    ```
+
+Members:
+    refusal(name: str, media_type: str, size: int, *, count: int = 1, inputs: MultimodalInputCapabilities | None = None, labels: Labels | None = None) -> str: Say why a file cannot be sent.
+    are_taken(inputs: MultimodalInputCapabilities | None) -> bool: Tell whether the agent takes any of these files.
+```
+
 ### Card
 
 ```text
@@ -89,7 +127,7 @@ A message or an answer came while a run was going or an approval was open.
 ### ChatSession
 
 ```text
-ChatSession(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '') -> None
+ChatSession(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = ()) -> None
 
 One conversation with an agent.
 
@@ -105,13 +143,16 @@ Example:
     ```
 
 Args:
-    agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`.
-    title: Title of the chat. Without it, the name the agent's capabilities give.
+    agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`. For
+        several agents to choose from, a mapping of a name and an agent, which
+        starts with the first one.
+    title: Title of the chat. Without it, the name of the chosen agent, or the name
+        that a single agent's capabilities give.
     cards: Functions that turn a result, a state or an activity into a card.
     components: Functions that draw with the toolkit of one channel instead.
     tools: Front-end tools the agent may call.
     suggestions: Messages to offer, or a function of the session that returns them
-        after each run.
+        after each run. The chat does not wait for an async one.
     context: What the agent should know, as a description and a value, or a function
         that returns the value at each run.
     actions: Functions of an interaction and the session, by the id of the button
@@ -119,6 +160,7 @@ Args:
         as the user's message.
     state: The shared state the conversation starts from.
     headers: Headers for every request to an address, such as an authorization.
+        With several agents, each address gets them.
     labels: The texts of the interface, for another language.
     message_actions: Functions of an answer and the session, by the label of the
         button that each answer shows for them.
@@ -129,21 +171,31 @@ Args:
     conversations: Where to keep the conversation and the earlier ones. Without
         it, nothing is kept.
     user: Whose conversations these are. A session sees no others.
+    attachments: Which files the user may send. Without it, none.
+    commands: What the user can start with a slash in the message box.
 
 Raises:
-    ValueError: `headers` is given with an agent that is not an address, or two tools
-        have the same name.
+    ValueError: `headers` is given without an address, two tools or two commands
+        have the same name, or `agent` is a mapping without an agent.
 
 Members:
+    agent: property: The agent that the chat talks to.
+    title: property: The title of the chat.
     state: property: The shared state as the last event left it.
     messages: property: The messages of the conversation, as AG-UI holds them.
     add_listener(listener: SessionListener) -> None: Tell a listener about every change from now on.
     remove_listener(listener: SessionListener) -> None: Stop telling a listener.
     start() -> None: Ask the agent for its capabilities and work out the first suggestions.
-    send(text: str) -> None: Send a message of the user and follow the run until it ends or asks something.
-    send_later(text: str) -> None: Send a message once the run that is going has ended, or at once without a run.
-    take_back(message_id: str) -> str: Take a message out of `waiting`, to change it or not to send it.
-    take_waiting() -> str: Empty `waiting` and return its texts, for the message box of a channel.
+    send(text: str, attachments: Iterable[Attachment] = ()) -> None: Send a message of the user and follow the run until it ends or asks something.
+    enter(text: str, attachments: Iterable[Attachment] = ()) -> bool: Take what the user typed into the message box: a command or a message.
+    find_commands(text: str) -> list[Command]: List the commands to offer for what is in the message box.
+    file_refusal(name: str, media_type: str | None, size: int, *, count: int = 1) -> str: Say why a file cannot be sent, before it is read.
+    takes_files: property: Whether the user may send files, and the agent does not refuse all of them.
+    attach(name: str, data: bytes, media_type: str | None = None, *, count: int = 1) -> Attachment: Check a file that the user chose, for `send`.
+    attach_path(path: str | Path, *, count: int = 1) -> Attachment: Read a file of this computer, for `send`.
+    send_later(text: str, attachments: Iterable[Attachment] = ()) -> None: Send a message once the run that is going has ended, or at once without a run.
+    take_back(message_id: str) -> WaitingMessage: Take a message out of `waiting`, to change it or not to send it.
+    take_waiting() -> WaitingMessage: Empty `waiting` and return its messages as one, for the message box of a channel.
     can_edit(item: Item) -> bool: Tell whether an item is a message that the user can change now.
     edit(message_id: str, text: str) -> None: Change a message of the user and run again from there.
     can_act_on(item: Item) -> bool: Tell whether an item is an answer that the user can copy, rate or ask for again.
@@ -156,11 +208,28 @@ Members:
     interact(interaction: Interaction) -> None: Take what the user did with a widget.
     set_state(state: Any) -> None: Replace the shared state, which the agent receives with the next run.
     list_conversations(*, limit: int | None = None) -> list[Conversation]: List the conversations of the user, the one with the latest change first.
+    choose_agent(name: str) -> None: Talk to another agent, and go on with the conversation that it had.
     new() -> None: Start another conversation, with the state that the session started from.
-    open(conversation_id: str) -> None: Go on with an earlier conversation of the user.
+    open(conversation_id: str) -> None: Go on with an earlier conversation of the user, and with its agent.
     rename(conversation_id: str, title: str) -> None: Give a conversation another title.
     delete(conversation_id: str) -> None: Delete a conversation. When it is the open one, a new one starts.
     close() -> None: Stop the run that is going, without telling the agent or the listeners.
+```
+
+### Command
+
+```text
+Command(name: str, description: str, run: Callable[[str, Any], Any]) -> None
+
+Something of the application that the user starts with `/name`.
+
+Example:
+    ```python
+    def late(argument, session):
+        return f"Which orders of {argument or 'all shops'} are late?"
+
+    web.run("http://127.0.0.1:8000/", commands=[Command("late", "Late orders", late)])
+    ```
 ```
 
 ### ComponentRegistry
@@ -224,6 +293,7 @@ Raises:
 
 Members:
     list_conversations(user: str = '', *, limit: int | None = None) -> list[Conversation]: List the conversations of a user, the one with the latest change first.
+    agent_of(user: str, conversation_id: str) -> str: Return the name of the agent that a conversation belongs to.
     rename(user: str, conversation_id: str, title: str) -> None: Give a conversation another title.
     delete(user: str, conversation_id: str) -> None: Delete a conversation. One that is gone already is no error.
     load(user: str, conversation_id: str, *, after: int = 0) -> tuple[int, str] | None: Read what a conversation holds.
@@ -309,7 +379,7 @@ What the user did with a widget of a card.
 ### Labels
 
 ```text
-Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
+Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', commands: str = 'Commands', command_failed: str = '/{name} failed', attach: str = 'Add files', attachments: str = 'Files', remove_file: str = 'Remove {name}', file_type: str = '{name} is not a type of file that this chat takes.', file_size: str = '{name} is larger than {limit}, the limit.', file_count: str = 'A message takes up to {count} files.', file_empty: str = '{name} is empty.', file_damaged: str = '{name} is damaged, or its name has the wrong ending.', file_unreadable: str = '{name} cannot be read.', file_unsupported: str = 'The agent does not take files such as {name}.', files_unsupported: str = 'The agent takes no files.', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', subagent: str = 'Sub-agent', subagent_running: str = '{name}: working', subagent_waiting: str = '{name}: waiting for you', subagent_done: str = '{name}: done', subagent_failed: str = '{name}: failed', agent: str = 'Agent', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
 
 Every text that a chat shows of its own, English unless you give another one.
 
@@ -330,6 +400,7 @@ Members:
     tool(name: str) -> str: Return the words for a tool.
     reasoning(item: ReasoningItem) -> str: Return the line for what the agent thinks.
     tool_group(group: ToolGroup) -> str: Return the line for several calls in a row.
+    subagent_line(item: SubagentItem) -> str: Return the line for a sub-agent.
     tool_status: property: The word for each status of a tool call.
 ```
 
@@ -343,6 +414,14 @@ A module needs an extra that is not installed.
 Args:
     user: The module or command that needs the extra, such as `ag_ui_kit.web`.
     extra: Name of the extra.
+```
+
+### NotSentError
+
+```text
+NotSentError: class
+
+The chat took nothing of what the user entered, so it stays in the message box.
 ```
 
 ### Option
@@ -517,6 +596,24 @@ Args:
     name: Name of the tool.
     arguments: The arguments of the call.
     result: What the tool returns, any JSON value.
+
+Returns:
+    The step.
+```
+
+### delegate
+
+```text
+delegate(name: str, steps: Step | Sequence[Step], *, description: str = '', error: str = '', subagent_id: str = '') -> Step
+
+Let a sub-agent do some steps, which may hold another `delegate`.
+
+Args:
+    name: Name of the sub-agent.
+    steps: What it does. After a step that asks for an approval, it waits.
+    description: What the sub-agent is for.
+    error: Why it fails after its steps. Without it, it succeeds.
+    subagent_id: Its id. With the id of a sub-agent that waits, that one goes on.
 
 Returns:
     The step.
@@ -733,7 +830,7 @@ Members:
 ### chat
 
 ```text
-chat(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
+chat(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
 
 Put a chat with an agent into the current place of a NiceGUI page.
 
@@ -749,19 +846,21 @@ Example:
     ```
 
 Args:
-    agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`.
+    agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`. A mapping of
+        a name and an agent lets the user choose between several.
     title: Title of the chat. Without it, the name the agent gives.
     cards: Functions that turn a result, a state or an activity into a card.
     components: Functions that draw NiceGUI elements in place of a card.
     tools: Front-end tools the agent may call.
     suggestions: Messages to offer, or a function of the session that returns them after
-        each run.
+        each run. The chat does not wait for an async one.
     context: What the agent should know, as a description and a value, or a function that
         returns the value at each run.
     actions: Functions of an interaction and the session, by the id of the button that
         starts them.
     state: The shared state the conversation starts from.
-    headers: Headers for every request to an address, such as an authorization.
+    headers: Headers for every request to an address, such as an authorization. With
+        several agents, each address gets them.
     labels: The texts of the interface, for another language.
     message_actions: Functions of an answer and the session, by the label of the button
         that each answer shows for them.
@@ -773,6 +872,9 @@ Args:
         nothing is kept.
     user: The user of this page, who sees no conversations of others. `conversations`
         needs it.
+    attachments: Which files the user may send, by a button, by dropping or by pasting.
+        Without it, none.
+    commands: What the user can start with a slash in the message box.
     theme: Colours, fonts and corners of the chat.
     brand: Logo and pictures of the speakers.
     parts: Functions of the session that draw a part of the chat with NiceGUI elements:
@@ -809,7 +911,7 @@ Returns:
 ### run
 
 ```text
-run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: Callable[[], Any] | None = None, theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
+run(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: Callable[[], Any] | None = None, attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
 
 Serve a chat with an agent as a web app, until the program is stopped.
 
@@ -824,19 +926,21 @@ Example:
     ```
 
 Args:
-    agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`.
+    agent: Address of an AG-UI agent, or an agent such as `ScriptedAgent`. A mapping of
+        a name and an agent lets the user choose between several.
     title: Title of the chat. Without it, the name the agent gives.
     cards: Functions that turn a result, a state or an activity into a card.
     components: Functions that draw NiceGUI elements in place of a card.
     tools: Front-end tools the agent may call.
     suggestions: Messages to offer, or a function of the session that returns them after
-        each run.
+        each run. The chat does not wait for an async one.
     context: What the agent should know, as a description and a value, or a function that
         returns the value at each run.
     actions: Functions of an interaction and the session, by the id of the button that
         starts them.
     state: The shared state the conversation starts from.
-    headers: Headers for every request to an address, such as an authorization.
+    headers: Headers for every request to an address, such as an authorization. With
+        several agents, each address gets them.
     labels: The texts of the interface, for another language.
     message_actions: Functions of an answer and the session, by the label of the button
         that each answer shows for them.
@@ -849,6 +953,9 @@ Args:
     user: Returns the name of the user of the current page, who sees no conversations
         of others. For an empty name or None, nothing is kept. `host` has to be this
         computer without it.
+    attachments: Which files the user may send, by a button, by dropping or by pasting.
+        Without it, none.
+    commands: What the user can start with a slash in the message box.
     theme: Colours, fonts and corners of the chat.
     brand: Logo and pictures of the speakers.
     parts: Functions of the session that draw a part of the chat with NiceGUI elements:

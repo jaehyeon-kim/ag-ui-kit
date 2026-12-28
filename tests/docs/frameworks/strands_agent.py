@@ -37,11 +37,16 @@ config = StrandsAgentConfig(
         # A person approves each call before it runs
         "cancel_order": ToolBehavior(interrupt_on_call=True),
         "add_note": ToolBehavior(state_from_result=lambda call: call.result_data),
-    }
+    },
+    # Without it the work of a sub-agent looks like that of the agent
+    subagent_visibility="attributed",
 )
+model = OpenAIModel(model_id="gpt-5")
+expert = Agent(model=model, name="Expert", tools=[list_orders], callback_handler=None)
+ask_expert = expert.as_tool(name="ask_expert", description="Ask about orders.")
 agent = Agent(
-    model=OpenAIModel(model_id="gpt-5"),
-    tools=[list_orders, cancel_order, add_note],
+    model=model,
+    tools=[list_orders, cancel_order, add_note, ask_expert],
     callback_handler=None,
 )
 app = create_strands_app(StrandsAgent(agent, name="shop", config=config), "/")

@@ -83,7 +83,9 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 |---|---|
 | `title` | title of the chat |
 | `cards`, `components` | the two registries above |
-| `suggestions` | messages to offer as buttons, or a function of the session that returns them |
+| `suggestions` | messages to offer as buttons, or a function of the session that returns them; an async one does not hold up the chat |
+| `commands` | `Command("late", "Ask for the late orders", function)`, listed after a slash; `function(argument, session)` returns the text to send, or None |
+| `attachments` | `Attachments(types=["image/*"], max_size=2_000_000, max_count=3)`, which lets the user send files; without it, none |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
 | `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process |
 | `actions` | functions for the clicks, by the id of the button |
@@ -96,6 +98,10 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 | `on_rating`, `on_error` | functions that take a rated answer and the session, or an error |
 | `theme` | colours: a `web.Theme`, or in the terminal a `Theme` of Textual, or a dark and a light one |
 | `parts` | functions of the session that draw the `title`, the `welcome` or a `footer` with the toolkit |
+
+In place of one agent, the web channel takes a mapping, `{"Shop": "http://127.0.0.1:8000", "Operations": "http://127.0.0.1:8001"}`, and the user chooses in the title bar. `headers` goes to all of them, so agents with different tokens are given as `HttpAgent(address, headers=...)`. The work of a sub-agent appears under its name when the agent sends the `SUBAGENT_*` events: in LangGraph and Strands with `subagent_visibility="attributed"`.
+
+Allow only the `types` of files that the agent's model reads. Files reach the model through the AG-UI integration of each framework; the one of CrewAI passes images only.
 
 `web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 

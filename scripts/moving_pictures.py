@@ -15,6 +15,7 @@ import asyncio
 import base64
 import io
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -32,7 +33,7 @@ from itertools import count, pairwise
 from pathlib import Path
 from typing import Any
 
-from PIL import Image  # type: ignore[import-not-found]
+from PIL import Image, ImageChops  # type: ignore[import-not-found]
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "docs" / "assets" / "moving"
@@ -66,6 +67,7 @@ def save(name: str, frames: list[Frame]) -> None:
     for image, at in frames:
         if not kept or image.tobytes() != kept[-1][0].tobytes():
             kept.append((image, at))
+    kept = _calm(kept)
     times = [at for _, at in kept]
     pauses = [min(b - a, _LONGEST_PAUSE) for a, b in pairwise(times)] + [_LAST_PAUSE]
     images = [image for image, _ in kept]
@@ -88,6 +90,27 @@ def save(name: str, frames: list[Frame]) -> None:
     print(f"{target.name}: {size:,} bytes, {seconds:.1f} s, {len(drawn)} frames")
     if size > MAX_BYTES or seconds > MAX_SECONDS:
         sys.exit(f"{name} may have {MAX_BYTES:,} bytes and {MAX_SECONDS} s")
+
+
+def _calm(frames: list[Frame]) -> list[Frame]:
+    """
+    Leave out the steps of a page that moves.
+
+    When the chat scrolls, each step is a whole new picture that nobody can read.
+
+    Args:
+        frames (list[Frame]): The pictures with their times.
+
+    Returns:
+        list[Frame]: The pictures that stay, or that change only in a small part.
+    """
+    kept = frames[:1]
+    for (image, at), (following, until) in pairwise(frames[1:]):
+        box = ImageChops.difference(image, following).getbbox() or (0, 0, 0, 0)
+        changed = (box[2] - box[0]) * (box[3] - box[1])
+        if until - at > 0.3 or changed < image.width * image.height / 8:
+            kept.append((image, at))
+    return [*kept, *frames[1:][-1:]]
 
 
 def _palette(images: list[Image.Image], colours: int) -> Image.Image:
@@ -122,13 +145,20 @@ class Typed:
 
 
 @dataclass(frozen=True)
+class Dropped:
+    """A file that the user drops on the message box."""
+
+    file: Path
+
+
+@dataclass(frozen=True)
 class WebScene:
     """A chat in the browser, and the buttons that a user presses in it."""
 
     chat: Callable[[], tuple[Any, dict[str, Any]]]
     # A text is the button to press. After `during`, the next step does not wait for the
     # answer.
-    presses: tuple[str | Typed, ...]
+    presses: tuple[str | Typed | Dropped, ...]
     height: int
     width: int = WIDTH
     during: str = ""
@@ -221,6 +251,28 @@ def _guide(topic: str) -> Callable[[], tuple[Any, dict[str, Any]]]:
     return chat
 
 
+def _several_agents() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    agents = example("several-agents").agents
+    agents["Operations"]._delay = 0.05
+    return agents, {"suggestions": ["Which orders are late?", "Why is the shop slow?"]}
+
+
+def _snippet(topic: str, name: str, *options: str) -> Callable[[], Any]:
+    """Take the agent of a snippet, and those of its names that are options."""
+
+    def chat() -> tuple[Any, dict[str, Any]]:
+        from snippet_runs import example
+
+        module = example(topic, name)
+        named = dict(option.split("=") for option in options)
+        found = {option: getattr(module, value) for option, value in named.items()}
+        return module.agent, {"title": "Shop Assistant", **found}
+
+    return chat
+
+
 def _example(
     name: str, title: str, channel: str = "web"
 ) -> Callable[[], tuple[Any, dict[str, Any]]]:
@@ -284,6 +336,11 @@ WEB = {
         480,
         width=900,
     ),
+    "several-agents": WebScene(
+        _several_agents,
+        ("Shop Assistant", "Operations", "Why is the shop slow?", "Services: done"),
+        560,
+    ),
     "messages": WebScene(
         _messages,
         (
@@ -294,6 +351,19 @@ WEB = {
         ),
         560,
         during="Which orders are late?",
+    ),
+    "attachments": WebScene(
+        _snippet("attachments", "example", "attachments=photos"),
+        (
+            Dropped(REPO / "docs" / "snippets" / "attachments" / "parcel.png"),
+            Typed("My parcel arrived like this."),
+        ),
+        540,
+    ),
+    "commands": WebScene(
+        _snippet("web-channel", "commands", "commands=commands", "suggestions=suggest"),
+        (Typed("/"), Typed("Main Street"), "Where are the parcels?"),
+        480,
     ),
     "front-end-tool": WebScene(
         _guide("front-end-tools"), ("Print the label of order 1042.", "Approve"), 530
@@ -309,7 +379,7 @@ WEB = {
     "shop-operations": WebScene(
         _example("shop_operations", "Shop Operations"),
         ("Send an hour of orders", "Approve"),
-        740,
+        490,
     ),
     "simulation-agent": WebScene(
         _example("simulation_agent", "Simulation Agent"),
@@ -344,8 +414,8 @@ def serve(subject: str) -> None:
 
 _FIND = """
     const text = %s;
-    const button = [...document.querySelectorAll(":is(.agk-history, .agk-chat) button")].find(
-      (b) => (b.ariaLabel === text || (b.querySelector('.block') || b).innerText.replace(/\\s+/g, " ").trim().startsWith(text))
+    const button = [...document.querySelectorAll(":is(.agk-history, .agk-chat) button, .agk-chat .agk-call-line, .agk-agents .q-field__control, .q-menu .q-item")].find(
+      (b) => (b.ariaLabel === text || (b.querySelector('.block, .agk-call-name') || b).innerText.replace(/\\s+/g, " ").trim().startsWith(text))
         && b.getClientRects().length);
 """
 # A ring grows on the button, so that the reader sees what is pressed
@@ -372,11 +442,20 @@ _FOCUS = """(() => {
     box.focus();
     box.setSelectionRange(box.value.length, box.value.length);
 })()"""
+# One event of dropping a file, on the box
+_DROP = """(() => {
+    const [kind, name, type, data] = %s;
+    const bytes = Uint8Array.from(atob(data), (sign) => sign.charCodeAt(0));
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([bytes], name, { type }));
+    const box = document.querySelector(".agk-composer textarea");
+    box.dispatchEvent(new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true }));
+})()"""
 _STYLE = """(() => {
     const style = document.createElement("style");
     style.textContent = "* { caret-color: transparent !important }";
     document.head.append(style);
-    return Boolean(document.querySelector(".agk-chat .agk-suggestion"));
+    return Boolean(document.querySelector(".agk-chat .agk-composer textarea"));
 })()"""
 _RESTS = """(() => {
     const names = [...document.querySelectorAll(".agk-chat button")]
@@ -545,10 +624,20 @@ async def _type(page: Browser, text: str) -> None:
     for letter in text:
         await page.call("Input.insertText", text=letter)
         await asyncio.sleep(0.03)
-    await asyncio.sleep(0.4)
+    # Longer when there is a list to read
+    await asyncio.sleep(1.4 if text == "/" else 0.4)
     enter = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
     await page.call("Input.dispatchKeyEvent", type="keyDown", text="\r", **enter)
     await page.call("Input.dispatchKeyEvent", type="keyUp", **enter)
+
+
+async def _drop(page: Browser, file: Path) -> None:
+    """Hold a file over the message box, and let it go."""
+    data = base64.b64encode(file.read_bytes()).decode()
+    for kind, pause in (("dragover", 0.8), ("drop", 1)):
+        event = [kind, file.name, mimetypes.guess_type(file)[0], data]
+        await page.run(_DROP % json.dumps(event))
+        await asyncio.sleep(pause)
 
 
 async def record_web(subject: str) -> list[Frame]:
@@ -587,6 +676,8 @@ async def record_web(subject: str) -> list[Frame]:
                 await asyncio.sleep(1.3 if is_done else 0)
                 if isinstance(step, Typed):
                     await _type(page, step.text)
+                elif isinstance(step, Dropped):
+                    await _drop(page, step.file)
                 else:
                     await _press(page, step)
                 await asyncio.sleep(0.5)
