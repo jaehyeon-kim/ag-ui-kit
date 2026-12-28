@@ -3,13 +3,16 @@
 Start the agent first, then: uv run --all-extras python -m examples.shop_assistant.web
 """
 
-from ag_ui_kit import web
+from ag_ui_kit import ConversationStore, web
 from examples.shop_assistant.cards import cards
 
+# --8<-- [start:run]
 if __name__ in {"__main__", "__mp_main__"}:
     web.run(
         "http://127.0.0.1:8000",
         title="Shop Assistant",
         cards=cards,
+        conversations=ConversationStore("shop_assistant.db"),
         suggestions=["Which orders are late? Cancel order 1042."],
     )
+# --8<-- [end:run]

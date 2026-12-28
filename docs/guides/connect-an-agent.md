@@ -20,7 +20,7 @@ async def run(request):
 app = Starlette(routes=[Route("/", run, methods=["POST"])])
 ```
 
-An agent that asks for approvals keeps the conversation on its side as well. [Shop Assistant](../examples/shop-assistant.md#keep-the-conversation) shows the line that does it.
+An agent that asks for approvals keeps the conversation on its side as well. [Shop Assistant](../examples/shop-assistant.md#keep-the-conversations) shows the line that does it.
 
 ## Open a Chat with Its Address
 

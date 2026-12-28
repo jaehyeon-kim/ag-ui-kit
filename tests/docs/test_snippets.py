@@ -64,6 +64,8 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/getting-started/terminal.py",
         "docs/snippets/connect-an-agent/http_agent.py",
         "docs/snippets/cards-and-widgets/action.py",
+        "docs/snippets/conversations/example.py",
+        "docs/snippets/conversations/users.py",
         "docs/snippets/terminal-channel/example.py",
         "docs/snippets/terminal-channel/own_app.py",
         "docs/snippets/web-channel/example.py",
@@ -79,7 +81,9 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "examples/shop_operations/terminal.py",
     ],
 )
-def test_a_file_opens_its_chat(file, monkeypatch):
+def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
+    # Some keep a file in the current folder
+    monkeypatch.chdir(tmp_path)
     assert len(_run_file(REPO / file, monkeypatch=monkeypatch)) == 1
 
 

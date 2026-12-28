@@ -45,6 +45,7 @@ from ag_ui.core import (
     RunStartedEvent,
     StateDeltaEvent,
     StateSnapshotEvent,
+    TextInputContent,
     TextMessageContentEvent,
     TextMessageEndEvent,
     ToolCall,
@@ -56,7 +57,12 @@ from ag_ui.core import (
 )
 
 from ag_ui_kit.client.agent import Agent, HttpAgent
-from ag_ui_kit.client.errors import AgentError, ChatBusyError, StreamError
+from ag_ui_kit.client.errors import (
+    AgentError,
+    ChatBusyError,
+    StoreError,
+    StreamError,
+)
 from ag_ui_kit.client.interrupts import (
     APPROVE,
     CANCEL,
@@ -78,10 +84,13 @@ from ag_ui_kit.client.items import (
     StateItem,
     ToolGroup,
     ToolItem,
+    WaitingMessage,
 )
-from ag_ui_kit.client.labels import Labels
+from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.run_state import RunState
+from ag_ui_kit.client.saved import SavedChat, read_chat, write_chat
+from ag_ui_kit.client.store import Conversation, ConversationStore, short_title
 from ag_ui_kit.client.tools import FrontendTool, as_text, parse_arguments, parse_result
 from ag_ui_kit.config import DEFAULT_TITLE, MAX_TOOL_ROUNDS, PROTOCOL_VERSION
 from ag_ui_kit.models import Button, Card, Fields, Header
@@ -194,6 +203,8 @@ class ChatSession:
         message_actions: Mapping[str, MessageHandler] | None = None,
         on_rating: MessageHandler | None = None,
         on_error: ErrorHandler | None = None,
+        conversations: ConversationStore | None = None,
+        user: str = "",
     ) -> None:
         """Prepare a conversation. Nothing is sent before the first message.
 
@@ -219,6 +230,9 @@ class ChatSession:
                 Without it, no rating is asked for.
             on_error: Takes each error of a run, a front-end tool or a card, for example to
                 report it.
+            conversations: Where to keep the conversation and the earlier ones. Without
+                it, nothing is kept.
+            user: Whose conversations these are. A session sees no others.
 
         Raises:
             ValueError: `headers` is given with an agent that is not an address, or two tools
@@ -250,15 +264,26 @@ class ChatSession:
         self.on_rating = on_rating
         """Takes a rated answer. None hides the rating."""
         self._on_error = on_error
+        self.conversations = conversations
+        """Where the conversation is kept, or None."""
+        self.user = user
+        """Whose conversations the session sees."""
+        # An agent may change the state in place, and a new conversation starts from this
+        self._first_state = deepcopy(state)
         self._run_state = RunState(state=state)
 
         self.thread_id = str(uuid4())
-        """The AG-UI thread, one for each session."""
+        """The AG-UI thread, one for each conversation."""
         self.items: list[Item] = []
         """What the chat shows, from top to bottom."""
         self.status: Status = "idle"
         self.suggestions: list[str] = []
         """The messages to offer now, empty while a run goes."""
+        self.waiting: list[WaitingMessage] = []
+        """The messages that go out when the run ends, from the first to the last. After a run
+        that failed or was stopped they stay here, see `take_waiting`."""
+        self._ended_well = False
+        self._goes_on = False
         self._listeners: list[SessionListener] = []
         self._task: asyncio.Task[None] | None = None
         self._started = False
@@ -273,6 +298,13 @@ class ChatSession:
         self._thoughts: dict[str, ReasoningItem] = {}
         self._thought_since: dict[str, float] = {}
         self._open_spans: set[str] = set()
+        # What the file holds of the conversation, 0 before it was saved
+        self._revision = 0
+        self._saving = asyncio.Lock()
+        self._is_unsaved = False
+        # Questions of an earlier visit, which the agent may have forgotten
+        self._reopened: set[str] = set()
+        self._is_refused = False
 
     @property
     def state(self) -> Any:
@@ -334,18 +366,136 @@ class ChatSession:
         Raises:
             ChatBusyError: A run is going or an approval is open.
         """
+        if text.strip():
+            self._check_idle()
+            await self._post(text)
+            await self._send_waiting()
+
+    async def send_later(self, text: str) -> None:
+        """Send a message once the run that is going has ended, or at once without a run.
+
+        It stays in `waiting` until it is in the chat. When the run fails or is stopped, or
+        another window has a run in this conversation, it is not sent and still waits.
+
+        Args:
+            text: The message. An empty one is not kept.
+
+        Raises:
+            ChatBusyError: Another window has a run in this conversation.
+        """
+        if not text.strip():
+            return
+        self.waiting.append(WaitingMessage(id=str(uuid4()), text=text))
+        if self.status == "idle":
+            self._goes_on = True
+            await self._send_waiting()
+        else:
+            await self._tell_status()
+
+    async def take_back(self, message_id: str) -> str:
+        """Take a message out of `waiting`, to change it or not to send it.
+
+        Args:
+            message_id: The message, from `waiting`.
+
+        Returns:
+            Its text, for a message box in which the user changes it.
+
+        Raises:
+            ValueError: No message with this id waits, because it was sent or taken back.
+        """
+        for message in self.waiting:
+            if message.id == message_id:
+                self.waiting.remove(message)
+                await self._tell_status()
+                return message.text
+        raise ValueError("this message does not wait any more")
+
+    def take_waiting(self) -> str:
+        """Empty `waiting` and return its texts, for the message box of a channel.
+
+        A channel calls it when the session is idle and messages still wait, which is after
+        a run that failed or was stopped.
+
+        Returns:
+            The texts, with an empty line between two of them.
+        """
+        text = "\n\n".join(message.text for message in self.waiting)
+        self.waiting.clear()
+        return text
+
+    def can_edit(self, item: Item) -> bool:
+        """Tell whether an item is a message that the user can change now.
+
+        Args:
+            item: An item of the chat.
+
+        Returns:
+            True for a message of the user while no run goes on.
+        """
+        return (
+            isinstance(item, MessageItem)
+            and item.role == "user"
+            and self.status == "idle"
+        )
+
+    async def edit(self, message_id: str, text: str) -> None:
+        """Change a message of the user and run again from there.
+
+        All that followed it is taken away. The shared state stays as it is, and what a tool
+        did is not undone.
+
+        Args:
+            message_id: The message.
+            text: The new text. An empty one changes nothing.
+
+        Raises:
+            ChatBusyError: A run is going or an approval is open.
+            ValueError: No message of the user has this id.
+        """
         if not text.strip():
             return
         self._check_idle()
-        self.status = "running"
-        async with self._idle_after_error():
+        self._user_message(message_id)
+        async with self._turn():
+            message = self._user_message(message_id)
+            await self._cut_after(message_id)
+            self.messages.remove(message)
+            shown = self._find(MessageItem, message_id)
+            if shown is not None:
+                await self._remove(shown)
+            # The same id, by which an agent that keeps the thread finds the place
+            message = message.model_copy(
+                update={"content": _with_text(message.content, text)}
+            )
+            self.messages.append(message)
+            await self._add(MessageItem(id=message_id, role="user", text=text))
+            await self._end_retries()
+            await self._work([])
+        await self._send_waiting()
+
+    async def _post(self, text: str, waiting: WaitingMessage | None = None) -> None:
+        """Send a message, which leaves `waiting` once it is in the chat."""
+        async with self._turn():
             await self.start()
             await self._end_retries()
             await self._close_calls("The user went on before this call had a result.")
             message = UserMessage(id=str(uuid4()), content=text)
             self.messages.append(message)
             await self._add(MessageItem(id=message.id, role="user", text=text))
+            if waiting in self.waiting:
+                self.waiting.remove(waiting)
             await self._work([])
+
+    async def _send_waiting(self) -> None:
+        """Send the messages of the user that wait, one after the other."""
+        while self._goes_on:
+            self._goes_on = False
+            if self.waiting:
+                await self._post(self.waiting[0].text, self.waiting[0])
+            else:
+                # The user took the last one back meanwhile
+                await self._set_status("idle")
 
     def can_act_on(self, item: Item) -> bool:
         """Tell whether an item is an answer that the user can copy, rate or ask for again.
@@ -398,16 +548,12 @@ class ChatSession:
             ValueError: No message of the user stands before the answer.
         """
         self._check_idle()
-        end = len(self.messages)
-        if message_id is not None:
-            end = self._place_of(message_id)
-        asked = [m for m in self.messages[:end] if isinstance(m, UserMessage)]
-        if not asked:
-            raise ValueError("there is no message of the user to answer again")
-        self.status = "running"
-        async with self._idle_after_error():
-            await self._cut_after(asked[-1].id)
+        self._asked_before(message_id)
+        async with self._turn():
+            # Another window may have changed what stands there
+            await self._cut_after(self._asked_before(message_id).id)
             await self._work([])
+        await self._send_waiting()
 
     async def retry(self) -> None:
         """Start the run again that ended with an error.
@@ -420,11 +566,14 @@ class ChatSession:
             ValueError: The last run did not end with an error.
         """
         self._check_idle()
-        broken = [i for i in self.items if isinstance(i, NoticeItem) and i.retry]
-        if not broken:
+        if not self._broken_runs():
             raise ValueError("the last run did not end with an error")
-        self.status = "running"
-        async with self._idle_after_error():
+        async with self._turn():
+            broken = self._broken_runs()
+            if not broken:
+                # Another window has tried again already
+                await self._set_status("idle")
+                return
             for notice in broken:
                 await self._remove(notice)
             # A model takes an answer at the end for its own, and would not answer again
@@ -439,6 +588,7 @@ class ChatSession:
             if not resume:
                 await self._close_calls(self.labels.run_ended)
             await self._work(resume)
+        await self._send_waiting()
 
     async def rate(self, message_id: str, rating: Literal["up", "down"] | None) -> None:
         """Keep what the user thinks of an answer, and tell the application.
@@ -453,6 +603,7 @@ class ChatSession:
         item = self._answer_of(message_id)
         item.rating = rating
         await self._change(item)
+        await self._save_small_change()
         if self.on_rating is not None:
             await _call(self.on_rating, item, self)
 
@@ -480,7 +631,7 @@ class ChatSession:
         if self._task is not None and not self._task.done():
             self._task.cancel()
             await asyncio.wait({self._task})
-        elif self.status == "waiting":
+        elif self.status == "waiting" and await self._can_answer():
             for item in self._open_approvals():
                 await self._answer(item, "cancelled", {})
             await self._continue()
@@ -498,10 +649,18 @@ class ChatSession:
         answer = _ANSWERS.get(interaction.widget_id)
         if isinstance(item, ApprovalItem) and answer is not None:
             # A second click on a button that a slow channel still shows
-            if item.status == "open" and self.status == "waiting":
+            if item.status != "open" or self.status != "waiting":
+                return
+            if not await self._can_answer():
+                return
+            item = self._find(ApprovalItem, interaction.item_id)
+            if item is not None and item.status == "open":
                 await self._answer(item, answer, interaction.values)
-                if not self._open_approvals():
-                    await self._continue()
+            if self._open_approvals():
+                await self._save()
+                self._release()
+            else:
+                await self._continue()
             return
         self._check_idle()
         handler = self._actions.get(interaction.widget_id)
@@ -522,6 +681,95 @@ class ChatSession:
         """
         self._run_state.state = state
         await self._show_state()
+        await self._save_small_change()
+
+    async def list_conversations(
+        self, *, limit: int | None = None
+    ) -> list[Conversation]:
+        """List the conversations of the user, the one with the latest change first.
+
+        A conversation is in the list from its first message on.
+
+        Args:
+            limit: How many to return at most. None returns all.
+
+        Returns:
+            The conversations, empty for a session that keeps none.
+
+        Raises:
+            StoreError: The file cannot be read.
+        """
+        if self.conversations is None:
+            return []
+        return await asyncio.to_thread(
+            self.conversations.list_conversations, self.user, limit=limit
+        )
+
+    async def new(self) -> None:
+        """Start another conversation, with the state that the session started from.
+
+        Raises:
+            ChatBusyError: A run is going.
+        """
+        self._check_not_running()
+        await self._switch(SavedChat(state=deepcopy(self._first_state)))
+
+    async def open(self, conversation_id: str) -> None:
+        """Go on with an earlier conversation of the user.
+
+        A question that the agent still waits for is open again. One whose time has passed
+        shows that it expired.
+
+        Args:
+            conversation_id: The conversation, as `list_conversations` names it.
+
+        Raises:
+            ChatBusyError: A run is going.
+            StoreError: The user has no such conversation, or it cannot be read.
+        """
+        self._check_not_running()
+        store = self._store()
+        found = await asyncio.to_thread(store.load, self.user, conversation_id)
+        # A run may have started while the file was read
+        self._check_not_running()
+        assert found is not None, "every saved conversation has a revision above 0"
+        revision, content = found
+        await self._switch(read_chat(content), conversation_id, revision)
+
+    async def rename(self, conversation_id: str, title: str) -> None:
+        """Give a conversation another title.
+
+        Args:
+            conversation_id: The conversation.
+            title: The new title.
+
+        Raises:
+            StoreError: The user has no such conversation, or the file cannot be written.
+            ValueError: The title is empty.
+        """
+        await asyncio.to_thread(self._store().rename, self.user, conversation_id, title)
+        await self._tell_status()
+
+    async def delete(self, conversation_id: str) -> None:
+        """Delete a conversation. When it is the open one, a new one starts.
+
+        Args:
+            conversation_id: The conversation.
+
+        Raises:
+            ChatBusyError: A run of this conversation is going.
+            StoreError: The file cannot be written.
+        """
+        store = self._store()
+        if conversation_id == self.thread_id:
+            self._check_not_running()
+        if store.is_held(self.user, conversation_id):
+            raise ChatBusyError(self.labels.busy_elsewhere)
+        await asyncio.to_thread(store.delete, self.user, conversation_id)
+        if conversation_id == self.thread_id:
+            await self.new()
+        else:
+            await self._tell_status()
 
     async def close(self) -> None:
         """Stop the run that is going, without telling the agent or the listeners."""
@@ -539,8 +787,14 @@ class ChatSession:
         if self.status == "waiting":
             raise ChatBusyError(self.labels.busy_waiting)
 
+    def _check_not_running(self) -> None:
+        """Raise an error while a run is going."""
+        if self.status == "running":
+            raise ChatBusyError(self.labels.busy_running)
+
     async def _work(self, resume: list[ResumeEntry]) -> None:
         """Follow the runs in a task of their own, which `stop` can cancel."""
+        await self._save(is_running=True)
         await self._set_status("running")
         self._task = asyncio.create_task(self._follow(resume))
         try:
@@ -558,20 +812,40 @@ class ChatSession:
             except Exception:  # noqa: BLE001
                 # The channel that cannot draw an item fails here again
                 _log.exception("the items of a broken run could not be closed")
+            await self._save()
             raise error
-        await self._set_status("waiting" if self._open_approvals() else "idle")
+        await self._save()
+        if self._open_approvals():
+            await self._set_status("waiting")
+        elif self.waiting and self._ended_well:
+            # The next message goes out at once, so the chat is not idle in between
+            self._goes_on = True
+        else:
+            await self._set_status("idle")
 
     @asynccontextmanager
-    async def _idle_after_error(self) -> AsyncIterator[None]:
-        """Take messages again after an error, such as an item a channel cannot draw."""
+    async def _turn(self, *, catch_up: bool = True) -> AsyncIterator[None]:
+        """Keep other windows out of the conversation while this session works on it.
+
+        After an error, such as an item a channel cannot draw, it takes messages again.
+        """
+        self.status = "running"
+        after: Status = "idle"
         try:
+            self._hold()
+            if catch_up and await self._catch_up() and self._open_approvals():
+                after = "waiting"
+                raise ChatBusyError(self.labels.busy_waiting)
             yield
         except Exception:
-            await self._set_status("idle")
+            await self._set_status(after)
             raise
+        finally:
+            self._release()
 
     async def _follow(self, resume: list[ResumeEntry]) -> None:
         """Start runs until the agent neither calls a front-end tool nor asks something."""
+        self._ended_well = False
         for _ in range(MAX_TOOL_ROUNDS):
             self._resume = resume
             try:
@@ -587,6 +861,7 @@ class ChatSession:
                 await self._ask(interrupt)
             answered = await self._run_frontend_calls(pending)
             if self._open_approvals() or not answered:
+                self._ended_well = True
                 return
         await self._notify(
             "error",
@@ -620,6 +895,7 @@ class ChatSession:
             resume=resume or None,
         ).model_copy(deep=True)
         self._sent = len(self.messages)
+        self._is_refused = False
         pending: list[str] | None = []
         async for event in self.agent.run(run_input):
             self._run_state.apply(event, _log.warning)
@@ -628,6 +904,7 @@ class ChatSession:
                 pending = []
             elif isinstance(event, RunErrorEvent):
                 pending = None
+                self._is_refused = len(self.messages) <= self._sent
             elif isinstance(event, RunFinishedEvent):
                 if isinstance(event.outcome, RunFinishedCancelledOutcome):
                     pending = None
@@ -771,10 +1048,16 @@ class ChatSession:
         """Send the answers once every question has one."""
         self.status = "running"
         calls, resume = list(self._calls.values()), list(self._answers.values())
+        old = [
+            item
+            for item in self.items
+            if isinstance(item, ApprovalItem) and item.id in self._reopened
+        ]
         self._calls.clear()
         self._answers.clear()
         self._interrupts.clear()
-        async with self._idle_after_error():
+        self._reopened.clear()
+        async with self._turn(catch_up=False):
             for call, item in calls:
                 if item.status == "approved":
                     await self._set_call_status(call.id, "running")
@@ -782,6 +1065,15 @@ class ChatSession:
                 else:
                     await self._refuse(call, "The user denied this call.", "denied")
             await self._work(resume)
+            if old and self._is_refused:
+                # The agent has forgotten what it asked, so a second try asks it afresh
+                self._resume = []
+                for item in old:
+                    item.status = "expired"
+                    await self._build_approval(item)
+                    await self._change(item)
+                await self._save()
+        await self._send_waiting()
 
     def _open_approvals(self) -> list[ApprovalItem]:
         """List the questions without an answer."""
@@ -793,6 +1085,217 @@ class ChatSession:
         """Answer the calls that a stopped run left open."""
         for call in self._run_state.unanswered_calls():
             await self._refuse(call, reason)
+
+    # Conversations that are kept
+
+    def _store(self) -> ConversationStore:
+        """Return the store, or raise an error for a session without one."""
+        if self.conversations is None:
+            raise StoreError(
+                "the session keeps no conversations. Give it a ConversationStore as "
+                "`conversations`"
+            )
+        return self.conversations
+
+    def _hold(self) -> None:
+        """Take the conversation for this session, or raise an error when another has it."""
+        store = self.conversations
+        if store is not None and not store.hold(self.user, self.thread_id, self):
+            raise ChatBusyError(self.labels.busy_elsewhere)
+
+    def _release(self) -> None:
+        """Let other sessions have the conversation."""
+        if self.conversations is not None:
+            self.conversations.release(self)
+
+    async def _catch_up(self) -> bool:
+        """Take over what another window added to the conversation.
+
+        Returns:
+            Whether there was something.
+        """
+        if self.conversations is None or not self._revision:
+            return False
+        try:
+            newer = await asyncio.to_thread(
+                self.conversations.load,
+                self.user,
+                self.thread_id,
+                after=self._revision,
+            )
+            if newer is None:
+                return False
+            chat = read_chat(newer[1])
+        except StoreError as error:
+            # The chat goes on without the file, and the next save tells the user
+            _log.warning("the conversation cannot be read again: %s", error)
+            return False
+        await self._fill(chat, self.thread_id, newer[0])
+        return True
+
+    async def _can_answer(self) -> bool:
+        """Take the conversation for an answer to its questions, if they are still open."""
+        self.status = "running"
+        try:
+            self._hold()
+            changed = await self._catch_up()
+        except BaseException:
+            self.status = "waiting"
+            self._release()
+            raise
+        if changed and not self._open_approvals():
+            self._release()
+            await self._set_status("idle")
+            return False
+        self.status = "waiting"
+        return True
+
+    async def _save_small_change(self) -> None:
+        """Save what changed between two runs. A run that is going saves it at its end."""
+        if self.status != "running" and self._revision:
+            await self._save(as_copy=False)
+
+    async def _save(self, *, is_running: bool = False, as_copy: bool = True) -> None:
+        """Write the conversation to its file, which a chat without messages does not need."""
+        store = self.conversations
+        if store is None or not self.messages:
+            return
+        async with self._saving:
+            try:
+                saved = await self._write(store, is_running)
+                if not saved and as_copy:
+                    # Neither window loses its messages
+                    self.thread_id, self._revision = str(uuid4()), 0
+                    self._hold()
+                    await self._notify("info", self.labels.kept_as_copy)
+                    saved = await self._write(store, is_running)
+            except StoreError as error:
+                _log.warning("the conversation is not saved: %s", error)
+                if not self._is_unsaved:
+                    self._is_unsaved = True
+                    text = fill(self.labels.not_saved, reason=str(error))
+                    await self._notify("error", text)
+                    await self._report(error)
+                return
+            self._is_unsaved = False
+            self._revision += saved
+
+    async def _write(self, store: ConversationStore, is_running: bool) -> bool:
+        """Write the conversation, unless the file holds a newer one."""
+        chat = SavedChat(
+            messages=self.messages,
+            state=self.state,
+            items=self.items,
+            interrupts=self._interrupts,
+            calls={key: item.id for key, (_, item) in self._calls.items()},
+            answers=self._answers,
+            resume=self._resume,
+            sent=self._sent,
+            thoughts={key: item.id for key, item in self._thoughts.items()},
+            is_running=is_running,
+        )
+        first = next((m for m in self.messages if isinstance(m, UserMessage)), None)
+        title = short_title(_text_of(first)) if first is not None else ""
+        return await asyncio.to_thread(
+            store.save,
+            self.user,
+            self.thread_id,
+            write_chat(chat),
+            revision=self._revision,
+            title=title or self.title,
+        )
+
+    async def _switch(
+        self, chat: SavedChat, thread_id: str | None = None, revision: int = 0
+    ) -> None:
+        """Show another conversation in place of the one that is open."""
+        self.status = "running"
+        try:
+            await self.start()
+            await self._fill(chat, thread_id or str(uuid4()), revision)
+        finally:
+            await self._set_status("waiting" if self._open_approvals() else "idle")
+
+    async def _fill(self, chat: SavedChat, thread_id: str, revision: int) -> None:
+        """Take a conversation as it was saved, and show its items."""
+        for item in reversed(self.items.copy()):
+            await self._remove(item)
+        self.thread_id, self._revision = thread_id, revision
+        self._run_state = RunState(chat.messages, chat.state)
+        self._resume, self._sent = chat.resume, chat.sent
+        self._answers, self._interrupts = chat.answers, chat.interrupts
+        self._reopened = set(chat.interrupts)
+        self._is_unsaved = False
+        self._open_spans.clear()
+        self._thought_since.clear()
+        by_id = {item.id: item for item in chat.items}
+        self._thoughts = {
+            key: thought
+            for key, item_id in chat.thoughts.items()
+            if isinstance(thought := by_id.get(item_id), ReasoningItem)
+        }
+        self._calls = {}
+        for call_id, item_id in chat.calls.items():
+            call, question = self._run_state.find_call(call_id), by_id.get(item_id)
+            if call is not None and isinstance(question, ApprovalItem):
+                self._calls[call_id] = (call, question)
+        for item in chat.items:
+            await self._restore(item)
+            await self._add(item)
+        await self._expire_questions()
+        await self._show_state()
+        if chat.is_running:
+            await self._show_open_end()
+
+    async def _restore(self, item: Item) -> None:
+        """Build the card of a saved item, and end what was going on."""
+        if isinstance(item, MessageItem | ReasoningItem):
+            item.done = True
+        elif isinstance(item, ToolItem) and item.status == "running":
+            item.status, item.text = "failed", self.labels.run_ended
+        elif isinstance(item, ApprovalItem):
+            await self._build_approval(item)
+            return
+        if isinstance(item, ToolItem) and item.status != "done":
+            return
+        try:
+            item.card = self._draw(item)
+        except Exception:  # noqa: BLE001
+            # A notice would be saved again with each visit
+            _log.exception("the card for %s %r failed", item.kind, item.name)
+        if isinstance(item, ActivityItem) and item.card is None:
+            item.card = _activity_card(item)
+
+    async def _expire_questions(self) -> None:
+        """Close the questions of an earlier visit that cannot be answered any more."""
+        gone: dict[str, ToolCall | None] = {}
+        # One answer has to address all that the agent asked, so they expire together
+        if any(is_expired(interrupt) for interrupt in self._interrupts.values()):
+            for item_id, interrupt in self._interrupts.items():
+                call_id = _call_asked_about(interrupt)
+                gone[item_id] = self._run_state.find_call(call_id) if call_id else None
+            self._interrupts, self._answers = {}, {}
+        for call_id, (call, question) in list(self._calls.items()):
+            if question.status == "open" and call.function.name not in self._tools:
+                del self._calls[call_id]
+                gone[question.id] = call
+        for item_id, asked in gone.items():
+            item = self._find(ApprovalItem, item_id)
+            if item is not None:
+                item.status = "expired"
+                await self._build_approval(item)
+                await self._change(item)
+            if asked is not None:
+                reason = "The question expired before the user answered."
+                await self._refuse(asked, reason, "denied")
+
+    async def _show_open_end(self) -> None:
+        """Say that the last run has no end in the file."""
+        store = self.conversations
+        if store is not None and store.is_held(self.user, self.thread_id):
+            await self._notify("info", self.labels.busy_elsewhere)
+        else:
+            await self._notify("info", self.labels.run_ended, retry=True)
 
     # What the chat shows
 
@@ -1074,6 +1577,27 @@ class ChatSession:
             raise ValueError(f"no answer has the id {message_id!r}")
         return item
 
+    def _user_message(self, message_id: str) -> UserMessage:
+        """Return a message of the user, or raise an error when there is none."""
+        message = self._run_state.find(message_id)
+        if not isinstance(message, UserMessage):
+            raise ValueError(f"no message of the user has the id {message_id!r}")  # noqa: TRY004
+        return message
+
+    def _asked_before(self, message_id: str | None) -> UserMessage:
+        """Return the message of the user that an answer belongs to, or the last answer."""
+        end = len(self.messages)
+        if message_id is not None:
+            end = self._place_of(message_id)
+        asked = [m for m in self.messages[:end] if isinstance(m, UserMessage)]
+        if not asked:
+            raise ValueError("there is no message of the user to answer again")
+        return asked[-1]
+
+    def _broken_runs(self) -> list[NoticeItem]:
+        """List the notices of runs that can start again."""
+        return [i for i in self.items if isinstance(i, NoticeItem) and i.retry]
+
     async def _cut_after(self, message_id: str) -> None:
         """Take away all that follows a message of the user, but not the shared state."""
         place = self._place_of(message_id) + 1
@@ -1136,8 +1660,12 @@ class ChatSession:
                 self.suggestions = list(offered or [])
         finally:
             # A failing function of the application must not leave the page locked
-            for listener in self._listeners:
-                await listener.status_changed(status, self.suggestions)
+            await self._tell_status()
+
+    async def _tell_status(self) -> None:
+        """Tell the listeners the status, or that the list of conversations changed."""
+        for listener in self._listeners:
+            await listener.status_changed(self.status, self.suggestions)
 
 
 async def _call(function: Callable[..., Any | Awaitable[Any]], *arguments: Any) -> Any:
@@ -1179,6 +1707,14 @@ def _text_of(message: UserMessage | AssistantMessage) -> str:
         return message.content
     parts = message.content or []
     return "\n".join(part.text for part in parts if part.type == "text")
+
+
+def _with_text(content: Any, text: str) -> Any:
+    """Return the content of a message with another text, and its files as they are."""
+    if isinstance(content, str):
+        return text
+    files = [part for part in content if part.type != "text"]
+    return [TextInputContent(text=text), *files]
 
 
 def _label_of(item: Item | None, widget_id: str) -> str | None:

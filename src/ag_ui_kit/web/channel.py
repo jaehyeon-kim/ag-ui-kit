@@ -26,6 +26,7 @@ from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
 from ag_ui_kit.models import Button, Card, Select
 from ag_ui_kit.web.cards import draw_card
+from ag_ui_kit.web.elements import focus, icon_button, switch
 from ag_ui_kit.web.markdown import draw_markdown, prepare
 from ag_ui_kit.web.theme import chart_theme, load_styles
 
@@ -96,6 +97,7 @@ class WebChannel(Channel):
         draw_actions: Callable[[MessageItem], None] | None = None,
         on_retry: Callable[[], Any] | None = None,
         tool_groups: Callable[[], list[ToolGroup]] | None = None,
+        on_edit: Callable[[MessageItem, str], Any] | None = None,
     ) -> None:
         """Prepare the channel. `start` draws it.
 
@@ -108,6 +110,7 @@ class WebChannel(Channel):
             draw_actions: Draws the buttons below a complete answer.
             on_retry: Called when the user wants a broken run to start again.
             tool_groups: Returns the tool calls that are shown as one line.
+            on_edit: Called with a message of the user and its new text.
         """
         self._components = components or ComponentRegistry()
         self._on_interaction = on_interaction
@@ -116,6 +119,7 @@ class WebChannel(Channel):
         self._draw_actions = draw_actions
         self._on_retry = on_retry
         self._tool_groups = tool_groups
+        self._on_edit = on_edit
         # By the id of a tool call, and by that of the first call of a group
         self._tools: dict[str, _View] = {}
         self._groups: dict[str, _Group] = {}
@@ -254,7 +258,7 @@ class WebChannel(Channel):
             self._working.set_visibility(status == "running")
         if self._list is not None:
             # The buttons of an answer need a session without a run
-            _switch(self._list, "agk-busy", on=status != "idle")
+            switch(self._list, "agk-busy", on=status != "idle")
         if self._on_status is not None:
             self._on_status(status, suggestions)
 
@@ -284,11 +288,18 @@ class WebChannel(Channel):
         view.element.clear()
         if isinstance(item, ApprovalItem):
             is_open = item.status == "open"
-            _switch(view.element, "agk-open", on=is_open)
+            switch(view.element, "agk-open", on=is_open)
         with view.element:
             if isinstance(item, MessageItem):
                 _draw_message(view, item)
                 self._show_actions(view, item)
+                if item.role == "user" and self._on_edit is not None:
+                    with ui.row().classes("agk-message-actions"):
+                        icon_button(
+                            "sym_r_edit",
+                            self._labels.edit,
+                            lambda: self._edit(view, item),
+                        )
                 return
             if isinstance(item, NoticeItem):
                 self._draw_notice(item)
@@ -317,6 +328,37 @@ class WebChannel(Channel):
         with view.actions:
             self._draw_actions(item)
 
+    def _edit(self, view: _View, item: MessageItem) -> None:
+        """Put a box in place of a message of the user, and say what a change removes."""
+
+        def cancel() -> None:
+            view.drawn = None
+            self._draw(view, item)
+
+        def send() -> None:
+            text = str(box.value or "")
+            if text.strip() and self._on_edit is not None:
+                self._on_edit(item, text)
+
+        view.element.clear()
+        with view.element, ui.column().classes("agk-edit"):
+            box = ui.textarea(value=item.text).classes("agk-box")
+            box.props("borderless dense autogrow rows=1")
+            box.props["aria-label"] = self._labels.edit
+            # Shift and Enter together start a new line, as in the message box
+            box.on("keydown.enter.exact.prevent", send)
+            box.on("keydown.escape.stop", cancel)
+            with ui.row().classes("agk-edit-foot"):
+                ui.label(self._labels.edit_note).classes("agk-small agk-edit-note")
+                for label, look, act in (
+                    (self._labels.cancel, "default", cancel),
+                    (self._labels.send, "primary", send),
+                ):
+                    button = ui.button(label, color=None, on_click=act)
+                    button.classes(f"agk-button agk-button-{look}")
+                    button.props("no-caps unelevated")
+        focus(box)
+
     def _draw_reasoning(self, view: _View, item: ReasoningItem) -> None:
         """Draw what the agent thinks as one line that opens to its thoughts."""
         line = ui.expansion().classes("agk-call")
@@ -338,7 +380,7 @@ class WebChannel(Channel):
         for line in view.element:
             line.props["label"] = line.props["toggle-aria-label"] = text
             line.props["disable"] = not item.text.strip()
-        _switch(view.element, "agk-thinks", on=not item.done)
+        switch(view.element, "agk-thinks", on=not item.done)
 
     def _show_groups(self) -> None:
         """Put one line before several tool calls in a row, and hide or show the calls."""
@@ -363,8 +405,8 @@ class WebChannel(Channel):
             line.button.props["aria-expanded"] = str(line.is_open).lower()
             is_open |= {item.id: line.is_open for item in group.items}
         for key, view in self._tools.items():
-            _switch(view.element, "agk-grouped", on=key in is_open)
-            _switch(view.element, "agk-folded", on=not is_open.get(key, True))
+            switch(view.element, "agk-grouped", on=key in is_open)
+            switch(view.element, "agk-folded", on=not is_open.get(key, True))
 
     def _draw_group(self, first: str) -> _Group:
         """Draw the line before the first call of a group."""
@@ -426,11 +468,6 @@ class WebChannel(Channel):
             return self._on_interaction(self.decode_interaction(action))
 
         draw_card(card, act, no_rows=self._labels.no_rows)
-
-
-def _switch(element: ui.element, name: str, *, on: bool) -> None:
-    """Give an element a class, or take it away."""
-    element.classes(add=name if on else "", remove="" if on else name)
 
 
 def _line(item: Item) -> tuple[Any, ...]:

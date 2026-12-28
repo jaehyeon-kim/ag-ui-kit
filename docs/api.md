@@ -12,6 +12,10 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.HttpAgent
 
+::: ag_ui_kit.ConversationStore
+
+::: ag_ui_kit.Conversation
+
 ::: ag_ui_kit.Labels
 
 ::: ag_ui_kit.ComponentRegistry
@@ -135,5 +139,7 @@ The steps of a `ScriptedAgent`, for tests.
 ::: ag_ui_kit.StreamError
 
 ::: ag_ui_kit.ChatBusyError
+
+::: ag_ui_kit.StoreError
 
 ::: ag_ui_kit.MissingExtraError

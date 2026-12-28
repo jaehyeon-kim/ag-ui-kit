@@ -8,6 +8,7 @@
   /* The colours by role. `theme.py` reads the defaults from here. A chat sets them, and a
      card outside of one. A card inside a chat keeps the theme of the chat. */
   .agk:not(.agk *),
+  .agk-frame,
   .agk-chat {
     --agk-page: var(--agk-light-page, #ffffff);
     --agk-surface: var(--agk-light-surface, #ffffff);
@@ -24,8 +25,8 @@
     --agk-danger: var(--agk-light-danger, #b42318);
     color-scheme: light;
   }
-  .body--dark :is(.agk:not(.agk *), .agk-chat):not(.agk-light),
-  .agk-dark:is(.agk:not(.agk *), .agk-chat) {
+  .body--dark :is(.agk:not(.agk *), .agk-frame, .agk-chat):not(.agk-light),
+  .agk-dark:is(.agk:not(.agk *), .agk-frame, .agk-chat) {
     --agk-page: var(--agk-dark-page, #131418);
     --agk-surface: var(--agk-dark-surface, #1b1d23);
     --agk-quiet: var(--agk-dark-quiet, #262930);
@@ -259,6 +260,162 @@
     margin: -4px -6px -4px auto;
   }
 
+  /* The list of conversations: beside the chat, and over it where the chat is narrow */
+  .agk-frame {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    container: agk-frame / inline-size;
+  }
+  .agk-frame > .agk-chat {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  .agk-history {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    width: 272px;
+    min-height: 0;
+    padding: 8px 0 0;
+    border-right: 1px solid var(--agk-border);
+    background: color-mix(in srgb, var(--agk-quiet) 45%, var(--agk-page));
+  }
+  .agk-history-head {
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .agk-history-new {
+    flex: 1;
+  }
+  .agk-history-new .q-icon {
+    font-size: 20px;
+  }
+  .agk-history :is(.agk-history-new, .agk-history-title) {
+    min-width: 0;
+    padding: 0 10px;
+    color: var(--agk-text);
+  }
+  .agk-history-list {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    padding: 4px 8px 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .agk-history-none {
+    padding: 4px 10px;
+  }
+  .agk-history-line {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border-radius: var(--agk-corner-small);
+  }
+  .agk-history-title {
+    flex: 1 1 0;
+    font-weight: 400;
+  }
+  .agk-history-title .q-btn__content {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .agk-history-title .q-btn__content .block {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agk-history-line .agk-button-quiet:hover {
+    background: transparent;
+  }
+  .agk-history-line:not(.agk-history-change):hover {
+    background: color-mix(in srgb, var(--agk-text) 5%, transparent);
+  }
+  .agk-history-line.agk-history-now:not(.agk-history-change) {
+    background: color-mix(in srgb, var(--agk-text) 9%, transparent);
+  }
+  .agk-history-now .agk-history-title {
+    font-weight: 500;
+  }
+  .agk-history-line .agk-icon-button {
+    flex: none;
+    width: 30px;
+  }
+  .agk-history-line .agk-icon-button .q-icon {
+    font-size: 18px;
+  }
+  .agk-history-line .agk-icon-button:last-child {
+    margin-right: 3px;
+  }
+  /* The buttons take no room before they show, so that a title has the whole line */
+  @media (hover: hover) {
+    .agk-history-line:not(.agk-history-change, .agk-history-now, :hover, :focus-within)
+      .agk-icon-button {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+  .agk-history-change {
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .agk-history-change .agk-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .agk-history-question {
+    width: 100%;
+    padding: 4px 10px 8px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-history-change .agk-actions {
+    padding: 0 10px 4px;
+  }
+  .agk-title > .agk-history-opener {
+    margin: -4px 0 -4px -6px;
+  }
+  .agk-veil,
+  .agk .agk-narrow {
+    display: none;
+  }
+  @container agk-frame (max-width: 760px) {
+    .agk .agk-narrow {
+      display: inline-flex;
+    }
+    .agk-history {
+      display: none;
+      position: absolute;
+      inset: 0 auto 0 0;
+      z-index: 4;
+      width: min(300px, 86%);
+      background: var(--agk-page);
+      box-shadow: 0 0 32px rgb(0 0 0 / 0.2);
+    }
+    .agk-history.agk-history-open {
+      display: flex;
+    }
+    .agk-veil.agk-history-open {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      background: rgb(0 0 0 / 0.3);
+    }
+  }
+
   /* The empty chat: a greeting above the message box, both in the middle */
   .agk-welcome,
   .agk-empty .agk-place {
@@ -323,6 +480,62 @@
     white-space: pre-wrap;
   }
 
+  /* The button beside a message of the user, and the box that takes its place */
+  .agk-user:has(> .agk-bubble) {
+    flex-flow: row-reverse nowrap;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .agk-user .agk-message-actions {
+    flex: none;
+    margin: 0;
+  }
+  .agk-edit {
+    gap: 8px;
+    width: 100%;
+    padding: 10px 12px 12px 16px;
+    border-radius: var(--agk-corner-large);
+    background: var(--agk-quiet);
+  }
+  .agk-edit .agk-box {
+    flex: none;
+    width: 100%;
+  }
+  .agk-edit-foot {
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+  }
+  .agk-edit-note {
+    flex: 1 1 12rem;
+  }
+
+  /* The messages that go out when the run ends */
+  .agk-waiting {
+    gap: 4px;
+    width: 100%;
+  }
+  .agk-waiting-line {
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    padding: 2px 4px 2px 12px;
+    border: 1px dashed var(--agk-control);
+    border-radius: var(--agk-corner-small);
+    color: var(--agk-text);
+    font-size: 14px;
+  }
+  .agk-waiting-text {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* The buttons of an answer: always below the last one, and below another one while the
      pointer or the focus is there. An answer that goes on has none. */
   .agk-message-actions {
@@ -334,7 +547,7 @@
   .agk-busy .agk-message-actions {
     visibility: hidden;
   }
-  .agk-item:has(+ :is(.agk-tool, .agk-group, .agk-reasoning, .agk-approval, .agk-activity, .agk-assistant))
+  .agk-item:not(.agk-user):has(+ :is(.agk-tool, .agk-group, .agk-reasoning, .agk-approval, .agk-activity, .agk-assistant))
     .agk-message-actions {
     display: none;
   }

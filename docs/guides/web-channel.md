@@ -8,6 +8,8 @@
 
 | Option | Default | What it does |
 |---|---|---|
+| `conversations` | `None` | the file that keeps the conversations, as [Conversations](conversations.md) shows |
+| `user` | `None` | a function that names the user, who then sees only their own conversations |
 | `theme` | `None` | colours, fonts and corners, as [Your Own Style](#your-own-style) shows |
 | `brand` | `None` | logo, icon of the browser tab and pictures of the speakers |
 | `parts` | `None` | functions that draw the title bar, the welcome or a footer |
@@ -71,9 +73,9 @@ if __name__ in {"__main__", "__mp_main__"}:
     ui.run(host="127.0.0.1", port=8080, title="Main Street Shop")
 ```
 
-It takes the same options as `web.run`, without `host`, `port` and `show`. The element around it needs a height, which the chat fills. `web.chat` returns the session, so another part of the page can send a message with `session.send`.
+It takes the same options as `web.run`, without `host`, `port` and `show`, and `user` is the name itself. The element around it needs a height, which the chat fills. `web.chat` returns the session, so another part of the page can send a message with `session.send`.
 
-With `web.run`, a browser tab keeps its conversation when the page is loaded again. With `web.chat`, the conversation ends with the page.
+With `web.run`, a browser tab keeps its conversation when the page is loaded again. With `web.chat`, the conversation ends with the page, unless [`conversations`](conversations.md) keeps it.
 
 ![A page of the shop with the chat, and a bar chart of the orders of each hour](../assets/images/web-channel.png)
 
@@ -138,6 +140,14 @@ if __name__ in {"__main__", "__mp_main__"}:
 - **`on_error`** gets each error of a run, a front-end tool or a card. The chat shows the error too, and after a failed run the button Try again.
 
 What the agent thinks before it answers is one line, "Thought for 4 seconds". Two or more tool calls in a row, with no card between them, are also one line, "Used 2 tools". A click opens either.
+
+## Change or Queue a Message
+
+The pencil beside a message of the user opens it for a change. The chat says that the messages below it are removed. They go once the user presses Send, and the agent answers again from there. What a tool did in them, such as a cancelled order, is not undone.
+
+The message box stays open while the agent answers. A message sent then stands above the box, and goes out when the answer is complete. Until then, the pencil puts it back into the box, and the cross removes it. After a run that failed or was stopped, the message is not sent and returns to the box.
+
+![The user sends a second question while the agent answers the first, it waits above the message box and is then sent, and the user changes the first question](../assets/moving/messages-web.gif)
 
 ## Your Own Style
 
@@ -207,6 +217,8 @@ Your styles are stronger than those of the chat, without `!important`. These nam
 | `.agk-call`, `.agk-card`, `.agk-table` | a tool call, a card, and a table in it |
 | `.agk-button`, `.agk-suggestion` | a button, and a suggestion |
 | `.agk-composer` | the message box with its button |
+| `.agk-waiting` | the messages that wait above the message box |
+| `.agk-history` | the list of conversations |
 | `.agk-panel` | the panel of `layout` |
 | `--agk-primary` | a colour, with the name of any role in place of `primary` |
 | `--agk-panel-width`, `--agk-panel-height` | the size of the panel |

@@ -14,6 +14,7 @@ import asyncio
 import base64
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -114,12 +115,23 @@ def _palette(images: list[Image.Image]) -> Image.Image:
 
 
 @dataclass(frozen=True)
+class Typed:
+    """A text that the user types into the box with the cursor, and sends with Enter."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class WebScene:
     """A chat in the browser, and the buttons that a user presses in it."""
 
     chat: Callable[[], tuple[Any, dict[str, Any]]]
-    presses: tuple[str, ...]
+    # A text is the button to press. After `during`, the next step does not wait for the
+    # answer.
+    presses: tuple[str | Typed, ...]
     height: int
+    width: int = WIDTH
+    during: str = ""
 
 
 _ANSWER = """Three orders are late:
@@ -138,6 +150,44 @@ def _streaming() -> tuple[Any, dict[str, Any]]:
     question = "Which orders are late?"
     agent = ScriptedAgent([say(_ANSWER)], repeat=True, delay=0.07)
     return agent, {"title": "Shop Assistant", "suggestions": [question]}
+
+
+def _messages() -> tuple[Any, dict[str, Any]]:
+    from ag_ui_kit import ScriptedAgent
+    from ag_ui_kit.client.scripted import say
+
+    def answer(run_input: Any) -> Any:
+        asked = run_input.messages[-1].content
+        if "oldest" in asked:
+            return say("Order **1042**, from five days ago.")
+        if "week" in asked:
+            return say("One order was late last week, **1037**.")
+        return say(_ANSWER.partition("\n\nOrder")[0])
+
+    agent = ScriptedAgent([answer], repeat=True, delay=0.1)
+    return agent, {"title": "Shop Assistant", "suggestions": ["Which orders are late?"]}
+
+
+def _conversations() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    from ag_ui_kit import ChatSession, ConversationStore
+
+    module = example("conversations")
+    store = ConversationStore(Path(tempfile.mkdtemp(prefix="chats-")) / "chats.db")
+
+    async def fill() -> None:
+        for text in ("Which orders are late?", "What sold best this week?"):
+            session = ChatSession(module.agent, conversations=store)
+            await session.send(text)
+
+    asyncio.run(fill())
+    module.agent._delay = 0.12
+    return module.agent, {
+        "title": "Shop Assistant",
+        "conversations": store,
+        "suggestions": ["Which orders are late?", "What sold best this week?"],
+    }
 
 
 def _getting_started() -> tuple[Any, dict[str, Any]]:
@@ -222,6 +272,27 @@ WEB = {
         720,
     ),
     "approval": WebScene(_guide("approvals"), ("Cancel order 1042.", "Approve"), 530),
+    "conversations": WebScene(
+        _conversations,
+        (
+            "Which orders are late?",
+            Typed("Is order 1042 late too?"),
+            "New conversation",
+        ),
+        480,
+        width=900,
+    ),
+    "messages": WebScene(
+        _messages,
+        (
+            "Which orders are late?",
+            Typed("Which is the oldest?"),
+            "Edit",
+            Typed(" And last week?"),
+        ),
+        560,
+        during="Which orders are late?",
+    ),
     "front-end-tool": WebScene(
         _guide("front-end-tools"), ("Print the label of order 1042.", "Approve"), 530
     ),
@@ -259,6 +330,8 @@ def serve(subject: str) -> None:
         subject (str): A key of `WEB`.
     """
     sys.path[:0] = [str(REPO), str(REPO / "tests" / "docs")]
+    # Some chats keep their conversations in the current folder
+    os.chdir(tempfile.mkdtemp(prefix="pictures-"))
     from ag_ui_kit import web
 
     agent, options = WEB[subject].chat()
@@ -269,8 +342,9 @@ def serve(subject: str) -> None:
 
 _FIND = """
     const text = %s;
-    const button = [...document.querySelectorAll(".agk-chat button")].find(
-      (b) => b.innerText.replace(/\\s+/g, " ").trim().startsWith(text) && b.getClientRects().length);
+    const button = [...document.querySelectorAll(":is(.agk-history, .agk-chat) button")].find(
+      (b) => (b.ariaLabel === text || (b.querySelector('.block') || b).innerText.replace(/\\s+/g, " ").trim().startsWith(text))
+        && b.getClientRects().length);
 """
 # A ring grows on the button, so that the reader sees what is pressed
 _POINT = f"""(() => {{ {_FIND}
@@ -284,12 +358,18 @@ _POINT = f"""(() => {{ {_FIND}
       left:${{box.x + Math.min(box.width / 2, 120) - 14}}px;
       top:${{box.y + box.height / 2 - 14}}px`;
     document.body.append(ring);
-    return true;
+    return [box.x + box.width / 2, box.y + box.height / 2];
 }})()"""
 _PRESS = f"""(() => {{ {_FIND}
     document.getElementById("pressed").remove();
     button.click();
 }})()"""
+# The box of a message that is being changed, or the message box
+_FOCUS = """(() => {
+    const box = document.querySelector(".agk-edit textarea, .agk-composer textarea");
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+})()"""
 _STYLE = """(() => {
     const style = document.createElement("style");
     style.textContent = "* { caret-color: transparent !important }";
@@ -445,6 +525,30 @@ async def _fetch(address: str) -> bytes:
     raise TimeoutError(address)
 
 
+async def _press(page: Browser, text: str) -> None:
+    """Move the pointer to a button, show a ring there, and press it."""
+    script = _POINT % json.dumps(text)
+    async with asyncio.timeout(60):
+        while not (place := await page.run(script)):
+            await asyncio.sleep(0.05)
+    x, y = place
+    await page.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+    await asyncio.sleep(0.6)
+    await page.run(_PRESS % json.dumps(text))
+
+
+async def _type(page: Browser, text: str) -> None:
+    """Type a text as a user does, and press Enter."""
+    await page.run(_FOCUS)
+    for letter in text:
+        await page.call("Input.insertText", text=letter)
+        await asyncio.sleep(0.03)
+    await asyncio.sleep(0.4)
+    enter = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+    await page.call("Input.dispatchKeyEvent", type="keyDown", text="\r", **enter)
+    await page.call("Input.dispatchKeyEvent", type="keyUp", **enter)
+
+
 async def record_web(subject: str) -> list[Frame]:
     """
     Press the buttons of a scene, and take pictures until the agent has answered.
@@ -462,7 +566,7 @@ async def record_web(subject: str) -> list[Frame]:
     try:
         address = f"http://127.0.0.1:{_PAGE_PORT}"
         await _fetch(address)
-        async with browser(WIDTH, scene.height) as page:
+        async with browser(scene.width, scene.height) as page:
             await page.call("Page.navigate", url=address)
             await page.until(_STYLE)
             await asyncio.sleep(1)
@@ -476,13 +580,17 @@ async def record_web(subject: str) -> list[Frame]:
                     await asyncio.sleep(max(0, at + 0.12 - time.monotonic()))
 
             watcher = asyncio.create_task(watch())
-            for text in scene.presses:
-                await asyncio.sleep(1.3)
-                await page.until(_POINT % json.dumps(text))
-                await asyncio.sleep(0.6)
-                await page.run(_PRESS % json.dumps(text))
+            is_done = True
+            for step in scene.presses:
+                await asyncio.sleep(1.3 if is_done else 0)
+                if isinstance(step, Typed):
+                    await _type(page, step.text)
+                else:
+                    await _press(page, step)
                 await asyncio.sleep(0.5)
-                await page.until(_RESTS)
+                is_done = step != scene.during
+                if is_done:
+                    await page.until(_RESTS)
             await asyncio.sleep(0.7)
             ended.set()
             await watcher
@@ -507,9 +615,7 @@ class TerminalScene:
 
 _COLUMNS = 76
 TERMINAL = {
-    "getting-started": TerminalScene(
-        _getting_started, ("Which orders are late?",), 18
-    ),
+    "getting-started": TerminalScene(_getting_started, ("Which orders are late?",), 18),
     "streaming": TerminalScene(_streaming, ("Which orders are late?",), 22),
     "tool-card": TerminalScene(
         _guide("cards-and-widgets"),
@@ -641,7 +747,9 @@ def main(names: list[str]) -> None:
     scenes: dict[str, tuple[Callable[..., Any], str]] = {
         f"{subject}-web": (record_web, subject) for subject in WEB
     }
-    scenes |= {f"{subject}-terminal": (record_terminal, subject) for subject in TERMINAL}
+    scenes |= {
+        f"{subject}-terminal": (record_terminal, subject) for subject in TERMINAL
+    }
     if unknown := set(names) - set(scenes):
         sys.exit(f"no such picture: {', '.join(sorted(unknown))}")
     for name in names or scenes:

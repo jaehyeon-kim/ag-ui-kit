@@ -65,6 +65,12 @@ class Labels:
     copied: str = "Copied"
     copy_code: str = "Copy the code"
     regenerate: str = "Answer again"
+    edit: str = "Edit"
+    edit_note: str = "The messages below this one are removed."
+    """Stands beside a message that the user changes."""
+    waiting_messages: str = "Sent when the agent is done"
+    """The title of the messages that the user sent during a run."""
+    remove: str = "Remove"
     good_answer: str = "Good answer"
     bad_answer: str = "Bad answer"
     newest_message: str = "Go to the newest message"
@@ -117,6 +123,23 @@ class Labels:
     """Stands in a list without a choice."""
     value_missing: str = "{field} is missing"
     value_no_number: str = "{field} takes a number, not {value}"
+
+    # The conversations that the chat keeps
+    conversations: str = "Conversations"
+    """The title of the list, and the name of the button that shows it."""
+    new_conversation: str = "New conversation"
+    close_conversations: str = "Close the list"
+    no_conversations: str = "No conversations yet"
+    more_conversations: str = "Show more"
+    rename: str = "Rename"
+    delete: str = "Delete"
+    delete_question: str = "Delete “{title}”?"
+    save: str = "Save"
+    not_saved: str = "This conversation is not saved: {reason}"
+    busy_elsewhere: str = "This conversation goes on in another window. Open it again once the agent is done."
+    kept_as_copy: str = (
+        "This conversation was changed in another window. Yours goes on as a copy."
+    )
 
     # The web page
     open_chat: str = "Open the chat"

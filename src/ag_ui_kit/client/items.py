@@ -136,6 +136,15 @@ class NoticeItem(Item):
 
 
 @dataclass(frozen=True, kw_only=True)
+class WaitingMessage:
+    """A message that the user sent during a run. It goes out when the run ends."""
+
+    id: str
+    """Identifies the message until it is sent."""
+    text: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class Interaction:
     """What the user did with a widget of a card."""
 

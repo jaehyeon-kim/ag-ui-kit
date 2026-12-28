@@ -27,5 +27,12 @@ MAX_TOOL_ROUNDS = 20
 """Runs in a row that front-end tools may start for one message of the user, so an agent that
 calls the same tool again and again stops."""
 
+STORE_TIMEOUT = 2.0
+"""Seconds to wait for a file of conversations that another program writes to. A write takes
+a few milliseconds, and the user waits for it."""
+
+MAX_TITLE_LENGTH = 80
+"""Characters of the title of a conversation, about two lines of the list beside the chat."""
+
 DEFAULT_TITLE = "Chat"
 """Title of a chat whose agent and options name none."""

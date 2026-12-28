@@ -141,9 +141,22 @@ def cancel_order(arguments: dict[str, Any]) -> Card:
     )
 ```
 
-## Keep the Conversation
+## Keep the Conversations
 
-An answer to a question comes in a new run. `conversation_store` keeps the messages of each thread on the agent's side, so the new run continues from the call that the agent really made:
+In the browser, the chat keeps its conversations in the file `shop_assistant.db` and lists them beside the chat, as [Conversations](../guides/conversations.md) shows:
+
+```python title="examples/shop_assistant/web.py:run" hl_lines="6"
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(
+        "http://127.0.0.1:8000",
+        title="Shop Assistant",
+        cards=cards,
+        conversations=ConversationStore("shop_assistant.db"),
+        suggestions=["Which orders are late? Cancel order 1042."],
+    )
+```
+
+The agent keeps a copy of its own. An answer to a question comes in a new run, and `conversation_store` keeps the messages of each thread on the agent's side, so the new run continues from the call that the agent really made:
 
 ```python title="examples/shop_assistant/agent.py:endpoint"
 # Keeps the messages of each thread on this side. A resumed run then continues from the

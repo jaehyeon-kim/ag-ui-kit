@@ -12,6 +12,8 @@ PAGES = {
     "streaming-web": ["guides/web-channel.md"],
     "tool-card-web": ["guides/cards-and-widgets.md"],
     "approval-web": ["guides/approvals.md"],
+    "conversations-web": ["guides/conversations.md"],
+    "messages-web": ["guides/web-channel.md"],
     "front-end-tool-web": ["guides/front-end-tools.md"],
     "shared-state-web": ["guides/shared-state.md"],
     "shop-assistant-web": ["index.md", "../README.md", "examples/shop-assistant.md"],

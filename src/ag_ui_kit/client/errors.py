@@ -17,6 +17,10 @@ class ChatBusyError(AgUiKitError):
     """A message or an answer came while a run was going or an approval was open."""
 
 
+class StoreError(AgUiKitError):
+    """The file of conversations cannot be used, or it has no such conversation."""
+
+
 class MissingExtraError(AgUiKitError, ImportError):
     """A module needs an extra that is not installed."""
 

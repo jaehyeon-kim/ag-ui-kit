@@ -2,6 +2,11 @@
 
 Each release has one section, with the newest first.
 
+## 0.2.0
+
+- **Conversations:** the chat keeps its conversations in a file and lists them, apart for each user. See [Conversations](../guides/conversations.md).
+- **Messages:** a sent message can be changed, and one sent during an answer waits for its end. See [Change or Queue a Message](../guides/web-channel.md#change-or-queue-a-message).
+
 ## 0.1.0
 
 The first release puts an AG-UI agent in a web page and in a terminal.

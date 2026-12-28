@@ -89,7 +89,7 @@ A message or an answer came while a run was going or an approval was open.
 ### ChatSession
 
 ```text
-ChatSession(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None) -> None
+ChatSession(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '') -> None
 
 One conversation with an agent.
 
@@ -126,6 +126,9 @@ Args:
         Without it, no rating is asked for.
     on_error: Takes each error of a run, a front-end tool or a card, for example to
         report it.
+    conversations: Where to keep the conversation and the earlier ones. Without
+        it, nothing is kept.
+    user: Whose conversations these are. A session sees no others.
 
 Raises:
     ValueError: `headers` is given with an agent that is not an address, or two tools
@@ -138,6 +141,11 @@ Members:
     remove_listener(listener: SessionListener) -> None: Stop telling a listener.
     start() -> None: Ask the agent for its capabilities and work out the first suggestions.
     send(text: str) -> None: Send a message of the user and follow the run until it ends or asks something.
+    send_later(text: str) -> None: Send a message once the run that is going has ended, or at once without a run.
+    take_back(message_id: str) -> str: Take a message out of `waiting`, to change it or not to send it.
+    take_waiting() -> str: Empty `waiting` and return its texts, for the message box of a channel.
+    can_edit(item: Item) -> bool: Tell whether an item is a message that the user can change now.
+    edit(message_id: str, text: str) -> None: Change a message of the user and run again from there.
     can_act_on(item: Item) -> bool: Tell whether an item is an answer that the user can copy, rate or ask for again.
     tool_groups() -> list[ToolGroup]: List the tool calls that a channel shows as one line.
     regenerate(message_id: str | None = None) -> None: Ask for an answer again. The old one and all that followed it are taken away.
@@ -147,6 +155,11 @@ Members:
     stop() -> None: Stop the run that is going, or cancel the approvals that are open.
     interact(interaction: Interaction) -> None: Take what the user did with a widget.
     set_state(state: Any) -> None: Replace the shared state, which the agent receives with the next run.
+    list_conversations(*, limit: int | None = None) -> list[Conversation]: List the conversations of the user, the one with the latest change first.
+    new() -> None: Start another conversation, with the state that the session started from.
+    open(conversation_id: str) -> None: Go on with an earlier conversation of the user.
+    rename(conversation_id: str, title: str) -> None: Give a conversation another title.
+    delete(conversation_id: str) -> None: Delete a conversation. When it is the open one, a new one starts.
     close() -> None: Stop the run that is going, without telling the agent or the listeners.
 ```
 
@@ -177,6 +190,47 @@ Members:
     find(kind: str, name: str) -> Callable[..., Any] | None: Return the function for an item.
     names(kind: str) -> list[str]: List what is registered for one kind of item.
     draw(item: Item) -> Any: Call the function for an item with the item's data.
+```
+
+### Conversation
+
+```text
+Conversation(*, id: str, title: str, agent: str = '', created_at: datetime, updated_at: datetime) -> None
+
+One entry in the list of a user's conversations.
+```
+
+### ConversationStore
+
+```text
+ConversationStore(path: str | Path) -> None
+
+The conversations of a chat in a SQLite file.
+
+Every method takes the user, and none returns or changes what belongs to another one.
+
+Example:
+    ```python
+    store = ConversationStore("chats.db")
+    web.run("http://127.0.0.1:8000/", conversations=store)
+    ```
+
+Args:
+    path: The file. Its folder has to exist.
+
+Raises:
+    StoreError: The file cannot be opened, is not a file of ag-ui-kit, or was
+        written by a newer version.
+
+Members:
+    list_conversations(user: str = '', *, limit: int | None = None) -> list[Conversation]: List the conversations of a user, the one with the latest change first.
+    rename(user: str, conversation_id: str, title: str) -> None: Give a conversation another title.
+    delete(user: str, conversation_id: str) -> None: Delete a conversation. One that is gone already is no error.
+    load(user: str, conversation_id: str, *, after: int = 0) -> tuple[int, str] | None: Read what a conversation holds.
+    save(user: str, conversation_id: str, content: str, *, revision: int, title: str = '', agent: str = '') -> bool: Write what a conversation holds, unless somebody else changed it.
+    hold(user: str, conversation_id: str, holder: object) -> bool: Keep a conversation for one session, until `release`.
+    is_held(user: str, conversation_id: str) -> bool: Tell whether a session works on a conversation now.
+    release(holder: object) -> None: Let go of what a session holds.
 ```
 
 ### Field
@@ -255,7 +309,7 @@ What the user did with a widget of a card.
 ### Labels
 
 ```text
-Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
+Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
 
 Every text that a chat shows of its own, English unless you give another one.
 
@@ -334,6 +388,14 @@ Members:
     run(run_input: RunAgentInput) -> AsyncIterator[BaseEvent]: Play the next entry of the script.
     get_capabilities() -> AgentCapabilities | None: Return the capabilities given to the constructor.
     app(scope: dict[str, Any], receive: Callable[[], Awaitable[dict[str, Any]]], send: Callable[[dict[str, Any]], Awaitable[None]]) -> None: Serve the script as an ASGI application, for example with `uvicorn`.
+```
+
+### StoreError
+
+```text
+StoreError: class
+
+The file of conversations cannot be used, or it has no such conversation.
 ```
 
 ### StreamError
@@ -641,7 +703,7 @@ Members:
 ### WebChannel
 
 ```text
-WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None, labels: Labels | None = None, draw_actions: Callable[[MessageItem], None] | None = None, on_retry: Callable[[], Any] | None = None, tool_groups: Callable[[], list[ToolGroup]] | None = None) -> None
+WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None, labels: Labels | None = None, draw_actions: Callable[[MessageItem], None] | None = None, on_retry: Callable[[], Any] | None = None, tool_groups: Callable[[], list[ToolGroup]] | None = None, on_edit: Callable[[MessageItem, str], Any] | None = None) -> None
 
 Draws the items of a chat into the current place of a NiceGUI page.
 
@@ -654,6 +716,7 @@ Args:
     draw_actions: Draws the buttons below a complete answer.
     on_retry: Called when the user wants a broken run to start again.
     tool_groups: Returns the tool calls that are shown as one line.
+    on_edit: Called with a message of the user and its new text.
 
 Members:
     start() -> None: Draw the empty list of items at the current place of the page.
@@ -670,7 +733,7 @@ Members:
 ### chat
 
 ```text
-chat(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
+chat(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
 
 Put a chat with an agent into the current place of a NiceGUI page.
 
@@ -706,6 +769,10 @@ Args:
         Without it, no rating is asked for.
     on_error: Takes each error of a run, a front-end tool or a card, for example to
         report it.
+    conversations: Where to keep the conversations, which the chat lists. Without it,
+        nothing is kept.
+    user: The user of this page, who sees no conversations of others. `conversations`
+        needs it.
     theme: Colours, fonts and corners of the chat.
     brand: Logo and pictures of the speakers.
     parts: Functions of the session that draw a part of the chat with NiceGUI elements:
@@ -717,6 +784,9 @@ Args:
 
 Returns:
     The conversation, for example to send a message from another part of the page.
+
+Raises:
+    ValueError: `conversations` comes without `user`, or `layout` is unknown.
 ```
 
 ### draw_card
@@ -739,11 +809,12 @@ Returns:
 ### run
 
 ```text
-run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
+run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: Callable[[], Any] | None = None, theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
 
 Serve a chat with an agent as a web app, until the program is stopped.
 
-Each browser tab has a conversation of its own, which a reload of the page keeps.
+Each browser tab has a conversation of its own, which a reload of the page keeps. With
+`conversations`, a user finds the earlier ones in a list beside the chat.
 
 Example:
     ```python
@@ -773,6 +844,11 @@ Args:
         Without it, no rating is asked for.
     on_error: Takes each error of a run, a front-end tool or a card, for example to
         report it.
+    conversations: Where to keep the conversations, which the chat lists. Without it,
+        nothing is kept.
+    user: Returns the name of the user of the current page, who sees no conversations
+        of others. For an empty name or None, nothing is kept. `host` has to be this
+        computer without it.
     theme: Colours, fonts and corners of the chat.
     brand: Logo and pictures of the speakers.
     parts: Functions of the session that draw a part of the chat with NiceGUI elements:
@@ -780,6 +856,9 @@ Args:
     host: Address to listen on. The default is reached from this computer only.
     port: Port to listen on.
     show: Whether to open the chat in a browser.
+
+Raises:
+    ValueError: `conversations` comes without `user`, and `host` is not this computer.
 ```
 
 ## ag_ui_kit.terminal

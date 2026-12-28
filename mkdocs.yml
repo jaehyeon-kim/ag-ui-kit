@@ -130,6 +130,7 @@ nav:
       - Shared State: guides/shared-state.md
       - Approvals: guides/approvals.md
       - Front-End Tools: guides/front-end-tools.md
+      - Conversations: guides/conversations.md
       - Web Channel: guides/web-channel.md
       - Terminal Channel: guides/terminal-channel.md
       - Test an Interface: guides/test-an-interface.md

@@ -89,8 +89,12 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 | `actions` | functions for the clicks, by the id of the button |
 | `state` | the shared state to start from |
 | `headers` | headers for every request to the agent, such as an authorization; read a secret from the environment |
+| `conversations` | `ConversationStore("chats.db")`, which keeps the conversations in a file; the chat lists them |
+| `user` | whose conversations they are; see below |
 
 `web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height.
+
+With `conversations`, each user of a web page needs their own name, or everybody sees every conversation. `web.run` takes `user` as a function that returns the name for the current page, and `web.chat` and `terminal.run` take the name itself. The name comes from the login, never from something a visitor can type, such as a query parameter. Without `user`, `web.run` keeps conversations only on `127.0.0.1`.
 
 ## Approvals
 
