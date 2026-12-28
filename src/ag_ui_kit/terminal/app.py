@@ -279,8 +279,10 @@ class ChatApp(App[None]):
 
     async def on_unmount(self) -> None:
         """Stop the run and close the connection to the agent."""
-        await self._delivery.stop()
-        await self.session.close()
+        try:
+            await self._delivery.stop()
+        finally:
+            await self.session.close()
 
     @on(Conversation.StatusChanged)
     async def _show_status(self, event: Conversation.StatusChanged) -> None:

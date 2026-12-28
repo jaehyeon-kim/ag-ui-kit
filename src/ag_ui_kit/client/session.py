@@ -1341,7 +1341,9 @@ class ChatSession:
             Whether the agent needs another run to read the answers.
         """
         interrupts = self._run_state.interrupts
+        # A call that the user is asked about must not run before the answer
         asked = {interrupt.tool_call_id for interrupt in interrupts}
+        asked |= {_call_asked_about(interrupt) for interrupt in interrupts}
         questions: list[tuple[FrontendTool, ToolCall]] = []
         answered = False
         for call in self._run_state.unanswered_calls():

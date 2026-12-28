@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from datetime import UTC, datetime
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from ag_ui.core import Interrupt, ResumeEntry
 
 from ag_ui_kit.client.items import ApprovalItem
+from ag_ui_kit.client.json_text import is_too_deep, load_json
 from ag_ui_kit.client.labels import Labels, fill, tool_label
 from ag_ui_kit.models import (
     Actions,
@@ -172,7 +174,10 @@ def _form_schema(interrupt: Interrupt | None) -> dict[str, Any] | None:
         return None
     properties = schema.get("properties")
     if isinstance(properties, dict) and "approved" in properties:
-        return None
+        required = schema.get("required")
+        # The buttons send nothing but `approved`, and a reason when the user denies
+        if not isinstance(required, list) or set(map(str, required)) <= {"approved"}:
+            return None
     # An object without properties and a schema without a type describe no form
     return schema if _properties(schema) else None
 
@@ -219,6 +224,8 @@ def _form_field(
         )
         options = [Option(label=text, value=text) for text in choices]
         return Select(id=widget_id, label=label, options=options, value=first)
+    if isinstance(default, dict | list):
+        default = json.dumps(default, ensure_ascii=False)
     return Input(
         id=widget_id,
         label=label,
@@ -272,6 +279,22 @@ def _form_payload(
                     labels.value_no_number, field=str(label), value=repr(text)
                 )
                 raise ValueError(message) from None
+        elif kind in ("array", "object"):
+            payload[name] = _json_value(str(text), kind, str(label), labels)
         else:
             payload[name] = text
     return payload["value"] if single else payload
+
+
+def _json_value(text: str, kind: str, label: str, labels: Labels) -> Any:
+    """Return the list or the object that the user wrote as JSON."""
+    expected, example = (list, '["a", "b"]') if kind == "array" else (dict, '{"a": 1}')
+    try:
+        value = None if is_too_deep(text) else load_json(text)
+    except ValueError:
+        value = None
+    if isinstance(value, expected):
+        return value
+    raise ValueError(
+        fill(labels.value_no_json, field=label, example=example, value=repr(text))
+    )

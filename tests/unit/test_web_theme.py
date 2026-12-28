@@ -29,6 +29,12 @@ def logo(tmp_path: Path) -> Path:
     return file
 
 
+_GREY = web.Colors(
+    **dict.fromkeys(("page", "surface", "quiet"), "#777777"),
+    **dict.fromkeys(("text", "muted", "primary"), "#000000"),
+)
+
+
 async def _root(**options: Any) -> ui.element:
     """Open a chat, and return its outermost element."""
     async with user_simulation(
@@ -154,6 +160,11 @@ async def test_only_the_named_file_is_served(logo: Path) -> None:
         (lambda: web.Colors(text="#000000;}*{display:none"), "text is"),
         (lambda: web.Theme(mode="night"), "mode is 'night'"),  # type: ignore[arg-type]
         (lambda: web.Theme(radius=40), "radius is 40"),
+        (lambda: web.Theme(radius=True), "radius is True"),
+        (
+            lambda: web.Theme(light=_GREY),
+            "no shade of #000000 can be read on page #777777",
+        ),
         (lambda: web.Theme(font="Inter; color: red"), "font is"),
         (lambda: web.Theme(mono_font=" "), "mono_font is"),
         (lambda: web.Theme(css="brand.css"), "css is 'brand.css'"),

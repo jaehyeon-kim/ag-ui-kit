@@ -11,6 +11,7 @@ import json
 import re
 import types
 from collections.abc import Callable
+from enum import Enum
 from functools import cache
 from typing import Annotated, Any, Literal, TypeVar, Union, get_args, get_origin
 
@@ -41,7 +42,8 @@ def parse_event(data: Any, warn: Warn) -> BaseEvent | None:
         warn: Called with a sentence for each part that is removed.
 
     Returns:
-        The event, or None when its type is unknown.
+        The event, or None when its type is unknown, or a field that it needs holds something
+        that the protocol does not describe.
 
     Raises:
         StreamError: The event is not an object with a type, or a field has a wrong value.
@@ -57,6 +59,12 @@ def parse_event(data: Any, warn: Warn) -> BaseEvent | None:
         return None
     removed: list[str] = []
     known = _strip(data, model, "", removed)
+    if known is _DROP:
+        warn(
+            f"dropped an event {name}, which holds a value that AG-UI {PROTOCOL_VERSION} "
+            "does not describe"
+        )
+        return None
     for path in removed:
         warn(
             f"removed {path} from {name}, which AG-UI {PROTOCOL_VERSION} does not describe"
@@ -124,7 +132,8 @@ def _strip(value: Any, annotation: Any, path: str, removed: list[str]) -> Any:
         removed: Receives the path of each part that is removed.
 
     Returns:
-        The value, or `_DROP` when it is a member of a union that the protocol does not know.
+        The value, or `_DROP` when it is a member of a union, or a text of a closed set such
+        as the roles, that the protocol does not know.
     """
     if isinstance(value, dict):
         models = _models_of(annotation)
@@ -134,6 +143,9 @@ def _strip(value: Any, annotation: Any, path: str, removed: list[str]) -> Any:
             return _strip_model(value, models[0], path, removed)
     elif isinstance(value, list) and (element := _element_of(annotation)) is not None:
         return _strip_list(value, element, path, removed)
+    elif isinstance(value, str) and (known := _closed_set(annotation)) is not None:
+        # A single value is fixed, so another one is a defect and not a new member
+        return value if len(known) == 1 or value in known else _DROP
     # A text, a number or free JSON, or a value of the wrong kind for the validation to refuse
     return value
 
@@ -225,6 +237,22 @@ def _element_of(annotation: Any) -> Any:
         if (element := _element_of(part)) is not None:
             return element
     return None
+
+
+@cache
+def _closed_set(annotation: Any) -> frozenset[str] | None:
+    """Return the only texts a type allows, or None when it allows any text or none."""
+    if get_origin(annotation) is Literal:
+        values = get_args(annotation)
+    elif isinstance(annotation, type) and issubclass(annotation, Enum):
+        values = tuple(annotation)
+    else:
+        parts = [part for part in _parts(annotation) if part is not type(None)]
+        sets = [_closed_set(part) for part in parts]
+        known = [one for one in sets if one is not None]
+        # A free text beside a closed set takes any text
+        return frozenset().union(*known) if known and len(known) == len(sets) else None
+    return frozenset(str(getattr(value, "value", value)) for value in values)
 
 
 def _parts(annotation: Any) -> tuple[Any, ...]:

@@ -41,7 +41,7 @@ def _run(
     its results and its state need a few lines of Python, with
     ag_ui_kit.terminal.run. Needs the terminal extra.
     """
-    if not url.startswith(("http://", "https://")):
+    if not url.lower().startswith(("http://", "https://")):
         refuse(f"{url!r} is not an address. Start it with http:// or https://")
     try:
         from ag_ui_kit import terminal
