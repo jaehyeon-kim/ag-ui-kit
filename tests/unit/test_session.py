@@ -238,6 +238,26 @@ async def test_state_cards_change_in_place() -> None:
     assert items[0].data == [{"id": 1042, "status": "sent"}]
 
 
+@pytest.mark.parametrize(
+    "removal",
+    [patch_state([{"op": "remove", "path": "/orders"}]), set_state({"note": ""})],
+    ids=["patch", "snapshot"],
+)
+async def test_a_state_card_goes_with_its_part_of_the_state(removal: Any) -> None:
+    """Rows that the agent took back do not stay in the chat."""
+    cards = ComponentRegistry()
+
+    @cards.state("/orders")
+    def orders(value: Any) -> Card:
+        return Card(widgets=[Table.from_records(value)])
+
+    show = set_state({"orders": ORDERS})
+    session = ChatSession(ScriptedAgent([[show], [removal], [show]]), cards=cards)
+    for expected in (1, 0, 1):
+        await session.send("Go")
+        assert sum(isinstance(i, StateItem) for i in session.items) == expected
+
+
 async def test_an_activity_always_has_a_card() -> None:
     """An activity without a function shows its type and its simple values."""
     script = [[show_activity("web_search", {"query": "ag-ui", "hits": [1]})]]
