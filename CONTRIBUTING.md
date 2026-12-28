@@ -1,0 +1,127 @@
+# Contributing to ag-ui-kit
+
+This file is for people who change ag-ui-kit itself: the package, its tests and the documentation. To use ag-ui-kit, start with the [documentation](https://jaehyeon.me/ag-ui-kit/). For a change larger than a fix, open an issue first, so the design is agreed before the code is written. [ARCHITECTURE.md](ARCHITECTURE.md) shows how the parts fit together and what each folder holds.
+
+## Set Up
+
+ag-ui-kit uses [uv](https://docs.astral.sh/uv/). Clone the repository and install the package with every extra and the development tools:
+
+```bash
+git clone https://github.com/jaehyeon-kim/ag-ui-kit.git
+cd ag-ui-kit
+uv sync --all-extras
+```
+
+A plain `uv sync` removes the extras, and the tests of the channels then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`. No test needs Docker, a browser, a model or the network.
+
+## Tests
+
+```bash
+uv run --all-extras pytest tests/unit tests/terminal tests/conformance -q -n auto  # the package
+uv run --all-extras pytest tests/docs -q -n auto                                   # pages, snippets, examples, skill and plugin
+uvx pre-commit run --all-files                                                     # ruff, ruff format, mypy, whitespace, YAML
+uv run --all-extras lint-imports                                                   # the import contract in pyproject.toml
+bash scripts/install_checks/run.sh /tmp/installs                                   # the core and each extra, each installed alone
+DISABLE_MKDOCS_2_WARNING=true NO_MKDOCS_2_WARNING=1 uv run --all-extras mkdocs build --strict
+uv run --all-extras mkdocs serve -a 127.0.0.1:8001                                 # docs at http://127.0.0.1:8001/ag-ui-kit/
+```
+
+Run the tests of the package in full once before you push or open a pull request. While fixing, run only the failed tests (`pytest --lf`) and the tests of the files you changed.
+
+- **An interface** is tested with `ScriptedAgent`, and an agent of `examples/` with Pydantic AI's `FunctionModel`. No test calls a real model.
+- **The web channel** is tested with NiceGUI's simulated user, and the terminal channel with Textual's `run_test`. Neither shows how a page looks, so also look at a change in a browser or a terminal.
+- **The streams** of `tests/conformance` come from the AG-UI repository and are never edited. `tests/conformance/README.md` names the commit.
+
+## Rules
+
+- **Both channels.** A widget, an option of the chat and a kind of item work on the web and in the terminal. `web.run`, `web.chat`, `terminal.run` and `terminal.ChatApp` take the same options, and `tests/unit/test_web.py` compares them.
+- **Text is never code.** Text from an agent or a tool is set as text. In the browser it never becomes HTML, except Markdown, which NiceGUI sanitizes. In the terminal it is never markup and holds no control characters. A new place that shows text gets a test with hostile text.
+- **Protocol.** `ag-ui-protocol` is pinned. Raise it together with the streams of the same release.
+- **Extras.** `web`, `terminal` and `mcp` are optional, so import a toolkit only in its own folder or inside a command. `scripts/install_checks/` has a check for each extra.
+- **Python modules.** Settings that more than one module uses go in `config.py`, with the reason for the value. Models go in `models.py`, and names used only inside a module start with `_`.
+- **Public API.** `tests/unit/public_api.txt` holds the signature of every public name. After a change on purpose, run `uv run --all-extras python scripts/public_api.py`, and describe a break in the Changelog.
+- **Docstrings.** The first sentence says what a function does. `Args`, `Returns` and `Raises` follow. The docstring of a command is its help, so its lines have at most 72 characters. A comment gives a reason.
+- **Errors.** A message names the file or the value, says what is wrong and what to do.
+- **Docs with every feature.** A feature carries its page, its example and its place in the skill. `tests/docs/test_feature_docs.py` reads every command, option, widget, extra and MCP tool from the code and fails on one without them.
+- **Generated files follow the code.** Run `uv run --all-extras python scripts/gen_skill.py` after a change to `scripts/skill/`, a widget, a command, an example that the skill shows, or a public docstring. Every docs build runs `scripts/gen_pages.py`.
+
+## Add a Widget
+
+1. Write the model in `src/ag_ui_kit/models.py`, with a description of each field and an example, and add it to `WIDGETS`.
+2. Draw it in `src/ag_ui_kit/web/cards.py` and in `src/ag_ui_kit/terminal/cards.py`.
+3. Test both, with hostile text in each field.
+4. Add its picture from a browser to `docs/assets/widgets/`, name the widget in `scripts/skill/SKILL.template.md`, and run `scripts/gen_skill.py` and `scripts/public_api.py`.
+
+## Add a Channel
+
+A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a folder of its own with an extra of its own. It draws an item, changes it in place, and turns what the user did into an `Interaction`. `ChannelCapabilities` states what the place cannot do, and `Delivery` then leaves it out. Add the folder to the layers in `pyproject.toml` and to the drawing in `ARCHITECTURE.md`, and add a check to `scripts/install_checks/`.
+
+## Write the Docs
+
+- **Code blocks are copies of files.** A block labelled `title="examples/..."` or `title="docs/snippets/..."` matches that file, or the section of it that the label names. The file marks a section with `# --8<-- [start:name]` and `# --8<-- [end:name]`. Change the file, then copy it into the page.
+- **Code runs.** A test runs every file and compares its output with the page. `DOCS_OUTPUTS=<folder> uv run --all-extras pytest tests/docs` writes the output of each example into the folder, to bring a page up to date.
+- **Pictures.** The pictures of the web channel, in `docs/assets/widgets/` and `docs/assets/images/`, are taken by hand from a browser. The docs build makes the terminal pictures of the page Widgets. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
+- **Page size.** A page has at most 10 `##` headings and 15 headings below its title.
+- **Writing.** Plain English for readers whose first language is not English. Headings are in title case and do not start with "The". No em or en dashes. Each Markdown paragraph is one line, never hard-wrapped.
+
+## Pull Requests
+
+Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. The check `checks-passed` of `pull-request.yml` needs all of them. A push to `main` runs them again in `pipeline.yml`, which then deploys the docs, and a release runs them on its tag. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
+
+## Releases
+
+The maintainer releases. These steps are written down so that each release is the same:
+
+1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
+2. When the instructions of the skill changed, evaluate it once, as `scripts/skill/evals/README.md` describes. A run costs money.
+3. Run the four examples on both channels, installed from the built wheel, with a real model, desflow, odctl and Docker.
+4. Merge the pull request when `checks-passed` is green. The merge deploys the docs, as the minor version with the name `latest`, so wait until `pipeline.yml` is green too.
+5. Tag the merge commit and publish the GitHub release, whose text is the section of the Changelog:
+
+   ```bash
+   git switch main && git pull
+   python scripts/check_release.py v0.1.0
+   python scripts/release_notes.py 0.1.0 > /tmp/notes.md
+   git tag v0.1.0 && git push origin v0.1.0
+   gh release create v0.1.0 --title v0.1.0 --notes-file /tmp/notes.md
+   ```
+
+   `publish.yml` runs on the published release. It checks that the tag, the version, the plugin manifests and the Changelog agree and that the tag is on `main`, runs every check on the tag, tests the built wheel, and uploads it. When it stops before the upload, delete the release and the tag, correct the mistake on `main`, and start again from this step.
+6. Install the new version from PyPI in an empty environment, and open a chat with it:
+
+   ```bash
+   uv run --no-project --isolated --with "ag-ui-kit[all]==0.1.0" ag-ui-kit --version
+   uv run --no-project --isolated --with "ag-ui-kit[all]==0.1.0" ag-ui-kit run http://127.0.0.1:8000/
+   ```
+
+   Then install the plugin from GitHub in one of its tools, with the lines of the README.
+
+### Repository Settings
+
+These settings are made once, by the owner, in this order. The branch rule, the docs site and private reports need a public repository on a free account:
+
+```bash
+R=repos/jaehyeon-kim/ag-ui-kit
+
+# Anyone can read the repository and its whole history from here on
+gh repo edit jaehyeon-kim/ag-ui-kit --visibility public --accept-visibility-change-consequences
+
+# A pull request merges only with checks-passed, on a branch that is up to date with main
+gh api -X PUT "$R/branches/main/protection" --input - <<'JSON'
+{"required_status_checks": {"strict": true, "contexts": ["checks-passed"]},
+ "enforce_admins": null, "required_pull_request_reviews": null, "restrictions": null}
+JSON
+
+# SECURITY.md asks for private reports
+gh api -X PUT "$R/private-vulnerability-reporting"
+
+# The environment that publish.yml uploads from
+gh api -X PUT "$R/environments/pypi"
+
+# The docs site, after the first run of pipeline.yml on main has made the branch gh-pages
+gh api -X POST "$R/pages" --input - <<'JSON'
+{"source": {"branch": "gh-pages", "path": "/"}}
+JSON
+```
+
+PyPI's Trusted Publisher has no command. Sign in to PyPI, open **Publishing** in the sidebar of your account, and add a pending publisher for GitHub with these values: project `ag-ui-kit`, owner `jaehyeon-kim`, repository `ag-ui-kit`, workflow `publish.yml`, environment `pypi`. It does not reserve the name, so add it shortly before the first release.

@@ -1,0 +1,155 @@
+# Cards and Widgets
+
+The Shop Assistant has a tool, `list_orders`, that returns the late orders. This guide shows its result as a table with a button. It builds on [Getting Started](../getting-started.md).
+
+## What the Agent Returns
+
+A scripted agent plays the Shop Assistant's part, so the file runs alone. In its first run it calls the tool and says one sentence:
+
+```python title="docs/snippets/cards-and-widgets/example.py:script"
+ORDERS = [
+    {"id": 1041, "customer": "Oskar Lind", "days_late": 3},
+    {"id": 1042, "customer": "Ana Souza", "days_late": 5},
+    {"id": 1044, "customer": "Lena Fischer", "days_late": 2},
+]
+
+# Plays the part of the agent. Your chat has the agent's address here.
+agent = ScriptedAgent(
+    [
+        [
+            call_tool("list_orders", {"status": "late"}, result=ORDERS),
+            say("3 are late."),
+        ],
+        say("Order 1042 has waited longest: 5 days."),
+    ],
+    repeat=True,
+)
+```
+
+Your chat has the address of your agent in place of `agent`. Without a card, the chat shows the line `list_orders: done` and the sentence, but not the orders.
+
+## Draw the Result
+
+Register a function for the name of the tool. It takes the result and returns a card:
+
+```python title="docs/snippets/cards-and-widgets/example.py:card"
+cards = ComponentRegistry()
+
+
+@cards.tool("list_orders")
+def orders(result):
+    """Draw the orders that the tool returned."""
+    columns = {"id": "Order", "customer": "Customer", "days_late": "Days late"}
+    return Card(
+        widgets=[
+            Header(text="Late orders"),
+            Table.from_records(result, columns=columns),
+            Button(
+                id="longest",
+                label="Which has waited longest?",
+                value="Which of these orders has waited longest?",
+            ),
+        ]
+    )
+```
+
+`Table.from_records` turns a list of dictionaries into a table. `columns` picks the keys to show and names each column. The numbers come from the tool, so a model cannot change them.
+
+Pass the registry to the chat as `cards`. In a web page:
+
+```python title="docs/snippets/cards-and-widgets/example.py:web"
+from ag_ui_kit import web
+
+web.run(agent, **options)
+```
+
+In a terminal:
+
+```python title="docs/snippets/cards-and-widgets/example.py:terminal"
+from ag_ui_kit import terminal
+
+terminal.run(agent, **options)
+```
+
+The question "Which orders are late?" now shows the table:
+
+```text
+ Which orders are late?
+
+list_orders: done
+Late orders
+┏━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ Order ┃ Customer     ┃ Days late ┃
+┡━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│  1041 │ Oskar Lind   │         3 │
+│  1042 │ Ana Souza    │         5 │
+│  1044 │ Lena Fischer │         2 │
+└───────┴──────────────┴───────────┘
+ Which has waited longest?
+
+3 are late.
+```
+
+![The table of late orders in a web page](../assets/images/cards-and-widgets-web.png)
+
+## What a Button Does
+
+A click sends the button's `value` as the user's next message. Without a value, it sends the label.
+
+A button can call a function of yours instead. Give the chat `actions`, a dictionary from the button's id to a function of the interaction and the session:
+
+```python title="docs/snippets/cards-and-widgets/action.py:action"
+NOTES = {}
+
+
+@cards.tool("get_order")
+def order(result):
+    """Draw a box for a note, with a button that saves it."""
+    save = Button(id="save-note", label="Save", value=result["id"])
+    return Card(widgets=[Actions(items=[Input(id="note", label="Note"), save])])
+
+
+async def save_note(interaction, session):
+    """Keep the note, then tell the agent about it."""
+    NOTES[interaction.value] = interaction.values["note"]
+    await session.send(f"I saved a note on order {interaction.value}.")
+
+
+actions = {"save-note": save_note}
+```
+
+`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. A `Select` in a card without a button sends its choice at once.
+
+## Check a Card
+
+`ag-ui-kit widgets` lists the twelve widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](../widgets.md) shows them all.
+
+A card can also be written as JSON. This one has a mistake:
+
+```json title="docs/snippets/cards-and-widgets/card.json"
+{
+  "widgets": [
+    {"type": "header", "text": "Late orders"},
+    {"type": "table", "columns": ["Order", "Customer"], "rows": [[1042]]}
+  ]
+}
+```
+
+```bash
+ag-ui-kit validate docs/snippets/cards-and-widgets/card.json
+```
+
+```text
+docs/snippets/cards-and-widgets/card.json: widgets.1: row 0 has 1 values for 2 columns, given {"type": "table", "columns": ["Order", "Customer"], "rows": [[1042]]}
+```
+
+## Runnable Example
+
+[`docs/snippets/cards-and-widgets/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/cards-and-widgets/example.py) holds the whole guide in one file. Give it the channel to open:
+
+```bash
+uv run --all-extras python docs/snippets/cards-and-widgets/example.py web
+uv run --all-extras python docs/snippets/cards-and-widgets/example.py terminal
+```
+
+Press the suggestion "Which orders are late?" to see the table above.

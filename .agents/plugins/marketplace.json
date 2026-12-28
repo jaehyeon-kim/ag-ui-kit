@@ -1,0 +1,9 @@
+{
+  "name": "ag-ui-kit",
+  "plugins": [
+    {
+      "name": "ag-ui-kit",
+      "source": "./plugin"
+    }
+  ]
+}

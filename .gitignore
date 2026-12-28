@@ -217,6 +217,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# Files of odctl, which the examples start
+.odctl/
+
 # Local notes and agent worktrees
 .ignore
 .claude/worktrees/

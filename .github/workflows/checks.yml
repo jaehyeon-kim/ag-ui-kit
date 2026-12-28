@@ -1,0 +1,151 @@
+name: Checks
+
+# Every check of the repository. pull-request.yml runs them before a merge, pipeline.yml on
+# main before the docs are deployed, and publish.yml on the tag before the upload. It has no
+# concurrency group of its own, because a called workflow shares the caller's name.
+on:
+  workflow_call:
+
+# Read-only, so a check cannot write to the repository.
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Code style, types and import rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Run pre-commit
+        run: uvx pre-commit run --show-diff-on-failure --color=always --all-files
+
+      # The import contract in pyproject.toml, [tool.importlinter].
+      - name: Check the import contract
+        run: uv run --all-extras lint-imports
+
+  # The core install, then each extra alone, each in an empty environment, imports and
+  # constructs what it exists to enable (scripts/install_checks/check_<name>.py). A run
+  # with --all-extras hides a package that one extra lacks, because another supplies it.
+  install-checks:
+    name: Each extra installs alone
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install and check the core and each extra alone
+        run: bash scripts/install_checks/run.sh "$RUNNER_TEMP"
+
+  unit-tests:
+    name: Unit tests, Python ${{ matrix.python }}, ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        system: [ubuntu-latest]
+        include:
+          - python: "3.13"
+            system: windows-latest
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      # --python selects the version. Without it, every job would run the one in
+      # .python-version.
+      - name: Run the tests of the package
+        run: >-
+          uv run --python ${{ matrix.python }} --all-extras
+          pytest tests/unit tests/terminal tests/conformance -q -n logical
+
+  # The strict build fails on a broken link or anchor. Material prints a notice about
+  # MkDocs 2.0 that strict mode counts as a warning; the variables turn that notice off.
+  docs-build:
+    name: Docs site builds with no broken link
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Build the docs in strict mode
+        env:
+          DISABLE_MKDOCS_2_WARNING: "true"
+          NO_MKDOCS_2_WARNING: "1"
+        run: uv run --all-extras mkdocs build --strict
+
+  docs-tests:
+    name: Every page's code, the examples and the skill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Run the docs tests
+        run: uv run --all-extras pytest tests/docs -q -n logical
+
+  # The plugin for Claude Code, Codex and Antigravity, which scripts/gen_skill.py writes.
+  # tests/docs/test_plugin.py checks the Codex files, which have no validate command.
+  plugin:
+    name: Claude Code and Antigravity plugins are valid
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      # agy's strict check fails when the MCP server's command is not on PATH.
+      - name: Install ag-ui-kit
+        run: |
+          uv tool install ".[mcp]"
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+
+      # Pinned to the version the manifests were checked with.
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.326
+
+      # The documented installer takes no version, so this is the latest agy; the log
+      # records which version validated the manifests.
+      - name: Install agy
+        run: |
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/agy" --version
+
+      - name: Validate the Claude Code plugin and marketplace
+        run: |
+          claude plugin validate --strict plugin
+          claude plugin validate --strict .
+
+      - name: Validate the Antigravity plugin
+        run: agy plugin validate --strict plugin

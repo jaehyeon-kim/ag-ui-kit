@@ -1,0 +1,33 @@
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run already going for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  # The one check that protects main. A job of checks.yml has a name that changes with its
+  # matrix, so the branch rule names this one.
+  checks-passed:
+    name: checks-passed
+    if: always()
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail when a check did not succeed
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          echo "The checks ended with: $RESULT"
+          test "$RESULT" = success

@@ -1,41 +1,90 @@
 name: Publish to PyPI
 
-# Started by hand only for now: publishing a release does not run it.
-# Each run publishes one package, chosen when the run is started.
+# Publishing a release on GitHub starts it, on the tag of that release.
 on:
-  workflow_dispatch:
-    inputs:
-      package:
-        description: Package to publish
-        required: true
-        type: choice
-        options:
-          - ag-ui-kit
-          - ag-ui-kit-nicegui
-          - ag-ui-kit-textual
-          - ag-ui-kit-server
+  release:
+    types: [published]
 
+permissions:
+  contents: read
+
+# A version on PyPI cannot be replaced, so nothing is built before the release and the
+# checks are right, and the upload takes the files that were tested.
 jobs:
-  pypi-publish:
-    name: Build and publish Python package
+  release:
+    name: Tag, version and Changelog agree
     runs-on: ubuntu-latest
-    # These permissions are strictly required for PyPI OIDC Trusted Publishing
-    permissions:
-      contents: read
-      id-token: write
-
+    timeout-minutes: 5
     steps:
-      - name: Checkout source code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The history of main, to look for the tag's commit in it
+
+      # The tag goes through env, not into the script text.
+      - name: Check the tag against the version, the plugin and the Changelog
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: python3 scripts/check_release.py "$TAG"
+
+      - name: Check that the tag is on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "The commit of this tag is not on main. Merge it, then tag the merge commit."
+            exit 1
+          fi
+
+  checks:
+    needs: release
+    uses: ./.github/workflows/checks.yml
+
+  package:
+    name: Build and check the package
+    needs: [release, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Set up Python
-        run: uv python install 3.10
+      - name: Build the wheel and the source archive
+        run: uv build
 
-      - name: Build Wheel and sdist
-        run: uv build --package ${{ inputs.package }}
+      - name: Check their files, metadata and README
+        run: |
+          python3 scripts/check_package.py dist
+          uvx twine@7.0.0 check --strict dist/*
+
+      - name: Install the wheel alone and with each extra
+        run: bash scripts/install_checks/run.sh "$RUNNER_TEMP" dist/*.whl
+
+      - name: Upload the package for the next job
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/
+          if-no-files-found: error
+
+  pypi-publish:
+    name: Publish the package to PyPI
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # PyPI's Trusted Publisher names this workflow and this environment.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/ag-ui-kit/
+    permissions:
+      # Trusted Publishing signs in to PyPI with a token of this run, so there is no secret.
+      id-token: write
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: dist
 
       - name: Publish package distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

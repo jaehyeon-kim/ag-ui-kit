@@ -1,0 +1,69 @@
+"""Reads JSON that an agent wrote, without the values that Python's own functions fail on."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from ag_ui_kit.config import MAX_JSON_DEPTH
+
+# Half of a UTF-16 pair, as an escape or as a character. JSON may hold one, and Python
+# cannot write it as UTF-8
+_HALF_PAIR = re.compile(r"\\u[dD][89a-fA-F]|[\ud800-\udfff]")
+
+# The last quote is optional. A text that never ends would otherwise be read again from each
+# quote inside it, which takes minutes for a large event
+_TOKEN = re.compile(r'(?s)"(?:[^"\\]|\\.)*+"?|[\[{]|[\]}]')
+
+
+def load_json(text: str) -> Any:
+    """Parse JSON, and put U+FFFD in place of each half of a UTF-16 pair.
+
+    Args:
+        text: The JSON text.
+
+    Returns:
+        The value.
+
+    Raises:
+        ValueError: The text is not JSON.
+        RecursionError: The text is nested too deep. `is_too_deep` tells before.
+    """
+    value = json.loads(text)
+    return _replace_halves(value) if _HALF_PAIR.search(text) else value
+
+
+def is_too_deep(text: str) -> bool:
+    """Tell whether a JSON text passes the limit on nesting, without parsing it.
+
+    Args:
+        text: The JSON text.
+
+    Returns:
+        True when its brackets are nested deeper than `MAX_JSON_DEPTH`.
+    """
+    # Only a text with this many brackets can be too deep, so the others are not walked
+    if text.count("{") + text.count("[") <= MAX_JSON_DEPTH:
+        return False
+    depth = 0
+    for match in _TOKEN.finditer(text):
+        if match[0] in "[{":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                return True
+        elif match[0] in "]}":
+            depth -= 1
+    return False
+
+
+def _replace_halves(value: Any) -> Any:
+    """Return a value whose texts and names can be written as UTF-8."""
+    if isinstance(value, str):
+        # The first step joins two halves that stand beside each other
+        return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    if isinstance(value, list):
+        return [_replace_halves(entry) for entry in value]
+    if isinstance(value, dict):
+        return {_replace_halves(k): _replace_halves(v) for k, v in value.items()}
+    return value

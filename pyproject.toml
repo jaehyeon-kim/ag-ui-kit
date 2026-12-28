@@ -1,18 +1,184 @@
-# The workspace root: it holds the shared development tools, and no package of its own.
-# Each package under packages/ is built and released on its own.
-[tool.uv.workspace]
-members = ["packages/*"]
+[project]
+name = "ag-ui-kit"
+version = "0.1.0"
+description = "Put any AG-UI agent on the web and in the terminal from Python: chat, tool results as cards, shared state and approvals."
+readme = "README.md"
+authors = [
+    { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
+]
+keywords = [
+    "ag-ui",
+    "agents",
+    "generative-ui",
+    "llm",
+    "client",
+    "chat",
+    "nicegui",
+    "textual",
+    "pydantic-ai",
+    "mcp"
+]
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Software Development :: User Interfaces",
+    "Typing :: Typed",
+]
+dependencies = [
+    # Pinned: AG-UI changes its event models between releases, so an upgrade is made on
+    # purpose, with the conformance streams of the same release.
+    "ag-ui-protocol==1.0.0",
+    # The transport posts a run and reads the answer with it. 0.28.1 is the oldest release
+    # the client was written against.
+    "httpx>=0.28.1",
+    # Decodes the lines of a Server-Sent Events stream.
+    "httpx-sse>=0.4.3",
+    # Applies STATE_DELTA and ACTIVITY_DELTA patches. 1.33 is the oldest release checked.
+    "jsonpatch>=1.33",
+    # Cards and widgets are Pydantic models, as the events of ag-ui-protocol are. The floor
+    # is that package's own.
+    "pydantic>=2.11.2",
+    # The `ag-ui-kit` command. desflow 1.11.0, whose MCP server the examples use, needs a
+    # Typer below 0.30, so the floor stays where both fit in one environment.
+    "typer>=0.27.2,<1",
+]
+
+[project.scripts]
+ag-ui-kit = "ag_ui_kit.cli:app"
+
+[project.urls]
+Homepage = "https://jaehyeon.me/ag-ui-kit/"
+Repository = "https://github.com/jaehyeon-kim/ag-ui-kit"
+Documentation = "https://jaehyeon.me/ag-ui-kit/"
+Issues = "https://github.com/jaehyeon-kim/ag-ui-kit/issues"
+
+[project.optional-dependencies]
+web = [
+    # Releases before 4.2.0 have published security advisories, among them script
+    # injection through the data of ui.echart.
+    "nicegui>=4.2.0,<5",
+]
+terminal = [
+    # 8.2.8 is the release the terminal channel was written against.
+    "textual>=8.2.8,<9",
+]
+mcp = [
+    # `ag-ui-kit mcp` serves its tools with the SDK's MCPServer. The range is desflow's,
+    # whose server this one follows.
+    "mcp>=2.3.0,<3",
+]
+all = [
+    "ag-ui-kit[web,terminal,mcp]"
+]
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "mypy>=2.3.1",
+    "mypy>=2.5.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.16.9",
+    # Runs the tests in parallel worker processes (-n logical in CI).
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.8",
+    # Checks the import contracts in [tool.importlinter], in the lint job.
+    "import-linter>=2.18",
+    # The agents of examples/ and their tests: `ag-ui` for the endpoint, `mcp` for the
+    # tools of desflow and odctl, `openai` for a local Ollama model.
+    "pydantic-ai-slim[ag-ui,mcp,openai]>=2.84.0",
+    # Serves the example agents.
+    "uvicorn>=0.38.0",
+    # The Simulation Agent and Shop Operations start `desflow mcp`, with its Kafka sink.
+    "desflow[mcp,kafka]>=1.11.0,<2",
+    # The Local Services Agent and Shop Operations start `odctl mcp`.
+    "odctl[mcp]>=1.15.0,<2",
+    # Docs site.
+    "mike>=2.2.0",
+    "mkdocs>=1.6.1,<2.0",
+    "mkdocs-gen-files>=0.6.1",
+    "mkdocs-llmstxt>=0.5.1",
+    "mkdocs-material>=9.7.7",
+    "mkdocstrings[python]>=1.0.8",
+    # The docs tests read mkdocs.yml.
+    "pyyaml>=6.0.2",
+    "types-pyyaml>=6.0.12",
+]
+
+[tool.uv]
+# The lock covers Python 3.11.5 and later. soupsieve 4.0, which fixes
+# GHSA-mmhr-3c5m-f64f, needs 3.11.5, and beautifulsoup4 of the docs tools would
+# otherwise lock an older soupsieve for 3.11.0 to 3.11.4. The package itself still
+# installs on any Python 3.11.
+environments = ["python_full_version >= '3.11.5'"]
+
+[tool.ruff.lint.per-file-ignores]
+# Each check imports a module to prove the extra installs it, and some imports come after
+# the lines that prove the core works without it.
+"scripts/install_checks/*" = ["E402", "F401"]
+
+[tool.mypy]
+mypy_path = ["src"]
+# Agents of the skill's evaluation, several of them with the same name.
+exclude = ["^scripts/skill/"]
+
+[[tool.mypy.overrides]]
+# The library is typed in full, so a caller's type checker can rely on it.
+module = ["ag_ui_kit.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# Only a docs test imports it, and it ships no types.
+module = ["markdown"]
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_package = "ag_ui_kit"
+# An import that only an annotation needs is not a dependency at run time.
+exclude_type_checking_imports = true
+
+# ARCHITECTURE.md draws the layers of this contract, and tests/docs/test_architecture.py
+# fails when the drawing and the contract differ.
+[[tool.importlinter.contracts]]
+name = "modules import only the modules below them"
+type = "layers"
+layers = [
+    "ag_ui_kit.mcp_server",
+    "ag_ui_kit.cli",
+    "ag_ui_kit.web | ag_ui_kit.terminal",
+    "ag_ui_kit.channels",
+    "ag_ui_kit.client",
+    "ag_ui_kit.models",
+    "ag_ui_kit.config",
+]
+ignored_imports = [
+    # `ag-ui-kit mcp` starts the server, importing inside the command, as the server
+    # calls the functions of the other commands
+    "ag_ui_kit.cli.mcp -> ag_ui_kit.mcp_server",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["packages"]
-# Each package has its own tests folder, so test files can share names across packages.
-addopts = "--import-mode=importlib"
+# docs/snippets and examples hold files a reader runs, which the suite must not collect
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# A test that never ends stops its process with the stacks of its threads, and
+# pytest-xdist then reports the test as failed.
+faulthandler_timeout = 120
+faulthandler_exit_on_timeout = true

@@ -12,7 +12,7 @@ A clear and concise description of what the problem is. Ex. I'm always frustrate
 
 **Describe the solution you'd like**
 
-A clear and concise description of what you want to happen. (e.g., "I want tool calls rendered as collapsible cards.")
+A clear and concise description of what you want to happen. (for example, "I want a widget that shows a progress bar.")
 
 **Describe alternatives you've considered**
 
@@ -20,7 +20,7 @@ A clear and concise description of any alternative solutions or workarounds you'
 
 **Example Use Case (Optional but helpful)**
 
-Show a tiny snippet of how you would want the Python API to look if this feature existed:
+Show a tiny snippet of how you would want the Python API or CLI to look if this feature existed:
 
 ```python
 # Example of the API you wish existed

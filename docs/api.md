@@ -1,0 +1,129 @@
+# Python API
+
+This page is built from the docstrings of ag-ui-kit. The [Guides](guides/index.md) show how the parts work together.
+
+## Client
+
+A conversation with an agent, without a user interface.
+
+::: ag_ui_kit.ChatSession
+
+::: ag_ui_kit.Agent
+
+::: ag_ui_kit.HttpAgent
+
+::: ag_ui_kit.ComponentRegistry
+
+::: ag_ui_kit.frontend_tool
+
+::: ag_ui_kit.FrontendTool
+
+::: ag_ui_kit.check_stream
+
+## Cards
+
+[Widgets](widgets.md) shows an example of each widget.
+
+::: ag_ui_kit.Card
+
+::: ag_ui_kit.validate_card
+
+::: ag_ui_kit.Actions
+
+::: ag_ui_kit.Button
+
+::: ag_ui_kit.Divider
+
+::: ag_ui_kit.Fields
+
+::: ag_ui_kit.Field
+
+::: ag_ui_kit.Header
+
+::: ag_ui_kit.Image
+
+::: ag_ui_kit.Input
+
+::: ag_ui_kit.Markdown
+
+::: ag_ui_kit.Section
+
+::: ag_ui_kit.Select
+
+::: ag_ui_kit.Option
+
+::: ag_ui_kit.Table
+
+::: ag_ui_kit.Text
+
+## Channels
+
+The interface that every channel implements.
+
+::: ag_ui_kit.Channel
+
+::: ag_ui_kit.ChannelCapabilities
+
+::: ag_ui_kit.Interaction
+
+::: ag_ui_kit.channels.Delivery
+
+## Web
+
+Needs the extra `web`.
+
+::: ag_ui_kit.web.run
+
+::: ag_ui_kit.web.chat
+
+::: ag_ui_kit.web.WebChannel
+
+::: ag_ui_kit.web.draw_card
+
+## Terminal
+
+Needs the extra `terminal`.
+
+::: ag_ui_kit.terminal.run
+
+::: ag_ui_kit.terminal.ChatApp
+
+::: ag_ui_kit.terminal.TerminalChannel
+
+::: ag_ui_kit.terminal.draw_card
+
+## Scripted Agents
+
+The steps of a `ScriptedAgent`, for tests.
+
+::: ag_ui_kit.ScriptedAgent
+
+::: ag_ui_kit.client.scripted.say
+
+::: ag_ui_kit.client.scripted.call_tool
+
+::: ag_ui_kit.client.scripted.finish_tool
+
+::: ag_ui_kit.client.scripted.call_frontend_tool
+
+::: ag_ui_kit.client.scripted.ask_approval
+
+::: ag_ui_kit.client.scripted.set_state
+
+::: ag_ui_kit.client.scripted.patch_state
+
+::: ag_ui_kit.client.scripted.show_activity
+
+::: ag_ui_kit.client.scripted.fail
+
+## Errors
+
+::: ag_ui_kit.AgUiKitError
+
+::: ag_ui_kit.AgentError
+
+::: ag_ui_kit.StreamError
+
+::: ag_ui_kit.ChatBusyError
+
+::: ag_ui_kit.MissingExtraError

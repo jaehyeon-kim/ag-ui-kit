@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: result-as-a-card
+expected_outcome: |
+  cards.py registers a card for the result of list_orders, whose table keeps its columns with an empty list, and a test that passed shows both.
+context:
+  scaffold_script: place-files.sh

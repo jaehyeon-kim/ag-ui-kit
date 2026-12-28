@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ag-ui-kit": {
+      "command": "ag-ui-kit",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

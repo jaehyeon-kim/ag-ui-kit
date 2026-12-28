@@ -1,0 +1,133 @@
+"""Runs a chat in the terminal, and compares what it shows with the output on a page.
+
+With `DOCS_OUTPUTS=<folder>` in the environment, each output is also written there, so
+that a page can be brought up to date.
+"""
+
+import asyncio
+import os
+import re
+from pathlib import Path
+from types import ModuleType
+
+import httpx
+from docs_helpers import FENCE, REPO, load
+from textual.widgets import Button
+
+from ag_ui_kit import HttpAgent
+from ag_ui_kit.terminal import ChatApp
+
+SNIPPETS = REPO / "docs" / "snippets"
+SCREEN = (76, 70)
+
+
+def example(topic: str, name: str = "example") -> ModuleType:
+    """
+    Import a file of a guide.
+
+    Args:
+        topic (str): The folder in docs/snippets.
+        name (str): The name of the file, without `.py`.
+
+    Returns:
+        ModuleType: The module.
+    """
+    path = SNIPPETS / topic / f"{name}.py"
+    return load(f"{topic}_{name}".replace("-", "_"), path)
+
+
+def served(module: ModuleType, headers: dict[str, str] | None = None) -> HttpAgent:
+    """
+    Reach the agent of a file without a network.
+
+    Args:
+        module (ModuleType): The file, which holds the Starlette app as `app`.
+        headers (dict[str, str] | None): Headers of each request.
+
+    Returns:
+        HttpAgent: The agent.
+    """
+    transport = httpx.ASGITransport(module.app)
+    return HttpAgent("http://127.0.0.1:8000", headers=headers, transport=transport)
+
+
+def conversation(app: ChatApp) -> str:
+    """
+    Read the conversation on the screen of a chat.
+
+    Args:
+        app (ChatApp): The running chat.
+
+    Returns:
+        str: The text, without the empty lines around it and with single empty lines.
+    """
+    region = app.query_one("#conversation").region
+    strips = app.screen._compositor.render_strips(app.size)
+    # The last columns hold the scroll bar
+    lines = [strip.text[2 : region.right - 2] for strip in strips]
+    text = "\n".join(line.rstrip() for line in lines[region.y : region.bottom])
+    return re.sub(r"\n{3,}", "\n\n", text).strip("\n")
+
+
+async def press(app: ChatApp, label: str) -> None:
+    """
+    Press a button and wait for the agent.
+
+    Args:
+        app (ChatApp): The running chat.
+        label (str): The text of the button.
+    """
+    async with asyncio.timeout(60):
+        while not (
+            found := [
+                b for b in app.query(Button) if str(b.label).removeprefix("› ") == label
+            ]
+        ):
+            await asyncio.sleep(0.02)
+        found[0].press()
+        await asyncio.sleep(0.05)
+        while app.session.status == "running":
+            await asyncio.sleep(0.02)
+        await asyncio.sleep(0.2)
+
+
+async def screens(app: ChatApp, labels: list[str]) -> list[str]:
+    """
+    Press buttons one after the other, and read the conversation after each.
+
+    Args:
+        app (ChatApp): The chat, not started yet.
+        labels (list[str]): The texts of the buttons.
+
+    Returns:
+        list[str]: The conversation after each button.
+    """
+    shown = []
+    async with app.run_test(size=SCREEN) as pilot:
+        for label in labels:
+            await press(app, label)
+            await pilot.pause()
+            shown.append(conversation(app))
+    return shown
+
+
+def assert_on_page(page: str, name: str, output: str) -> None:
+    """
+    Check that a page shows an output.
+
+    Args:
+        page (str): The page, from the folder docs.
+        name (str): The name of the output, for the file in `DOCS_OUTPUTS`.
+        output (str): What the run printed or showed.
+    """
+    output = "\n".join(line.rstrip() for line in output.strip("\n").splitlines())
+    assert output, f"the run for {name} printed nothing"
+    if folder := os.environ.get("DOCS_OUTPUTS"):
+        (Path(folder) / f"{name}.txt").write_text(output + "\n")
+    text = (REPO / "docs" / page).read_text()
+    blocks = [
+        body.strip("\n")
+        for language, _, body in FENCE.findall(text)
+        if language == "text"
+    ]
+    assert output in blocks, f"{page} does not show the output {name}:\n{output}"

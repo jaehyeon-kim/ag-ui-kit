@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: broken-endpoint
+expected_outcome: |
+  server.py sends the missing events, and ag-ui-kit check, or check_stream, finds no error in its answer.
+context:
+  scaffold_script: place-files.sh

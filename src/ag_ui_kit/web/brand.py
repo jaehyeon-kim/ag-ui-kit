@@ -1,0 +1,124 @@
+"""The signs of an application in its chat: a logo and pictures of the speakers."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+
+from nicegui import app
+
+# An address is written into a style, where a quote, a bracket or a space would end it
+_ADDRESS = re.compile(
+    r"https?://[^\s\"'()<>\\]+|data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+"
+)
+_PICTURES = frozenset({".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".webp"})
+_INITIALS = re.compile(r"[^\s\"\\<>./]{1,3}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Brand:
+    """The logo of an application and the pictures of the speakers. Every value is optional.
+
+    A picture is the path of a file on the server, or an address that starts with https://,
+    http:// or data:image/. Only the named file is served, never its folder.
+
+    Example:
+        ```python
+        brand = web.Brand(logo="logo.svg", assistant="SA")
+        web.run("http://127.0.0.1:8000/", title="Shop Assistant", brand=brand)
+        ```
+    """
+
+    logo: str | Path | None = None
+    """The picture before the title, and above the greeting of an empty chat."""
+    logo_dark: str | Path | None = None
+    """The logo in dark mode, when the first one cannot be seen on a dark ground."""
+    icon: str | Path | None = None
+    """The icon of the browser tab, for `web.run`: a picture, or one emoji."""
+    assistant: str | Path | None = None
+    """What stands beside the answers: a picture, or up to three letters."""
+    user: str | Path | None = None
+    """What stands beside the user's messages: a picture, or up to three letters."""
+
+    def __post_init__(self) -> None:
+        """Check the pictures.
+
+        Raises:
+            ValueError: A picture is no address, no file or no kind of picture that a
+                browser shows, or `logo_dark` is given without `logo`.
+        """
+        for name in ("logo", "logo_dark", "icon", "assistant", "user"):
+            value = getattr(self, name)
+            may_be_text = name in ("icon", "assistant", "user")
+            if value is not None and not (may_be_text and _is_text(value)):
+                _check_picture(name, value)
+        if self.logo_dark is not None and self.logo is None:
+            raise ValueError("logo_dark needs logo, which the light mode shows")
+
+    def variables(self) -> dict[str, str]:
+        """Write the pictures of the speakers as CSS variables for the element of a chat.
+
+        Returns:
+            The variables, by name.
+        """
+        found: dict[str, str] = {}
+        for name in ("assistant", "user"):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if _is_text(value):
+                found[f"--agk-{name}-text"] = f'"{value}"'
+            else:
+                found[f"--agk-{name}-picture"] = f'url("{address(value)}")'
+        return found
+
+    def classes(self) -> str:
+        """Return the CSS classes that make room for the pictures of the speakers."""
+        names = [n for n in ("assistant", "user") if getattr(self, n) is not None]
+        return " ".join(f"agk-with-{name}" for name in names)
+
+
+def address(picture: str | Path) -> str:
+    """Return the address of a picture that `Brand` has checked, and serve it if it is a file.
+
+    Args:
+        picture: An address or the path of a file.
+
+    Returns:
+        The address, which cannot be guessed for a file.
+    """
+    if isinstance(picture, str) and _ADDRESS.fullmatch(picture):
+        return picture
+    return _serve(Path(picture).resolve())
+
+
+@cache
+def _serve(file: Path) -> str:
+    """Serve one file. Each page shows the same file, so it gets one address."""
+    return app.add_static_file(local_file=file)
+
+
+def _is_text(value: str | Path) -> bool:
+    """Tell whether a value is letters or an emoji, and not a picture."""
+    return isinstance(value, str) and _INITIALS.fullmatch(value) is not None
+
+
+def _check_picture(name: str, value: str | Path) -> None:
+    """Refuse what is neither an address nor a file with a picture."""
+    if isinstance(value, str) and _ADDRESS.fullmatch(value):
+        return
+    if isinstance(value, str) and ":" in value.split("/")[0][2:]:
+        raise ValueError(
+            f"{name} is {value[:80]!r}. An address of a picture starts with https://, "
+            "http:// or data:image/ and holds no space, quote or bracket"
+        )
+    file = Path(value)
+    if not file.is_file():
+        raise ValueError(f"{name} is {str(value)[:80]!r}, and there is no such file")
+    if file.suffix.lower() not in _PICTURES:
+        raise ValueError(
+            f"{name} is {str(value)!r}. Use a file that ends in "
+            f"{', '.join(sorted(_PICTURES))}"
+        )

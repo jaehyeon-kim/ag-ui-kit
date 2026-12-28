@@ -1,0 +1,73 @@
+/* The first column holds the signs, and every text starts at the third column. */
+
+Screen { background: $background; }
+
+#title { height: 1; padding: 0 4; background: $surface; text-style: bold; }
+
+/* Without a width, Textual takes the margins of the message box off it */
+#conversation { width: 100%; height: 1fr; scrollbar-size-vertical: 1; }
+#conversation:focus { background-tint: transparent; }
+.items { padding: 1 2 0 2; align: left bottom; }
+.-started .items { align: left top; }
+.empty { text-style: bold; padding: 0 0 1 2; }
+.-started .empty { display: none; }
+
+.item { margin-bottom: 1; }
+
+/* The user on a quiet ground, the agent as plain text */
+.item.message { max-width: 100; }
+.item.message > .said {
+    background: $panel;
+    border-left: heavy $secondary;
+    padding: 0 1;
+}
+.item.message > SafeMarkdown { padding: 0 0 0 2; }
+
+/* A tool call is one quiet line, with its card below it */
+.item > .item-line { color: $text-muted; }
+.item > .reason { color: $text-error; padding-left: 2; }
+.item > .card { background: $surface; padding: 1 2; margin-left: 2; }
+.item.tool > .card { margin: 1 0 0 2; }
+
+/* Amber says that the chat waits for the user */
+.item.approval > .card { border-left: heavy $panel; }
+.item.approval.-open > .card { border-left: heavy $warning; }
+
+.item.notice { padding-left: 2; color: $text-muted; }
+.item.notice.-error { padding-left: 0; color: $text-error; }
+
+#suggestions { height: auto; padding: 0 1; margin-bottom: 1; }
+#suggestions Button {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    background: transparent;
+    color: $text-primary;
+    text-style: none;
+}
+#suggestions Button:hover { background: $panel; }
+#suggestions Button:focus { background: $panel; text-style: bold; }
+
+#status { height: auto; padding: 0 4; color: $text-muted; display: none; }
+#status.-running, #status.-waiting { display: block; }
+#status.-waiting { color: $text-warning; }
+
+#message {
+    height: auto;
+    min-height: 3;
+    max-height: 8;
+    margin: 0 2;
+    border: round $border-blurred;
+    background: $background;
+}
+#message:focus { border: round $border; }
+
+.-narrow .items { padding: 1 1 0 1; }
+.-narrow #title { padding: 0 3; }
+.-narrow #suggestions { padding: 0; }
+.-narrow #status { padding: 0 3; }
+.-narrow #message { margin: 0 1; }
+.-narrow .item > .card { padding: 1; }
+
+/* With 16 colours the ground is the terminal's own, so lines and signs carry the parts */
+#title:ansi { text-style: bold underline; }

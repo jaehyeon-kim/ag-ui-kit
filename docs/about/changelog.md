@@ -1,0 +1,17 @@
+# Changelog
+
+Each release has one section, with the newest first.
+
+## 0.1.0
+
+The first release puts an AG-UI agent in a web page and in a terminal.
+
+- **Chat:** streamed text, suggestions and context, in the browser with `ag_ui_kit.web` and in the terminal with `ag_ui_kit.terminal`. [Getting Started](../getting-started.md) opens both.
+- **Cards:** a function turns a tool's result into a card of twelve widgets, which both channels draw. See [Cards and Widgets](../guides/cards-and-widgets.md).
+- **Shared state:** a card follows a part of the agent's state and changes in place. See [Shared State](../guides/shared-state.md).
+- **Approvals:** an interrupt of the agent becomes a card with Approve and Deny, or a form. See [Approvals](../guides/approvals.md).
+- **Front-end tools:** the agent calls a Python function of the interface. See [Front-End Tools](../guides/front-end-tools.md).
+- **Command line:** `ag-ui-kit run` opens a chat with an address, `widgets` and `validate` help to write a card, and `check` finds the broken rule in a stream. See [CLI Reference](../cli.md).
+- **Tests without a model:** `ScriptedAgent` plays an agent's part. See [Test an Interface](../guides/test-an-interface.md).
+- **AI assistants:** an agent skill, an MCP server and a plugin for Claude Code, Codex and Antigravity. See [AI Assistants](../ai/index.md).
+- **Examples:** four agents built with Pydantic AI, two of which use desflow and odctl. See [Examples](../examples/index.md).

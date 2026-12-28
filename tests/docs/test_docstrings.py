@@ -1,0 +1,68 @@
+"""Every public name has a complete docstring, because Python API is built from them."""
+
+import ast
+import importlib
+import re
+
+from docs_helpers import REPO
+
+SOURCE = REPO / "src" / "ag_ui_kit"
+PACKAGES = ["ag_ui_kit", "ag_ui_kit.client", "ag_ui_kit.channels"]
+PACKAGES += ["ag_ui_kit.web", "ag_ui_kit.terminal"]
+
+
+def _gaps(node, prefix, path, found):
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            continue
+        if child.name.startswith("_"):
+            continue
+        # The signatures of an overloaded function share the docstring of the last one
+        if any(ast.unparse(d) == "overload" for d in child.decorator_list):
+            continue
+        name = f"{prefix}{child.name}"
+        where = f"{path.relative_to(SOURCE)}:{child.lineno} {name}"
+        doc = ast.get_docstring(child)
+        if not doc:
+            found.append(f"{where}: no docstring")
+        elif not isinstance(child, ast.ClassDef):
+            arguments = child.args.args + child.args.kwonlyargs
+            named = [a.arg for a in arguments if a.arg not in ("self", "cls")]
+            decorators = {ast.unparse(d) for d in child.decorator_list}
+            if named and "property" not in decorators and "Args:" not in doc:
+                found.append(f"{where}: no Args section")
+        if isinstance(child, ast.ClassDef):
+            _gaps(child, f"{name}.", path, found)
+
+
+def test_every_public_definition_has_a_docstring_with_its_args():
+    found = []
+    for path in sorted(SOURCE.rglob("*.py")):
+        if path.name.startswith("_") and path.name != "__init__.py":
+            continue
+        # A command's docstring is its help, which lists the options itself
+        if "cli" in path.parts:
+            continue
+        _gaps(ast.parse(path.read_text()), "", path, found)
+    assert not found, "\n".join(found)
+
+
+def test_every_exported_name_is_on_the_api_page():
+    entries = set(
+        re.findall(r"^::: (\S+)$", (REPO / "docs" / "api.md").read_text(), re.MULTILINE)
+    )
+    shown = {
+        getattr(importlib.import_module(p), n, None)
+        for p, _, n in (entry.rpartition(".") for entry in entries)
+    }
+    missing = [
+        f"{package}.{name}"
+        for package in PACKAGES
+        for name in importlib.import_module(package).__all__
+        if not isinstance(
+            value := getattr(importlib.import_module(package), name), type(re)
+        )
+        and callable(value)
+        and value not in shown
+    ]
+    assert missing == []

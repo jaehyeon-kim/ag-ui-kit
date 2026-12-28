@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review settings, as https://docs.coderabbit.ai/reference/configuration
+# describes them. CodeRabbit also reads CLAUDE.md as code guidelines by default.
+
+language: en-AU
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  auto_review:
+    # Reviews run locally with the CodeRabbit CLI before a pull request is opened
+    enabled: false
+    drafts: true
+    ignore_title_keywords:
+      - revert
+    base_branches:
+      - main
+      - release-.*
+  # Generated files, which their own tests keep in step with the code, and copied streams.
+  path_filters:
+    - "!uv.lock"
+    - "!skills/ag-ui-kit/**"
+    - "!plugin/skills/ag-ui-kit/**"
+    - "!tests/unit/public_api.txt"
+    - "!tests/conformance/streams/**"
+  path_instructions:
+    - path: "docs/**/*.md"
+      instructions: >-
+        Plain English, one idea per sentence, no metaphors, no em or en dashes, and one
+        paragraph per line. Check each default, limit or refusal a page states against
+        src/ag_ui_kit, and flag a fact that two pages state differently.
+    - path: "src/ag_ui_kit/**/*.py"
+      instructions: >-
+        A change of behaviour needs a test and a Changelog line. Text that comes from an
+        agent or a tool must never reach the browser as HTML or the terminal as markup.
+  tools:
+    ruff:
+      enabled: true
+    actionlint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    gitleaks:
+      enabled: true
+    osvScanner:
+      enabled: true
+    # ruff already covers these, and the docs keep one paragraph per line.
+    flake8:
+      enabled: false
+    pylint:
+      enabled: false
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - CONTRIBUTING.md
