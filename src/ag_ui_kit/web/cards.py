@@ -151,6 +151,7 @@ def _draw_table(widget: models.Table) -> None:
             "align": "right" if widget.is_numeric(n) else "left",
             "classes": _cell_class(widget, n),
             "sortable": True,
+            ":format": f"(value, row) => row['{n}-text'] ?? value",
         }
         for n, name in enumerate(widget.columns)
     ]
@@ -161,7 +162,11 @@ def _draw_table(widget: models.Table) -> None:
     with_badge = set()
     for row in rows:
         for n in range(len(columns)):
-            style = widget.badges.get(str(row[str(n)]))
+            value = row[str(n)]
+            if isinstance(value, int | float):
+                # A browser writes 59.0 as 59, and loses digits of a very long number
+                row[f"{n}-text"] = str(value)
+            style = widget.badges.get(str(value))
             if style is not None:
                 row[f"{n}-badge"] = style
                 with_badge.add(n)
