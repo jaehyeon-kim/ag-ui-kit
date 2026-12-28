@@ -79,6 +79,11 @@ async def test_a_run_without_the_figures_tells_the_model_what_to_use(desflow, ch
 
 
 async def test_the_page_shows_the_chat(desflow):
-    app = ChatApp(served(simulation), cards=cards.cards, suggestions=[QUESTION])
+    app = ChatApp(
+        served(simulation),
+        cards=cards.cards,
+        labels=cards.labels,
+        suggestions=[QUESTION],
+    )
     (output,) = await screens(app, [QUESTION])
     assert_on_page("examples/simulation-agent.md", "simulation-agent", output)

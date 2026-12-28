@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any, ClassVar
 
 import httpx
@@ -13,6 +14,7 @@ from ag_ui.core import (
     BaseEvent,
     IdentityCapabilities,
     Interrupt,
+    MessagesSnapshotEvent,
     RunAgentInput,
     ToolCallArgsEvent,
     ToolCallEndEvent,
@@ -36,6 +38,7 @@ from ag_ui_kit import (
     frontend_tool,
 )
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Delivery
+from ag_ui_kit.client.interrupts import is_expired
 from ag_ui_kit.client.items import (
     ActivityItem,
     ApprovalItem,
@@ -324,6 +327,22 @@ def _interrupt(**values: Any) -> Step:
     return Step(lambda _: [Interrupt(id="int-1", reason="input", **values)])
 
 
+async def test_a_question_shows_its_message_or_the_arguments_of_its_call() -> None:
+    """A message beside arguments repeats the call, so only the arguments are shown."""
+    steps = [
+        _interrupt(message="Ship now?"),
+        ask_approval("cancel_order", {"id": 1042}),
+    ]
+    shown = []
+    for step in steps:
+        session = ChatSession(ScriptedAgent([step]))
+        await session.send("Go")
+        item = _last(session, ApprovalItem)
+        assert item.message
+        shown.append([widget.type for widget in item.card.widgets])
+    assert shown == [["header", "text", "actions"], ["header", "fields", "actions"]]
+
+
 async def test_a_schema_becomes_a_form() -> None:
     """Each field has a widget, and the answer has the types of the schema."""
     schema = {
@@ -354,6 +373,20 @@ async def test_a_schema_becomes_a_form() -> None:
     )
     (entry,) = agent.inputs[1].resume or []
     assert entry.payload == {"packers": 3, "shift": "day", "urgent": True}
+    assert isinstance(entry.payload["packers"], int)
+
+
+async def test_a_whole_number_may_be_longer_than_a_float() -> None:
+    """JSON has no limit on it."""
+    step = _interrupt(response_schema={"type": "integer"})
+    agent = ScriptedAgent([step, say("Done.")])
+    session = ChatSession(agent)
+    await session.send("Go")
+    await session.interact(
+        _click(_last(session, ApprovalItem), "submit", value="1" * 400)
+    )
+    (entry,) = agent.inputs[1].resume or []
+    assert entry.payload == int("1" * 400)
 
 
 @pytest.mark.parametrize("name", ["submit", "cancel", ""])
@@ -420,6 +453,49 @@ async def test_an_expired_interrupt_is_cancelled() -> None:
     await session.interact(_click(_last(session, ApprovalItem), "approve"))
     assert _last(session, ApprovalItem).status == "expired"
     assert [e.status for e in agent.inputs[1].resume or []] == ["cancelled"]
+
+
+async def test_a_listener_that_is_removed_hears_nothing() -> None:
+    """Removing it twice is no error, because a page can stop more than once."""
+    heard: list[str] = []
+
+    class Listener:
+        async def item_added(self, item: Item) -> None:
+            heard.append(item.kind)
+
+        async def item_changed(self, item: Item) -> None:
+            heard.append(item.kind)
+
+        async def text_added(self, item: Item, delta: str) -> None:
+            heard.append(delta)
+
+        async def item_removed(self, item: Item) -> None:
+            heard.append(item.kind)
+
+        async def status_changed(self, status: str, suggestions: list[str]) -> None:
+            heard.append(status)
+
+    session, listener = ChatSession(ScriptedAgent([say("Hello.")] * 2)), Listener()
+    session.add_listener(listener)
+    await session.send("Hi")
+    assert heard == ["message", "running", "message", "message", "idle"]
+    heard.clear()
+    session.remove_listener(listener)
+    session.remove_listener(listener)
+    await session.send("Hi")
+    assert heard == []
+
+
+def test_the_time_of_an_interrupt_may_have_any_offset() -> None:
+    """A time without an offset is in UTC."""
+    now = datetime.now(UTC)
+    east = timezone(timedelta(hours=10))
+    for hours, passed in ((-1, True), (1, False)):
+        time = now + timedelta(hours=hours)
+        for text in (time.replace(tzinfo=None), time.astimezone(east)):
+            asked = Interrupt(id="i", reason="r", expires_at=text.isoformat())
+            assert is_expired(asked) is passed, text
+    assert not is_expired(Interrupt(id="i", reason="r", expires_at="soon"))
 
 
 async def test_a_frontend_tool_runs_and_answers() -> None:
@@ -630,7 +706,7 @@ async def test_an_item_that_cannot_be_drawn_does_not_lock_the_chat() -> None:
     """After an error of a channel the session takes the next message."""
 
     class Broken(Channel):
-        capabilities = ChannelCapabilities(live=True, streams=True, edits=True)
+        capabilities = ChannelCapabilities(streams=True, edits=True)
         statuses: ClassVar[list[str]] = []
 
         async def start(self) -> None: ...
@@ -658,6 +734,39 @@ async def test_an_item_that_cannot_be_drawn_does_not_lock_the_chat() -> None:
     assert (session.status, channel.statuses[-1]) == ("idle", "idle")
     await session.send("Again")
     assert _last(session, MessageItem).text == "Hi"
+
+
+async def test_a_channel_without_edits_forgets_an_item_that_is_gone() -> None:
+    """Python can give the number of the old item to a later one, which must arrive too."""
+    sent: list[str] = []
+
+    class Mail(Channel):
+        capabilities = ChannelCapabilities(streams=False, edits=False)
+
+        async def start(self) -> None: ...
+        async def stop(self) -> None: ...
+        def render(self, card: Card) -> Any: ...
+        async def update(self, ref: Any, item: Item) -> None: ...
+        async def stream(
+            self, ref: Any, item: MessageItem | ReasoningItem, delta: str
+        ) -> None: ...
+        async def delete(self, ref: Any) -> None:
+            raise AssertionError("a sent mail stays")
+
+        def decode_interaction(self, payload: Any) -> Any: ...
+
+        async def post(self, item: Item) -> Any:
+            assert isinstance(item, MessageItem)
+            sent.append(item.text)
+
+    delivery = Delivery(ChatSession(ScriptedAgent([])), Mail())
+    item = MessageItem(id="a", role="assistant", text="One")
+    await delivery.item_added(item)
+    await delivery.item_removed(item)
+    item.text = "Two"
+    await delivery.item_changed(item)
+    await delivery.item_changed(item)
+    assert sent == ["One", "Two"]
 
 
 async def test_failing_suggestions_do_not_lock_the_chat() -> None:
@@ -885,7 +994,9 @@ async def test_google_adk_asks_about_the_call_that_waits(
         waits,
         question,
     ]
-    agent = ScriptedAgent([Step(lambda _: first), Step(lambda _: [result])])
+    # The integration restates the messages, with the call that only asked
+    second = Step(lambda run: [MessagesSnapshotEvent(messages=run.messages), result])
+    agent = ScriptedAgent([Step(lambda _: first), second])
     session = ChatSession(agent)
     await session.send("Cancel order 1042")
     approval, tool = _last(session, ApprovalItem), _last(session, ToolItem)
@@ -894,3 +1005,4 @@ async def test_google_adk_asks_about_the_call_that_waits(
     assert _kinds(session).count("tool") == 1
     await session.interact(_click(approval, button))
     assert (tool.status, tool.text) == (status, "ok")
+    assert _kinds(session).count("tool") == 1

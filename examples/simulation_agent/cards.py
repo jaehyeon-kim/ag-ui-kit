@@ -1,10 +1,18 @@
-"""The cards of the Simulation Agent, which the web page and the terminal both use."""
+"""The cards and texts of the Simulation Agent, which the web page and the terminal both use."""
 
 from typing import Any
 
-from ag_ui_kit import Card, ComponentRegistry, Header, Section, Table
+from ag_ui_kit import Card, ComponentRegistry, Header, Labels, Section, Table
 
 cards = ComponentRegistry()
+# The names of the tools say little to a reader who does not know the server
+labels = Labels(
+    tools={
+        "check": "Check the model",
+        "explain": "Find the bottleneck",
+        "run": "Run the shop",
+    }
+)
 
 
 @cards.state("/bottleneck")

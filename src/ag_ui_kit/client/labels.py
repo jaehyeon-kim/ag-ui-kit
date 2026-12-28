@@ -177,6 +177,8 @@ class Labels:
 
     # The keys of the terminal
     quit: str = "Quit"
+    press_to_quit: str = "Press {key} to quit."
+    """Answers Ctrl+C, which does not quit."""
     switch_theme: str = "Light or dark"
     image: str = "Image"
     """Stands before the description of a picture, which a terminal cannot show."""

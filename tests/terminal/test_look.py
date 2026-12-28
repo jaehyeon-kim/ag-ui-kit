@@ -7,10 +7,10 @@ from terminal_screen import screen_text
 from textual.theme import BUILTIN_THEMES, Theme
 
 from ag_ui_kit import Button, Card, ComponentRegistry, ScriptedAgent, Table
-from ag_ui_kit.client.scripted import call_tool, say
+from ag_ui_kit.client.scripted import ask_approval, call_tool, say
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.app import MessageBox
-from ag_ui_kit.terminal.cards import CardButton, CardTable
+from ag_ui_kit.terminal.cards import CardButton, CardTable, SafeMarkdown
 from ag_ui_kit.terminal.theme import (
     DARK,
     LIGHT,
@@ -193,6 +193,54 @@ async def test_quitting_during_a_run_leaves_no_error():
             app.query_one("#message", MessageBox).text = "Hello"
             await pilot.press("enter")
         assert not app.is_running
+
+
+async def test_quitting_during_a_run_logs_no_error(caplog):
+    app = ChatApp(ScriptedAgent([say("word " * 400)], delay=0.005))
+    async with app.run_test(size=(80, 24)) as pilot:
+        app.ask("Hello")
+        await pilot.pause(0.3)
+        assert app.session.status == "running"
+        await pilot.press("ctrl+q")
+    assert "an action of the chat failed" not in caplog.text
+
+
+async def test_only_the_last_part_of_an_answer_has_no_margin():
+    # `:last-child` would style every part again for each new one: 42,000 characters took 41 s
+    assert "last-child" not in SafeMarkdown.DEFAULT_CSS
+    app = _chat([say("One.\n\nTwo.\n\n- Three\n- Four")])
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _ask(app, pilot)
+        parts = list(app.query_one(SafeMarkdown).children)
+        assert len(parts) == 3
+        assert [part.styles.margin.bottom for part in parts] == [1, 1, 0]
+
+
+async def test_a_second_line_of_a_suggestion_starts_below_its_text():
+    text = "Which of the orders of the last seven days are late, and by how much?"
+    app = _chat([], suggestions=[text])
+    async with app.run_test(size=(50, 24)) as pilot:
+        await pilot.pause(0.2)
+        lines = screen_text(app).splitlines()
+        first = next(n for n, line in enumerate(lines) if "› Which" in line)
+        column = lines[first].index("Which")
+        assert lines[first + 1][:column].strip() == ""
+        assert lines[first + 1][column] != " "
+
+
+async def test_the_bar_of_an_answered_question_can_be_seen():
+    script = [ask_approval("cancel_order"), say("It is cancelled.")]
+    app = ChatApp(ScriptedAgent(script))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _ask(app, pilot)
+        await pilot.press("tab", "enter")
+        await pilot.pause(0.3)
+        card = app.query_one(".approval > .card")
+        for theme in (DARK, LIGHT):
+            app.theme = theme.name
+            await pilot.pause()
+            (_, bar) = card.styles.border_left
+            assert contrast(bar.hex, card.background_colors[1].hex) > 1.4
 
 
 async def test_a_narrow_window_leaves_out_whole_keys():

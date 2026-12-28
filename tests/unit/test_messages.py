@@ -48,7 +48,7 @@ async def test_a_changed_message_runs_again() -> None:
     """What followed it is gone, and the message keeps its id. The state stays."""
     cards = ComponentRegistry()
     cards.state("/n")(lambda n: Card(widgets=[Text(text=str(n))]))
-    script = [
+    script: list[Any] = [
         [call_tool("count", result=1), set_state({"n": 1}), say("One.")],
         say("Two."),
         say("Three."),

@@ -59,13 +59,14 @@ An **item** is one entry of the chat. A `ChatSession` creates the items and chan
 | Item | It comes from | What the channel draws |
 |---|---|---|
 | message | the text events | the text as it arrives, with Markdown formatting |
+| reasoning | the reasoning events | one line, which opens to what the agent thought |
 | tool | the tool call events | the name and the status of the call, and the card of its result |
 | state | a state snapshot or patch | the card registered for that part of the state |
 | activity | an activity event | a card with what the agent reports |
 | approval | an interrupt, or a front-end tool that needs one | a card with Approve and Deny, or a form |
 | notice | an error, or a run that was stopped | one line of text |
 
-Reasoning events and events of a type that ag-ui-kit does not know are read and not shown.
+An event of a type that ag-ui-kit does not know is left out, and the run goes on.
 
 ## Cards
 
@@ -93,7 +94,7 @@ A model can repeat text that a stranger wrote, such as a customer's note on an o
 
 - **Web:** a browser does not read HTML in a message or a card. The page shows it as text.
 - **Terminal:** control characters are removed, so a text cannot change the title or clear the screen. Square brackets are not read as Textual markup.
-- **Links:** only an address can be opened that starts with `https://`, `http://` or `mailto:`.
+- **Links:** only an address can be opened that starts with `https://`, `http://` or `mailto:`. In a web page, it opens in a tab of its own.
 - **Pictures:** a picture in a message appears as a link, because loading it could send data to another server. The image widget of a card takes a web address or the picture itself, and no path of a file.
 
 An event that breaks a rule of AG-UI stops the run, and the chat shows a sentence that names the rule.

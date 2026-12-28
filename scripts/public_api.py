@@ -29,6 +29,7 @@ HEADER = "# Written by scripts/public_api.py. Do not edit by hand."
 PACKAGES = (
     "ag_ui_kit",
     "ag_ui_kit.client",
+    "ag_ui_kit.client.items",
     "ag_ui_kit.client.scripted",
     "ag_ui_kit.channels",
     "ag_ui_kit.web",

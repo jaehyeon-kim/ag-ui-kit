@@ -13,18 +13,16 @@ from ag_ui_kit.models import Card
 
 @dataclass(frozen=True, kw_only=True)
 class ChannelCapabilities:
-    """What a channel can do. The delivery engine leaves out what it cannot."""
+    """What a channel can do.
 
-    live: bool = True
-    """Whether elements stay on screen as objects that can draw native components."""
+    The delivery engine leaves out the pieces of a text without `streams`, and the changes of
+    an item without `edits`.
+    """
+
     streams: bool = True
     """Whether text can be added to a message piece by piece."""
     edits: bool = True
     """Whether an item can change after it was posted."""
-    max_buttons: int | None = None
-    """How many buttons one card can have, or None without a limit."""
-    modals: bool = False
-    """Whether a card can open as a window of its own."""
 
 
 class Channel(ABC):

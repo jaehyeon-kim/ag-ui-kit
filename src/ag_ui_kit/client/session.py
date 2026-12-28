@@ -7,17 +7,17 @@ import inspect
 import logging
 import time
 from collections.abc import (
-    AsyncIterator,
     Awaitable,
     Callable,
+    Coroutine,
     Iterable,
     Iterator,
     Mapping,
     Sequence,
 )
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, nullcontext
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol, TypeGuard, TypeVar
 from uuid import uuid4
@@ -167,6 +167,7 @@ class _Seat:
     agent: Agent
     title: str = DEFAULT_TITLE
     is_started: bool = False
+    starting: asyncio.Lock = field(default_factory=asyncio.Lock)
     takes_tools: bool = True
     inputs: MultimodalInputCapabilities | None = None
     chat: SavedChat | None = None
@@ -336,9 +337,10 @@ class ChatSession:
         """Where the conversation is kept, or None."""
         self.user = user
         """Whose conversations the session sees."""
-        # An agent may change the state in place, and a new conversation starts from this
+        # Copies, because an application gives the same value to the chat of each user, an
+        # agent may change it in place, and a new conversation starts from it
         self._first_state = deepcopy(state)
-        self._run_state = RunState(state=state)
+        self._run_state = RunState(state=deepcopy(state))
 
         self.thread_id = str(uuid4())
         """The AG-UI thread, one for each conversation."""
@@ -354,15 +356,24 @@ class ChatSession:
         self._goes_on = False
         self._listeners: list[SessionListener] = []
         self._task: asyncio.Task[None] | None = None
+        self._inside: Callable[[], AbstractContextManager[Any]] = nullcontext
+        """What the functions of the application run in. A page sets it, so that a front-end
+        tool or `on_error` can use its toolkit."""
+        # Two answers of the user are taken one after the other
+        self._answering = asyncio.Lock()
         # What each open or answered question came from, with the values of its form
         self._interrupts: dict[str, Interrupt] = {}
         self._calls: dict[str, tuple[ToolCall, ApprovalItem]] = {}
         self._answers: dict[str, ResumeEntry] = {}
+        # The answers that no run took yet
+        self._unsent: list[ResumeEntry] = []
         # The answers that the last run took, which a retry of it sends again
         self._resume: list[ResumeEntry] = []
         self._sent = 0
         # The reasoning that each span and message belongs to, and when it started
         self._thoughts: dict[str, ReasoningItem] = {}
+        # Calls that only ask about another call, which the chat does not show
+        self._hidden_calls: set[str] = set()
         self._thought_since: dict[str, float] = {}
         self._open_spans: set[str] = set()
         # The items of the sub-agents, and those that the last run left waiting
@@ -427,10 +438,22 @@ class ChatSession:
         `send` does this when it was not done before.
         """
         seat = self._seats[self.agent_name]
-        if seat.is_started:
-            return
+        async with seat.starting:
+            if seat.is_started:
+                return
+            await self._show_state()
+            await self._take_capabilities(seat)
+        if self.status == "idle":
+            await self._set_status("idle")
+
+    async def _take_capabilities(self, seat: _Seat) -> None:
+        """Ask an agent what it is called and what it supports, once."""
         seat.is_started = True
-        capabilities = await seat.agent.get_capabilities()
+        try:
+            capabilities = await seat.agent.get_capabilities()
+        except asyncio.CancelledError:
+            seat.is_started = False
+            raise
         if capabilities is not None:
             identity = capabilities.identity
             if not self._has_title and identity and identity.name:
@@ -444,9 +467,6 @@ class ChatSession:
                 seat.takes_tools = False
             if capabilities.multimodal is not None:
                 seat.inputs = capabilities.multimodal.input
-        await self._show_state()
-        if self.status == "idle":
-            await self._set_status("idle")
 
     async def send(self, text: str, attachments: Iterable[Attachment] = ()) -> None:
         """Send a message of the user and follow the run until it ends or asks something.
@@ -463,7 +483,7 @@ class ChatSession:
         if text.strip() or files:
             await self._check_files(files)
             self._check_idle()
-            await self._post(text, files)
+            await self._work(self._say(text, files))
             await self._send_waiting()
 
     async def enter(self, text: str, attachments: Iterable[Attachment] = ()) -> bool:
@@ -711,50 +731,8 @@ class ChatSession:
             return
         self._check_idle()
         self._user_message(message_id)
-        async with self._turn():
-            message = self._user_message(message_id)
-            await self._cut_after(message_id)
-            self.messages.remove(message)
-            shown = self._find(MessageItem, message_id)
-            if shown is not None:
-                await self._remove(shown)
-            # The same id, by which an agent that keeps the thread finds the place
-            message = message.model_copy(
-                update={"content": _with_text(message.content, text)}
-            )
-            self.messages.append(message)
-            files = shown.attachments if shown is not None else ()
-            await self._add(
-                MessageItem(id=message_id, role="user", text=text, attachments=files)
-            )
-            await self._end_retries()
-            await self._work([])
+        await self._work(self._say_again(message_id, text))
         await self._send_waiting()
-
-    async def _post(
-        self,
-        text: str,
-        files: tuple[Attachment, ...],
-        waiting: WaitingMessage | None = None,
-    ) -> None:
-        """Send a message, which leaves `waiting` once it is in the chat."""
-        async with self._turn():
-            await self.start()
-            await self._end_retries()
-            await self._close_calls("The user went on before this call had a result.")
-            content: Any = text
-            if files:
-                parts = await asyncio.to_thread(lambda: [to_part(f) for f in files])
-                written = [TextInputContent(text=text)] if text.strip() else []
-                content = [*written, *parts]
-            message = UserMessage(id=str(uuid4()), content=content)
-            self.messages.append(message)
-            await self._add(
-                MessageItem(id=message.id, role="user", text=text, attachments=files)
-            )
-            if waiting in self.waiting:
-                self.waiting.remove(waiting)
-            await self._work([])
 
     async def _send_waiting(self) -> None:
         """Send the messages of the user that wait, one after the other."""
@@ -762,7 +740,7 @@ class ChatSession:
             self._goes_on = False
             if self.waiting:
                 first = self.waiting[0]
-                await self._post(first.text, first.attachments, first)
+                await self._work(self._say(first.text, first.attachments, first))
             else:
                 # The user took the last one back meanwhile
                 await self._set_status("idle")
@@ -825,10 +803,7 @@ class ChatSession:
         """
         self._check_idle()
         self._asked_before(message_id)
-        async with self._turn():
-            # Another window may have changed what stands there
-            await self._cut_after(self._asked_before(message_id).id)
-            await self._work([])
+        await self._work(self._answer_again(message_id))
         await self._send_waiting()
 
     async def retry(self) -> None:
@@ -844,27 +819,7 @@ class ChatSession:
         self._check_idle()
         if not self._broken_runs():
             raise ValueError("the last run did not end with an error")
-        async with self._turn():
-            broken = self._broken_runs()
-            if not broken:
-                # Another window has tried again already
-                await self._set_status("idle")
-                return
-            for notice in broken:
-                await self._remove(notice)
-            # A model takes an answer at the end for its own, and would not answer again
-            while self.messages and _is_answer(self.messages[-1]):
-                message_id = self.messages.pop().id
-                shown: Item | None = self._thoughts.pop(message_id, None)
-                shown = shown or self._find(MessageItem, message_id)
-                if shown is not None and shown in self.items:
-                    await self._remove(shown)
-            await self._remove_empty_subagents()
-            # The agent took the answers when it went on, and must not get them twice
-            resume = self._resume if len(self.messages) <= self._sent else []
-            if not resume:
-                await self._close_calls(self.labels.run_ended)
-            await self._work(resume)
+        await self._work(self._try_again())
         await self._send_waiting()
 
     async def rate(self, message_id: str, rating: Literal["up", "down"] | None) -> None:
@@ -908,10 +863,13 @@ class ChatSession:
         if self._task is not None and not self._task.done():
             self._task.cancel()
             await asyncio.wait({self._task})
-        elif self.status == "waiting" and await self._can_answer():
+            return
+        async with self._answering:
+            if self.status != "waiting" or not await self._can_answer():
+                return
             for item in self._open_approvals():
                 await self._answer(item, "cancelled", {})
-            await self._continue()
+        await self._continue()
 
     async def interact(self, interaction: Interaction) -> None:
         """Take what the user did with a widget.
@@ -925,19 +883,20 @@ class ChatSession:
         item = next((i for i in self.items if i.id == interaction.item_id), None)
         answer = _ANSWERS.get(interaction.widget_id)
         if isinstance(item, ApprovalItem) and answer is not None:
-            # A second click on a button that a slow channel still shows
-            if item.status != "open" or self.status != "waiting":
-                return
-            if not await self._can_answer():
-                return
-            item = self._find(ApprovalItem, interaction.item_id)
-            if item is not None and item.status == "open":
-                await self._answer(item, answer, interaction.values)
-            if self._open_approvals():
-                await self._save()
-                self._release()
-            else:
-                await self._continue()
+            async with self._answering:
+                # A second click on a button that a slow channel still shows
+                if item.status != "open" or self.status != "waiting":
+                    return
+                if not await self._can_answer():
+                    return
+                item = self._find(ApprovalItem, interaction.item_id)
+                if item is not None and item.status == "open":
+                    await self._answer(item, answer, interaction.values)
+                if self._open_approvals():
+                    await self._save()
+                    self._release()
+                    return
+            await self._continue()
             return
         self._check_idle()
         handler = self._actions.get(interaction.widget_id)
@@ -1097,6 +1056,7 @@ class ChatSession:
         """Stop the run that is going, without telling the agent or the listeners."""
         self._listeners.clear()
         self._stop_suggesting()
+        self.waiting.clear()
         if self._task is not None and not self._task.done():
             self._task.cancel()
             await asyncio.wait({self._task})
@@ -1115,29 +1075,84 @@ class ChatSession:
         if self.status == "running":
             raise ChatBusyError(self.labels.busy_running)
 
-    async def _work(self, resume: list[ResumeEntry]) -> None:
-        """Follow the runs in a task of their own, which `stop` can cancel."""
-        await self._save(is_running=True)
-        await self._set_status("running")
-        self._task = asyncio.create_task(self._follow(resume))
+    async def _work(
+        self, steps: Coroutine[Any, Any, None], *, catch_up: bool = True
+    ) -> None:
+        """Take the steps in a task of their own, which `stop` can cancel."""
+        self.status = "running"
+        self._ended_well = False
+        self._task = task = asyncio.create_task(self._take(steps, catch_up))
+        is_ending = False
         try:
-            await asyncio.wait({self._task})
+            await asyncio.wait({task})
+            is_ending = True
+            await self._to_the_end(self._end_work(task))
         except asyncio.CancelledError:
-            self._task.cancel()
-            self.status = "idle"
+            # The application gave up waiting, for example after a time limit of its own
+            if not is_ending:
+                task.cancel()
+                await asyncio.wait({task})
+                self._ended_well = False
+                await self._to_the_end(self._end_work(task))
+            if self._goes_on:
+                self._goes_on = False
+                await self._set_status("idle")
             raise
-        if self._task.cancelled():
-            await self._end_open_items()
-            await self._notify("info", self.labels.stopped)
-        elif error := self._task.exception():
-            try:
+        finally:
+            # A task that is cancelled before it begins never awaits them
+            if inspect.getcoroutinestate(steps) == inspect.CORO_CREATED:
+                steps.close()
+
+    async def _take(self, steps: Coroutine[Any, Any, None], catch_up: bool) -> None:
+        """Take the steps, while no other window can work on the conversation."""
+        with self._inside():
+            self._hold()
+            if catch_up and await self._catch_up() and self._open_approvals():
+                raise ChatBusyError(self.labels.busy_waiting)
+            await steps
+
+    async def _to_the_end(self, work: Coroutine[Any, Any, None]) -> None:
+        """Do what must not stay half done, and only then give up when that is asked."""
+
+        async def inside() -> None:
+            with self._inside():
+                await work
+
+        task = asyncio.create_task(inside())
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            await asyncio.wait({task})
+            if not task.cancelled() and (error := task.exception()):
+                _log.error("an error after the chat was given up", exc_info=error)
+            raise
+
+    async def _end_work(self, task: asyncio.Task[None]) -> None:
+        """Close what the steps left open, save it, and take what comes next."""
+        error = None if task.cancelled() else task.exception()
+        # Another window works on the conversation, or has a question open in it
+        is_refused = isinstance(error, ChatBusyError)
+        try:
+            if task.cancelled():
+                await self._cancel_questions()
                 await self._end_open_items()
-            except Exception:  # noqa: BLE001
-                # The channel that cannot draw an item fails here again
-                _log.exception("the items of a broken run could not be closed")
-            await self._save()
+                await self._notify("info", self.labels.stopped)
+            elif error is not None and not is_refused:
+                try:
+                    await self._end_open_items()
+                except Exception:  # noqa: BLE001
+                    # The channel that cannot draw an item fails here again
+                    _log.exception("the items of a broken run could not be closed")
+            if not is_refused:
+                await self._save()
+        except Exception as failed:  # noqa: BLE001
+            error = error or failed
+        finally:
+            self._release()
+        if error is not None:
+            is_asked = is_refused and self._open_approvals()
+            await self._set_status("waiting" if is_asked else "idle")
             raise error
-        await self._save()
         if self._open_approvals():
             await self._set_status("waiting")
         elif self.waiting and self._ended_well:
@@ -1146,43 +1161,108 @@ class ChatSession:
         else:
             await self._set_status("idle")
 
-    @asynccontextmanager
-    async def _turn(self, *, catch_up: bool = True) -> AsyncIterator[None]:
-        """Keep other windows out of the conversation while this session works on it.
+    async def _say(
+        self,
+        text: str,
+        files: tuple[Attachment, ...] = (),
+        waiting: WaitingMessage | None = None,
+    ) -> None:
+        """Add a message of the user, and let the agent answer it.
 
-        After an error, such as an item a channel cannot draw, it takes messages again.
+        The message leaves `waiting` at the moment it is in the chat, so that a stop before
+        that loses nothing.
         """
-        self.status = "running"
-        after: Status = "idle"
-        try:
-            self._hold()
-            if catch_up and await self._catch_up() and self._open_approvals():
-                after = "waiting"
-                raise ChatBusyError(self.labels.busy_waiting)
-            yield
-        except Exception:
-            await self._set_status(after)
-            raise
-        finally:
-            self._release()
+        await self._show_state()
+        content: Any = text
+        if files:
+            await self._set_status("running")
+            parts = await asyncio.to_thread(lambda: [to_part(file) for file in files])
+            written = [TextInputContent(text=text)] if text.strip() else []
+            content = [*written, *parts]
+        message = UserMessage(id=str(uuid4()), content=content)
+        self.messages.append(message)
+        if waiting in self.waiting:
+            self.waiting.remove(waiting)
+        await self._add(
+            MessageItem(id=message.id, role="user", text=text, attachments=files)
+        )
+        await self._set_status("running")
+        await self.start()
+        await self._end_retries()
+        await self._close_calls("The user went on before this call had a result.")
+        await self._follow()
 
-    async def _follow(self, resume: list[ResumeEntry]) -> None:
+    async def _say_again(self, message_id: str, text: str) -> None:
+        """Change a message of the user, and let the agent answer it."""
+        await self._set_status("running")
+        await self._to_the_end(self._rewrite(message_id, text))
+        await self._end_retries()
+        await self._follow()
+
+    async def _rewrite(self, message_id: str, text: str) -> None:
+        """Give a message of the user another text, and take away what followed it."""
+        message = self._user_message(message_id)
+        await self._cut_after(message_id)
+        self.messages.remove(message)
+        shown = self._find(MessageItem, message_id)
+        if shown is not None:
+            await self._remove(shown)
+        # The same id, by which an agent that keeps the thread finds the place
+        message = message.model_copy(
+            update={"content": _with_text(message.content, text)}
+        )
+        self.messages.append(message)
+        files = shown.attachments if shown is not None else ()
+        await self._add(
+            MessageItem(id=message_id, role="user", text=text, attachments=files)
+        )
+
+    async def _answer_again(self, message_id: str | None) -> None:
+        """Take away what followed a message of the user, and let the agent answer it."""
+        await self._set_status("running")
+        # Another window may have changed what stands there
+        asked = self._asked_before(message_id)
+        await self._to_the_end(self._cut_after(asked.id))
+        await self._follow()
+
+    async def _try_again(self) -> None:
+        """Go on from where the last run broke."""
+        broken = self._broken_runs()
+        if not broken:
+            # Another window has tried again already
+            return
+        await self._set_status("running")
+        for notice in broken:
+            await self._remove(notice)
+        # A model takes an answer at the end for its own, and would not answer again
+        while self.messages and _is_answer(self.messages[-1]):
+            message_id = self.messages.pop().id
+            shown: Item | None = self._thoughts.pop(message_id, None)
+            shown = shown or self._find(MessageItem, message_id)
+            if shown is not None and shown in self.items:
+                await self._remove(shown)
+        await self._remove_empty_subagents()
+        # The agent took the answers when it went on, and must not get them twice
+        if not self._unsent and len(self.messages) <= self._sent:
+            self._unsent = self._resume
+        # With them, the agent itself gives the results of the calls it asked about
+        names = set(self._tools) if self._unsent else None
+        await self._close_calls(self.labels.run_ended, names)
+        await self._follow()
+
+    async def _follow(self) -> None:
         """Start runs until the agent neither calls a front-end tool nor asks something."""
-        self._ended_well = False
+        await self._save(is_running=True)
         for _ in range(MAX_TOOL_ROUNDS):
-            self._resume = resume
             try:
-                pending = await self._run(resume)
+                pending = await self._run()
             except (AgentError, StreamError) as error:
                 await self._end_open_items()
                 await self._fail(error)
                 return
             if pending is None:
                 return
-            resume = []
-            for interrupt in self._run_state.interrupts:
-                await self._ask(interrupt)
-            answered = await self._run_frontend_calls(pending)
+            answered = await self._take_calls(pending)
             if self._open_approvals() or not answered:
                 self._ended_well = True
                 return
@@ -1192,7 +1272,7 @@ class ChatSession:
             "calling front-end tools",
         )
 
-    async def _run(self, resume: list[ResumeEntry]) -> list[str] | None:
+    async def _run(self) -> list[str] | None:
         """Post one run and take its events.
 
         Returns:
@@ -1215,9 +1295,11 @@ class ChatSession:
             tools=[tool.definition() for tool in self._offered_tools().values()],
             context=context,
             forwarded_props={},
-            resume=resume or None,
+            resume=self._unsent or None,
         ).model_copy(deep=True)
         self._sent = len(self.messages)
+        self._resume, self._unsent = self._unsent, []
+        self._run_state.interrupts = []
         self._suspended.clear()
         self._is_refused = False
         pending: list[str] | None = []
@@ -1238,16 +1320,20 @@ class ChatSession:
 
     # Front-end tools and approvals
 
-    async def _run_frontend_calls(self, pending: list[str]) -> bool:
-        """Answer the calls of front-end tools, or ask for their approval.
+    async def _take_calls(self, pending: list[str]) -> bool:
+        """Answer the calls of front-end tools, then ask the user what is left to ask.
+
+        A question comes last, because the user can answer it only once nothing runs.
 
         Returns:
             Whether the agent needs another run to read the answers.
         """
-        asked = {i.tool_call_id for i in self._run_state.interrupts}
+        interrupts = self._run_state.interrupts
+        asked = {interrupt.tool_call_id for interrupt in interrupts}
+        questions: list[tuple[FrontendTool, ToolCall]] = []
         answered = False
         for call in self._run_state.unanswered_calls():
-            if call.id in asked or call.id in self._calls:
+            if call.id in asked:
                 continue
             tool = self._offered_tools().get(call.function.name)
             if tool is None:
@@ -1257,17 +1343,21 @@ class ChatSession:
                     )
                     answered = True
             elif tool.approval:
-                item = ApprovalItem(
-                    id=self._free_id(f"approval-{call.id}"),
-                    name=tool.name,
-                    message=tool.description,
-                    arguments=_arguments_or_empty(call),
-                )
-                self._calls[call.id] = (call, item)
-                await self._add_approval(item, call.id)
+                questions.append((tool, call))
             else:
                 await self._execute(tool, call)
                 answered = True
+        for interrupt in interrupts:
+            await self._ask(interrupt)
+        for tool, call in questions:
+            item = ApprovalItem(
+                id=self._free_id(f"approval-{call.id}"),
+                name=tool.name,
+                message=tool.description,
+                arguments=_arguments_or_empty(call),
+            )
+            self._calls[call.id] = (call, item)
+            await self._add_approval(item, call.id)
         return answered
 
     def _offered_tools(self) -> dict[str, FrontendTool]:
@@ -1324,6 +1414,8 @@ class ChatSession:
 
     async def _hide_question_call(self, asking: str | None, asked: str | None) -> None:
         """Take away the call that only asks, and what the call it is about has answered."""
+        if asking:
+            self._hidden_calls.add(asking)
         question = self._find(ToolItem, asking) if asking else None
         if question is not None:
             await self._remove(question)
@@ -1380,37 +1472,78 @@ class ChatSession:
 
     async def _continue(self) -> None:
         """Send the answers once every question has one."""
-        self.status = "running"
-        calls, resume = list(self._calls.values()), list(self._answers.values())
+        # Two answers at the same time both find that no question is open
+        if self.status != "waiting":
+            return
+        calls, self._unsent = list(self._calls.values()), list(self._answers.values())
         old = [
             item
             for item in self.items
             if isinstance(item, ApprovalItem) and item.id in self._reopened
         ]
+        self._forget_questions()
+        await self._work(self._go_on(calls, old), catch_up=False)
+        await self._send_waiting()
+
+    async def _go_on(
+        self, calls: list[tuple[ToolCall, ApprovalItem]], old: list[ApprovalItem]
+    ) -> None:
+        """Run the front-end tools that the user approved, and tell the agent.
+
+        Args:
+            calls: The calls that the user was asked about, with the questions.
+            old: The questions of an earlier visit, which the agent may have forgotten.
+        """
+        await self._set_status("running")
+        # Without it, a program that ends now would ask again and run a tool twice
+        await self._save(is_running=True)
+        for call, item in calls:
+            if item.status == "approved":
+                await self._set_call_status(call.id, "running")
+                await self._execute(self._tools[call.function.name], call)
+            else:
+                await self._refuse(call, "The user denied this call.", "denied")
+        for subagent in self._subagents_that("waiting"):
+            subagent.status = "running"
+            await self._change(subagent)
+        await self._follow()
+        if old and self._is_refused:
+            # The agent has forgotten what it asked, so a second try asks it afresh
+            self._resume = []
+            for item in old:
+                item.status = "expired"
+                await self._build_approval(item)
+                await self._change(item)
+
+    def _forget_questions(self) -> None:
+        """Forget what the questions came from, once each has its answer."""
         self._calls.clear()
         self._answers.clear()
         self._interrupts.clear()
         self._reopened.clear()
-        async with self._turn(catch_up=False):
-            for call, item in calls:
-                if item.status == "approved":
-                    await self._set_call_status(call.id, "running")
-                    await self._execute(self._tools[call.function.name], call)
-                else:
-                    await self._refuse(call, "The user denied this call.", "denied")
-            for subagent in self._subagents_that("waiting"):
-                subagent.status = "running"
-                await self._change(subagent)
-            await self._work(resume)
-            if old and self._is_refused:
-                # The agent has forgotten what it asked, so a second try asks it afresh
-                self._resume = []
-                for item in old:
-                    item.status = "expired"
-                    await self._build_approval(item)
-                    await self._change(item)
-                await self._save()
-        await self._send_waiting()
+
+    async def _cancel_questions(self) -> None:
+        """Cancel what the agent asked in a run that was stopped.
+
+        AG-UI wants an answer to every interrupt, so the next run carries them. That holds
+        too for the answers that no run took, because the user stopped before it began.
+        """
+        asked = [entry.interrupt_id for entry in self._unsent]
+        asked += [interrupt.id for interrupt in self._run_state.interrupts]
+        self._unsent = [
+            ResumeEntry(interrupt_id=interrupt_id, status="cancelled")
+            for interrupt_id in dict.fromkeys(asked)
+        ]
+        self._forget_questions()
+        for item in self._open_approvals():
+            item.status = "cancelled"
+            await self._build_approval(item)
+            await self._change(item)
+        for tool in self.items:
+            if isinstance(tool, ToolItem) and tool.status == "waiting":
+                await self._set_call_status(tool.id, "denied")
+        for subagent in self._subagents_that("waiting"):
+            await self._end_subagent(subagent, "failed", self.labels.run_ended)
 
     def _open_approvals(self) -> list[ApprovalItem]:
         """List the questions without an answer."""
@@ -1418,10 +1551,11 @@ class ChatSession:
             i for i in self.items if isinstance(i, ApprovalItem) and i.status == "open"
         ]
 
-    async def _close_calls(self, reason: str) -> None:
-        """Answer the calls that a stopped run left open."""
+    async def _close_calls(self, reason: str, names: set[str] | None = None) -> None:
+        """Answer the calls that a stopped run left open, of all tools or of these."""
         for call in self._run_state.unanswered_calls():
-            await self._refuse(call, reason)
+            if names is None or call.function.name in names:
+                await self._refuse(call, reason)
 
     # Conversations that are kept
 
@@ -1467,7 +1601,7 @@ class ChatSession:
             # The chat goes on without the file, and the next save tells the user
             _log.warning("the conversation cannot be read again: %s", error)
             return False
-        await self._fill(chat, self.thread_id, newer[0])
+        await self._to_the_end(self._fill(chat, self.thread_id, newer[0]))
         return True
 
     async def _can_answer(self) -> bool:
@@ -1495,8 +1629,14 @@ class ChatSession:
     async def _save(self, *, is_running: bool = False, as_copy: bool = True) -> None:
         """Write the conversation to its file, which a chat without messages does not need."""
         store = self.conversations
-        if store is None or not self.messages:
-            return
+        if store is not None and self.messages:
+            # Otherwise the session would not know what the file holds
+            await self._to_the_end(self._save_in(store, is_running, as_copy))
+
+    async def _save_in(
+        self, store: ConversationStore, is_running: bool, as_copy: bool
+    ) -> None:
+        """Write the conversation, as a copy when another window has changed it."""
         async with self._saving:
             try:
                 saved = await self._write(store, is_running)
@@ -1544,6 +1684,8 @@ class ChatSession:
             calls={key: item.id for key, (_, item) in self._calls.items()},
             answers=self._answers,
             resume=self._resume,
+            unsent=self._unsent,
+            hidden_calls=sorted(self._hidden_calls),
             sent=self._sent,
             thoughts={key: item.id for key, item in self._thoughts.items()},
             subagents={key: item.id for key, item in self._subagents.items()},
@@ -1557,7 +1699,9 @@ class ChatSession:
         self.status = "running"
         try:
             await self.start()
-            await self._fill(chat, thread_id or str(uuid4()), revision)
+            await self._to_the_end(
+                self._fill(chat, thread_id or str(uuid4()), revision)
+            )
         finally:
             await self._set_status("waiting" if self._open_approvals() else "idle")
 
@@ -1568,6 +1712,7 @@ class ChatSession:
         self.thread_id, self._revision = thread_id, revision
         self._run_state = RunState(chat.messages, chat.state)
         self._resume, self._sent = chat.resume, chat.sent
+        self._unsent, self._hidden_calls = chat.unsent, set(chat.hidden_calls)
         self._answers, self._interrupts = chat.answers, chat.interrupts
         self._reopened = set(chat.interrupts)
         self._is_unsaved = False
@@ -1971,9 +2116,17 @@ class ChatSession:
         shown = [i for i in self.items if isinstance(i, MessageItem)]
         gone = [i for i in shown if i.id not in texts]
         ids = {i.id for i in shown}
-        for message_id, (role, text, subagent_id) in texts.items():
-            if message_id in ids:
-                item = self._find(MessageItem, message_id)
+        for message in list(self.messages):
+            if isinstance(message, AssistantMessage):
+                for call in message.tool_calls or []:
+                    await self._show_call(call, message.subagent_run_id)
+            elif isinstance(message, ToolMessage):
+                await self._complete_call(message)
+            if message.id not in texts:
+                continue
+            role, text, subagent_id = texts[message.id]
+            if message.id in ids:
+                item = self._find(MessageItem, message.id)
                 if item is not None and item.text != text:
                     item.text = text
                     await self._change(item)
@@ -1982,22 +2135,37 @@ class ChatSession:
             same = next((i for i in gone if i.role == role and i.text == text), None)
             if same is not None:
                 gone.remove(same)
-                same.id = message_id
+                same.id = message.id
             else:
-                owner = await self._owner(subagent_id)
-                message = self._run_state.find(message_id)
-                files = files_in(getattr(message, "content", None))
                 await self._add(
                     MessageItem(
-                        id=message_id,
+                        id=message.id,
                         role=role,
                         text=text,
-                        subagent=owner,
-                        attachments=files,
+                        subagent=await self._owner(subagent_id),
+                        attachments=files_in(getattr(message, "content", None)),
                     )
                 )
         for item in gone:
             await self._remove(item)
+
+    async def _show_call(self, call: ToolCall, subagent_id: str | None) -> None:
+        """Show a call that the agent only restated and never streamed."""
+        if call.id not in self._hidden_calls and self._find(ToolItem, call.id) is None:
+            await self._add(
+                ToolItem(
+                    id=call.id,
+                    name=call.function.name,
+                    arguments=_arguments_or_empty(call),
+                    subagent=await self._owner(subagent_id),
+                )
+            )
+
+    async def _complete_call(self, answer: ToolMessage) -> None:
+        """Show a result that the agent only restated and never streamed."""
+        item = self._find(ToolItem, answer.tool_call_id)
+        if item is not None and item.status == "running":
+            await self._show_result(item.id, answer.content)
 
     async def _end_open_items(self) -> None:
         """Mark texts and calls that a broken run left open, so nothing seems to go on."""
@@ -2182,14 +2350,17 @@ class ChatSession:
 
     async def _offer_later(self, offered: Awaitable[Any]) -> None:
         """Offer suggestions once they are there, unless the user went on meanwhile."""
-        try:
-            suggestions = _suggested(await offered)
-        except Exception as error:  # noqa: BLE001
-            await self._suggestions_failed(error)
-            return
-        if self.status == "idle" and suggestions:
-            self.suggestions = suggestions
-            await self._tell_status()
+        with self._inside():
+            try:
+                suggestions = _suggested(await offered)
+            except Exception as error:  # noqa: BLE001
+                await self._suggestions_failed(error)
+                return
+            # A function may go on after it was cancelled
+            is_late = self._suggesting is not asyncio.current_task()
+            if self.status == "idle" and suggestions and not is_late:
+                self.suggestions = suggestions
+                await self._tell_status()
 
     async def _suggestions_failed(self, error: Exception) -> None:
         """Go on without suggestions, and tell the application why."""

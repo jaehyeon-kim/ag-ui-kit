@@ -35,7 +35,7 @@ Another tool needs the command `ag-ui-kit` with the argument `mcp`, over standar
 | `validate_card` | `file`, a card in JSON | whether the card is valid, and the path of each mistake | `ag-ui-kit validate` |
 | `check_stream` | `file`, a saved answer of an agent | the count of the events, how the run ended, and each broken rule | `ag-ui-kit check` |
 
-All four only read. A tool and its command call the same function, so `--json` on the command prints what the tool returns.
+As installed above, all four only read. A tool and its command call the same function, so `--json` on the command prints what the tool returns.
 
 ## Result of a Check
 

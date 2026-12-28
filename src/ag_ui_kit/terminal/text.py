@@ -2,6 +2,8 @@
 
 from textual.content import Content
 
+from ag_ui_kit.client.interrupts import in_order
+
 # Every control character except the tab and the new line. An escape character starts a
 # command to the terminal, such as one that sets the title or clears the screen. Textual and
 # Rich remove only the bell, backspace, vertical tab, form feed and carriage return.
@@ -12,7 +14,7 @@ _CONTROL = dict.fromkeys(
 
 def plain(text: str) -> str:
     """
-    Remove the control characters of a text.
+    Remove the control characters of a text, and the signs that change its order.
 
     Args:
         text (str): Text from an agent or a card.
@@ -20,7 +22,7 @@ def plain(text: str) -> str:
     Returns:
         str: The text that a terminal shows and does not act on.
     """
-    return text.translate(_CONTROL)
+    return in_order(text.translate(_CONTROL))
 
 
 def content(text: str) -> Content:

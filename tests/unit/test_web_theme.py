@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 import pytest
 from nicegui import ElementFilter, ui
@@ -13,6 +14,7 @@ from nicegui.testing import user_simulation
 from ag_ui_kit import ScriptedAgent, web
 from ag_ui_kit.client.scripted import say
 from ag_ui_kit.web import theme as styles
+from ag_ui_kit.web.brand import favicon
 
 CSS = Path(styles.__file__).with_name("chat.css").read_text(encoding="utf-8")
 GROUNDS = ("page", "surface", "quiet")
@@ -119,6 +121,16 @@ async def test_each_setting_reaches_the_chat(logo: Path) -> None:
     assert len({e.props["src"] for e in logos}) == 1
 
 
+@pytest.mark.parametrize("icon", ["S", "SA", "A&B", "🛒", "🇰🇷", "👩‍💻"])
+def test_an_icon_may_be_a_text(icon: str, logo: Path) -> None:
+    """NiceGUI takes a text of several characters only as a drawing."""
+    drawing = favicon(web.Brand(icon=icon))
+    assert isinstance(drawing, str)
+    assert "".join(ElementTree.fromstring(drawing).itertext()) == icon
+    assert favicon(web.Brand(icon=logo)) == logo
+    assert favicon(web.Brand()) is None
+
+
 async def test_only_the_named_file_is_served(logo: Path) -> None:
     """The address of a logo gives the logo, and no other file of its folder."""
     async with user_simulation(
@@ -189,9 +201,9 @@ async def test_own_styles_come_after_those_of_the_chat(
 
 def test_the_names_on_the_page_are_those_of_the_styles() -> None:
     """Every class and variable that the guide promises is in use."""
-    guide = Path(__file__).parents[2] / "docs" / "guides" / "web-channel.md"
-    section = guide.read_text(encoding="utf-8").split("### Your Own Stylesheet")[1]
-    table = section.split("###")[0]
+    guide = Path(__file__).parents[2] / "docs" / "guides" / "your-own-style.md"
+    section = guide.read_text(encoding="utf-8").split("## Add a Stylesheet")[1]
+    table = section.split("##")[0]
     names = re.findall(r"`(\.agk-[a-z-]+|--agk-[a-z-]+)`", table)
     assert len(names) > 10
     for name in names:

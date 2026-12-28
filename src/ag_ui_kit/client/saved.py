@@ -58,6 +58,10 @@ class SavedChat:
     """The answers that wait for the others, by the id of the question."""
     resume: list[ResumeEntry] = field(default_factory=list)
     """The answers that the last run took."""
+    unsent: list[ResumeEntry] = field(default_factory=list)
+    """The answers that no run took yet."""
+    hidden_calls: list[str] = field(default_factory=list)
+    """The calls that only ask about another call, which the chat does not show."""
     sent: int = 0
     """How many messages the last run took."""
     thoughts: dict[str, str] = field(default_factory=dict)
@@ -133,6 +137,7 @@ def read_chat(content: str) -> SavedChat:
             for key, value in chat.answers.items()
         }
         chat.resume = [ResumeEntry.model_validate(value) for value in chat.resume]
+        chat.unsent = [ResumeEntry.model_validate(value) for value in chat.unsent]
     # A damaged file can hold any JSON in any place
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as error:
         raise StoreError(f"the conversation cannot be read: {error}") from error

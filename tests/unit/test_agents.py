@@ -149,7 +149,7 @@ async def test_front_end_tools_for_each_agent() -> None:
     await session.choose_agent("B")
     await session.send("Go")
     assert refuses.inputs[0].tools == []
-    assert [tool.name for tool in takes.inputs[0].tools] == ["show_map"]
+    assert [tool.name for tool in takes.inputs[0].tools or []] == ["show_map"]
 
 
 async def test_the_list_opens_a_conversation_with_its_agent(

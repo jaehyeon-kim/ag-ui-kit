@@ -24,6 +24,7 @@ agent = ScriptedAgent(
 
 # --8<-- [start:card]
 cards = ComponentRegistry()
+NAMES = {"id": "Order", "customer": "Customer", "status": "Status"}
 
 
 @cards.state("/orders")
@@ -33,7 +34,7 @@ def orders(rows):
     return Card(
         widgets=[
             Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(rows),
+            Table.from_records(rows, columns=NAMES),
         ]
     )
 

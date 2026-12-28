@@ -112,6 +112,44 @@ async def test_card_values_reads_every_field():
         }
 
 
+@pytest.mark.parametrize("width", [80, 44, 24])
+async def test_a_row_takes_a_next_line_where_it_has_no_room(width):
+    names = [f"Choose the option {n}" for n in range(6)]
+    buttons = [{"type": "button", "id": name, "label": name} for name in names]
+    options = [{"label": "Late", "value": "late"}]
+    fields = [
+        {"type": "select", "id": "s", "label": "Status", "options": options},
+        {"type": "input", "id": "n", "label": "Note"},
+        {"type": "button", "id": "save", "label": "Save the change"},
+    ]
+    rows = [{"type": "actions", "items": items} for items in (buttons, fields)]
+    app = _CardApp(*rows)
+    async with app.run_test(size=(width, 60)) as pilot:
+        await pilot.pause()
+        text = screen_text(app)
+        for name in [*names, "Status", "Choose ", "Note", "Save the change"]:
+            assert name in text
+        drawn = [*app.query(CardButton), *app.query(".card-control")]
+        assert max(one.region.right for one in drawn) <= width
+        regions = [one.region for one in drawn]
+        assert not any(
+            a.overlaps(b) for n, a in enumerate(regions) for b in regions[:n]
+        )
+
+
+async def test_a_long_label_is_shown_whole():
+    label = "Send the new parcel to the address of the customer in Germany today"
+    app = _CardApp({"type": "button", "id": "send", "label": label})
+    async with app.run_test(size=(40, 20)) as pilot:
+        await pilot.pause()
+        assert " ".join(screen_text(app).split()) == label
+
+
+async def test_no_sign_turns_the_order_of_a_text():
+    text = await _shown({"type": "text", "text": "delete \u202eknil.on\u202c \u2066x"})
+    assert "delete knil.on x" in text
+
+
 async def test_a_button_carries_its_id_and_value():
     app = _CardApp(
         {"type": "button", "id": "refund", "label": "Refund", "value": {"order": 1042}}

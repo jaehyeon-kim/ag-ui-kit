@@ -180,7 +180,7 @@ async def test_the_work_of_a_subagent() -> None:
 
 async def test_a_subagent_that_waits_and_one_that_fails() -> None:
     """Both stay open, so that the user sees the question and the reason."""
-    script = [
+    script: list[Any] = [
         delegate("Refunds", ask_approval("refund"), subagent_id="r"),
         [
             delegate("Refunds", finish_tool("Paid"), subagent_id="r"),
@@ -204,7 +204,7 @@ async def test_a_subagent_that_waits_and_one_that_fails() -> None:
 
 async def test_a_second_try_takes_the_lines_away() -> None:
     """The page forgets the elements that it removed."""
-    script = [
+    script: list[Any] = [
         [delegate("A", [delegate("B", say("b"))]), say("Old")],
         [delegate("A", say("a")), fail("Broken")],
         say("New"),

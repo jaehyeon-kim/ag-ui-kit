@@ -103,7 +103,7 @@ async def test_a_conversation_goes_on_after_a_restart(store: ConversationStore) 
     cards = ComponentRegistry()
     cards.state("/orders")(lambda n: Card(widgets=[Text(text=f"{n} orders")]))
     cards.tool("count")(lambda n: Card(widgets=[Text(text=f"{n} late")]))
-    script = [
+    script: list[Any] = [
         [
             think("Hm."),
             call_tool("count", result=2),

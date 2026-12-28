@@ -134,6 +134,7 @@ nav:
       - Several Agents: guides/several-agents.md
       - Attachments: guides/attachments.md
       - Web Channel: guides/web-channel.md
+      - Your Own Style: guides/your-own-style.md
       - Terminal Channel: guides/terminal-channel.md
       - Test an Interface: guides/test-an-interface.md
   - Examples:

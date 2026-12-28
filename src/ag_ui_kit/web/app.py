@@ -37,10 +37,16 @@ from ag_ui_kit.client.session import (
     Status,
     Suggestions,
 )
-from ag_ui_kit.web.brand import Brand, address
+from ag_ui_kit.web.brand import Brand, address, favicon
 from ag_ui_kit.web.channel import WebChannel
 from ag_ui_kit.web.commands import CommandList
-from ag_ui_kit.web.elements import focus, icon_button, style_menu, switch
+from ag_ui_kit.web.elements import (
+    ON_ENTER,
+    focus,
+    icon_button,
+    style_menu,
+    switch,
+)
 from ag_ui_kit.web.files import Files
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.theme import Theme, load_styles
@@ -184,7 +190,7 @@ def run(
         ui.query(".nicegui-content").classes("p-0")
         with ui.element("div").classes(f"{look.classes()} agk-page") as place:
             place.style.update(look.variables())
-            _Chat(session, look, signs, parts or {})
+            _Chat(session, look, signs, parts or {}, names_page=title is None)
 
     ui.run(
         page,
@@ -192,7 +198,7 @@ def run(
         port=port,
         show=show,
         title=title or "Chat",
-        favicon=signs.icon,
+        favicon=favicon(signs),
         dark={"light": False, "dark": True, "system": None}[look.mode],
         reload=False,
     )
@@ -329,12 +335,14 @@ class _Chat:
         parts: Parts,
         *,
         on_close: Callable[[], None] | None = None,
+        names_page: bool = False,
     ) -> None:
         """Draw the chat at the current place of the page and follow the session."""
         self._session = session
         self._brand = brand
         self._parts = parts
         self._labels = session.labels
+        self._names_page = names_page
         unknown = sorted(set(parts) - set(get_args(Part)))
         if unknown:
             raise ValueError(f"parts has {unknown[0]!r}. Use title, welcome or footer")
@@ -389,6 +397,8 @@ class _Chat:
                 if "footer" in parts:
                     with ui.column().classes("agk-footer agk-small"):
                         self._draw_part("footer", lambda: None)
+        # NiceGUI finds the page of a `ui.notify` by the element that a task works in
+        session._inside = lambda: self._root
         client = ui.context.client
         client.on_delete(self._delivery.stop)
         # NiceGUI runs a script without pages once before it starts, and again for each visit
@@ -507,7 +517,7 @@ class _Chat:
                 .classes("agk-box")
                 .props("borderless dense autogrow rows=1")
                 # Shift and Enter together start a new line
-                .on("keydown.enter.exact.prevent", self._send)
+                .on("keydown.enter.exact", self._send, js_handler=ON_ENTER)
             )
             self._box.props["aria-label"] = self._labels.message
             self._box.on_value_change(self._show_buttons)
@@ -579,6 +589,8 @@ class _Chat:
         if self._agents is not None:
             self._agents.set_value(self._session.agent_name)
             self._agents.set_enabled(status != "running")
+        if self._names_page:
+            ui.page_title(self._session.title)
         texts = {
             "idle": "",
             "running": self._labels.working,
@@ -589,7 +601,11 @@ class _Chat:
         switch(self._status, "agk-hidden", on=status == "running")
         is_empty = status == "idle" and not self._session.items
         switch(self._root, "agk-empty", on=is_empty)
-        self._box.set_enabled(status != "waiting")
+        # A box that is switched off loses the cursor, and the user would click it each time
+        locked = status == "waiting"
+        self._box.props(
+            add="readonly" if locked else "", remove="" if locked else "readonly"
+        )
         is_other = self._thread_id != self._session.thread_id
         self._thread_id = self._session.thread_id
         if self._session.waiting and (status == "idle" or is_other):

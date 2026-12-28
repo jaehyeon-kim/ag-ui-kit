@@ -87,7 +87,7 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 | `commands` | `Command("late", "Ask for the late orders", function)`, listed after a slash; `function(argument, session)` returns the text to send, or None |
 | `attachments` | `Attachments(types=["image/*"], max_size=2_000_000, max_count=3)`, which lets the user send files; without it, none |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
-| `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process |
+| `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process; make a slow one `async`, or every chat of a web page waits for it |
 | `actions` | functions for the clicks, by the id of the button |
 | `state` | the shared state to start from |
 | `headers` | headers for every request to the agent, such as an authorization; read a secret from the environment |
@@ -105,7 +105,7 @@ Allow only the `types` of files that the agent's model reads. Files reach the mo
 
 `web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 
-`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height.
+`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
 
 With `conversations`, each user of a web page needs their own name, or everybody sees every conversation. `web.run` takes `user` as a function that returns the name for the current page, and `web.chat` and `terminal.run` take the name itself. The name comes from the login, never from something a visitor can type, such as a query parameter. Without `user`, `web.run` keeps conversations only on `127.0.0.1`.
 

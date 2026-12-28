@@ -79,7 +79,7 @@ When the function raises an error, or an argument has a wrong type, the agent re
 It runs in the Python process of the interface:
 
 - **Terminal:** that is the user's own computer.
-- **Web:** that is the server of the page, and not the visitor's browser. Every visitor of the page shares its files and devices.
+- **Web:** that is the server of the page, and not the visitor's browser. Every visitor of the page shares its files and devices. A function that needs time has to be `async`, because every chat waits for one that is not. It can show a message to its user with `ui.notify` of NiceGUI.
 
 ## Runnable Example
 

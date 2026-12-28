@@ -25,11 +25,13 @@ from ag_ui_kit import (
     ScriptedAgent,
     Select,
     Table,
+    frontend_tool,
     terminal,
     web,
 )
 from ag_ui_kit.client.scripted import (
     ask_approval,
+    call_frontend_tool,
     call_tool,
     fail,
     finish_tool,
@@ -39,6 +41,7 @@ from ag_ui_kit.client.scripted import (
     think,
 )
 from ag_ui_kit.models import list_widgets, widget_example
+from ag_ui_kit.web.theme import chart_theme
 
 HOSTILE = (
     "<script>alert(1)</script> <img src=x onerror=alert(2)> "
@@ -61,7 +64,7 @@ def _chat(agent: ScriptedAgent, **options: Any) -> AbstractAsyncContextManager[U
 
 def _send(user: User, text: str) -> None:
     """Write a message and press Enter."""
-    user.find(ui.textarea).type(text).trigger("keydown.enter.exact.prevent")
+    user.find(ui.textarea).type(text).trigger("keydown.enter.exact")
 
 
 def _elements(user: User, kind: type[Any]) -> list[Any]:
@@ -78,9 +81,96 @@ async def test_a_message_is_answered() -> None:
         await user.should_see("Hi")
         await user.should_see(kind=ui.markdown, content="Hello, **Ann**.")
         (box,) = _elements(user, ui.textarea)
-        assert (box.value, box.enabled) == ("", True)
+        assert (box.value, box.enabled, "readonly" in box.props) == ("", True, False)
         (markdown,) = _elements(user, ui.markdown)
         assert "<strong>Ann</strong>" in markdown.props["innerHTML"]
+
+
+async def test_a_long_answer_is_not_drawn_for_each_word(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The server draws the whole answer each time, and other users wait meanwhile."""
+    drawn: list[str] = []
+    original = ui.markdown.set_content
+
+    def set_content(self: ui.markdown, content: str) -> None:
+        drawn.append(content)
+        original(self, content)
+
+    monkeypatch.setattr(ui.markdown, "set_content", set_content)
+    words = " ".join(str(number) for number in range(100))
+    agent = ScriptedAgent([[think(words), say(words)]], delay=0.002)
+    async with _chat(agent) as user:
+        _send(user, "Count")
+        start = asyncio.get_running_loop().time()
+        for _ in range(100):
+            texts = [element.content for element in _elements(user, ui.markdown)]
+            if texts == [words, words]:
+                break
+            await asyncio.sleep(0.02)
+        took = asyncio.get_running_loop().time() - start
+        # Some pieces on the way, and in the end all of it
+        assert 4 < len(drawn) <= 2 * (took / 0.05 + 2)
+        await user.should_see("99")
+        assert texts == [words, words]
+
+
+async def test_a_page_that_goes_draws_nothing_more() -> None:
+    """The timer of a text that still arrives ends with its page."""
+    agent = ScriptedAgent([say("a " * 500)], delay=0.001)
+    channels: list[Any] = []
+    original = web.WebChannel.start
+
+    async def start(self: Any) -> None:
+        channels.append(self)
+        await original(self)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(web.WebChannel, "start", start)
+        async with _chat(agent) as user:
+            _send(user, "Go")
+            async with asyncio.timeout(5):
+                while not channels[0]._late:
+                    await asyncio.sleep(0.001)
+            (view,) = channels[0]._late
+            timer = view.late
+            await channels[0].stop()
+            assert timer.cancelled()
+            assert channels[0]._late == []
+
+
+async def test_the_page_shows_that_the_agent_works() -> None:
+    """The dots are there while a run goes, and the buttons of an answer are not."""
+    go_on = asyncio.Event()
+
+    @frontend_tool
+    async def wait() -> str:
+        """Wait."""
+        await go_on.wait()
+        return "done"
+
+    agent = ScriptedAgent([call_frontend_tool("wait"), say("Ready.")])
+    async with _chat(agent, tools=[wait]) as user:
+
+        def shown() -> tuple[bool, bool]:
+            with user:
+                marked = list(ElementFilter(kind=ui.element))
+                dots = [e for e in ElementFilter(only_visible=True) if _is_dots(e)]
+            return bool(dots), any("agk-busy" in e.classes for e in marked)
+
+        assert shown() == (False, False)
+        _send(user, "Go")
+        await user.should_see("Wait: running")
+        assert shown() == (True, True)
+        go_on.set()
+        await user.should_see("Ready.")
+        await asyncio.sleep(0.05)
+        assert shown() == (False, False)
+
+
+def _is_dots(element: ui.element) -> bool:
+    """Tell whether an element is the sign that the agent works."""
+    return "agk-working" in element.classes
 
 
 async def test_a_suggestion_is_sent() -> None:
@@ -144,7 +234,9 @@ async def test_an_approval_is_answered(
         await user.should_see("Cancel order?")
         await user.should_see("1042")
         await user.should_see("Answer the question above, or press Stop")
-        assert not _elements(user, ui.textarea)[0].enabled
+        # Locked, but not switched off, because it would lose the cursor
+        (box,) = _elements(user, ui.textarea)
+        assert (box.enabled, box.props["readonly"]) == (True, True)
         user.find(kind=ui.button, content=button).click()
         await user.should_see(status)
         await user.should_see("Cancelled." if button == "Approve" else "Kept.")
@@ -178,6 +270,35 @@ async def test_a_component_takes_the_place_of_a_card() -> None:
         await user.should_not_see("Cancel?")
         user.find("Approve").click()
         await user.should_see("Done")
+
+
+async def test_an_element_of_the_application_follows_the_state() -> None:
+    """A function that draws a part of the state runs again when the state changes."""
+    components = ComponentRegistry()
+    components.state("/count")(lambda count: ui.label(f"{count} orders"))
+    script = [[set_state({"count": 3}), say("Three.")], [set_state({"count": 4})]]
+    async with _chat(ScriptedAgent(script), components=components) as user:
+        _send(user, "Go")
+        await user.should_see("3 orders")
+        await user.should_see("Three.")
+        _send(user, "Again")
+        await user.should_see("4 orders")
+        await user.should_not_see("3 orders")
+
+
+async def test_a_chart_gets_the_colours_of_the_chat() -> None:
+    """A chart with a theme of its own keeps it."""
+    components = ComponentRegistry()
+    components.tool("plain")(lambda result: ui.echart({"series": []}))
+    components.tool("own")(lambda result: ui.echart({"series": []}, theme="dark"))
+    script = [call_tool("plain", result=1), call_tool("own", result=1), say("Done.")]
+    async with _chat(ScriptedAgent([script]), components=components) as user:
+        _send(user, "Go")
+        await user.should_see("Done.")
+        plain, own = _elements(user, ui.echart)
+        assert plain.props["theme"] == chart_theme()
+        assert plain.props["renderer"] == "svg"
+        assert own.props["theme"] == "dark"
 
 
 async def test_a_click_carries_the_values_of_its_card() -> None:
@@ -265,6 +386,7 @@ async def test_an_error_is_shown() -> None:
     async with _chat(ScriptedAgent([fail("no model"), say("Better.")])) as user:
         _send(user, "Go")
         await user.should_see("no model")
+        assert "sym_r_error" in [i.props["name"] for i in _elements(user, ui.icon)]
         _send(user, "Again")
         await user.should_see("Better.")
 
@@ -290,6 +412,40 @@ async def test_each_widget_is_drawn(name: str) -> None:
     card = Card.model_validate({"widgets": [payload]})
     async with _open(lambda: web.draw_card(card)) as user:
         await user.should_see(seen[name])
+
+
+async def test_only_a_message_of_the_user_goes_to_the_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An answer does not move the page of a user who reads an earlier part."""
+    shown: list[int] = []
+    monkeypatch.setattr(web.WebChannel, "_show_end", lambda self: shown.append(1))
+    async with _chat(ScriptedAgent([say("Three.")])) as user:
+        _send(user, "Go")
+        await user.should_see("Three.")
+        assert len(shown) == 1
+
+
+async def test_a_column_is_drawn_by_what_it_holds() -> None:
+    """Numbers stand at the right, and only a column of long texts breaks its lines."""
+    rows: list[list[Any]] = [[1041, 3, "word " * 30], [1042, None, ""]]
+    table = Table(columns=["Order", "Days late", "Note"], rows=rows)
+    async with _open(lambda: web.draw_card(Card(widgets=[table]))) as user:
+        (drawn,) = _elements(user, ui.table)
+        assert [(c["align"], c["classes"]) for c in drawn.columns] == [
+            ("left", ""),
+            ("right", "agk-cell-number"),
+            ("left", "agk-cell-long"),
+        ]
+
+
+async def test_only_a_box_with_several_lines_grows() -> None:
+    """A text box of one line keeps its height."""
+    boxes = [Input(id=str(n), label="Note", multiline=bool(n)) for n in range(2)]
+    async with _open(lambda: web.draw_card(Card(widgets=[*boxes]))) as user:
+        # The box with several lines is a kind of the other
+        line, area = _elements(user, ui.input)
+        assert ("autogrow" in line.props, "autogrow" in area.props) == (False, True)
 
 
 async def test_text_of_an_agent_cannot_run_code() -> None:
@@ -367,6 +523,74 @@ async def test_a_reload_keeps_the_conversation(tmp_path: Path) -> None:
         await user.should_not_see("Hello.")
 
 
+async def test_functions_of_the_application_can_use_the_page() -> None:
+    """A front-end tool and `on_error` find the page of their user."""
+
+    @frontend_tool
+    def tell(text: str) -> str:
+        ui.notify(text)
+        return "told"
+
+    @frontend_tool(approval=True)
+    def ask(text: str) -> str:
+        ui.notify(text)
+        return "told"
+
+    agent = ScriptedAgent(
+        [
+            [call_frontend_tool("tell", {"text": "one"})],
+            [call_frontend_tool("ask", {"text": "two"})],
+            fail("no model"),
+        ]
+    )
+    options = {"tools": [tell, ask], "on_error": lambda e: ui.notify(f"three {e}")}
+    async with _chat(agent, **options) as user:
+        _send(user, "Go")
+        await user.should_see("Approve")
+        user.find("Approve").click()
+        await user.should_see("Try again")
+        assert user.notify.messages == ["one", "two", "three no model"]
+
+
+async def test_an_error_of_late_suggestions_finds_the_page() -> None:
+    """They come from a task of their own, which still knows the page of its user."""
+
+    async def suggest(session: ChatSession) -> list[str]:
+        await asyncio.sleep(0)
+        raise ValueError("no ideas")
+
+    options = {"suggestions": suggest, "on_error": lambda e: ui.notify(str(e))}
+    async with _chat(ScriptedAgent([say("Hi.")]), **options) as user:
+        _send(user, "Hello")
+        await user.should_see("Hi.")
+        async with asyncio.timeout(5):
+            while not user.notify.messages:
+                await asyncio.sleep(0.01)
+        assert set(user.notify.messages) == {"no ideas"}
+
+
+async def test_the_browser_tab_has_the_name_of_the_agent(tmp_path: Path) -> None:
+    """Without a title, the tab takes the name as the title bar does."""
+    main = tmp_path / "main.py"
+    main.write_text(
+        "from ag_ui.core import AgentCapabilities, IdentityCapabilities\n"
+        "from ag_ui_kit import ScriptedAgent, web\n"
+        "name = IdentityCapabilities(name='Shop')\n"
+        "from ag_ui_kit.client.scripted import say\n"
+        "agent = ScriptedAgent([say('Hi.')], capabilities=AgentCapabilities(identity=name))\n"
+        "web.run(agent, brand=web.Brand(icon='SA'))\n",
+        encoding="utf-8",
+    )
+    async with user_simulation(main_file=main) as user:
+        page = await user.open("/")
+        await user.should_see("Shop")
+        assert page.title == "Shop"
+        _send(user, "Hello")
+        await user.should_see("Hi.")
+        answer = await user.http_client.get("/")
+        assert "data:image/svg+xml" in answer.text
+
+
 async def test_an_answer_is_rated_and_asked_for_again() -> None:
     """The buttons of an answer reach the application and the agent."""
     seen: list[Any] = []
@@ -419,6 +643,7 @@ async def test_the_texts_are_those_of_the_application() -> None:
     """The box, the greeting and the tool calls take their texts from the labels."""
     labels = Labels(
         welcome="Womit kann ich helfen?",
+        hint="Etwa nach einer Bestellung.",
         placeholder="Nachricht schreiben",
         message="Nachricht",
         tools={"list_orders": "Bestellungen"},
@@ -427,6 +652,7 @@ async def test_the_texts_are_those_of_the_application() -> None:
     agent = ScriptedAgent([call_tool("list_orders", result=1)])
     async with _chat(agent, labels=labels) as user:
         await user.should_see("Womit kann ich helfen?")
+        await user.should_see("Etwa nach einer Bestellung.")
         (box,) = _elements(user, ui.textarea)
         assert box.props["placeholder"] == "Nachricht schreiben"
         assert box.props["aria-label"] == "Nachricht"
@@ -448,6 +674,29 @@ async def test_reasoning_is_folded_under_one_line() -> None:
         await user.should_see(kind=ui.markdown, content="An order is **late**.")
         # An agent that keeps its thoughts to itself has nothing to open
         assert second.props["disable"]
+
+
+async def test_the_result_of_a_call_is_in_its_details() -> None:
+    """Data is JSON with one entry on each line, and a text is as the tool wrote it."""
+    script = [
+        call_tool("find_order", result={"id": 1042}),
+        call_tool("read_note", result="Leave it at the door."),
+    ]
+    async with _chat(ScriptedAgent([script])) as user:
+        _send(user, "Go")
+        await user.should_see("Leave it at the door.")
+        texts = [label.text for label in _elements(user, ui.label)]
+        assert '{\n  "id": 1042\n}' in texts
+        assert "Leave it at the door." in texts
+
+
+async def test_a_question_shows_a_command_in_its_own_order() -> None:
+    """The signs that turn the direction of a text are not on the page."""
+    agent = ScriptedAgent([ask_approval("run", {"command": "delete \u202eknil.on"})])
+    async with _chat(agent) as user:
+        _send(user, "Go")
+        await user.should_see("delete knil.on")
+        assert "\u202e" not in str([e.text for e in _elements(user, ui.label)])
 
 
 async def test_calls_in_a_row_are_one_line() -> None:
@@ -474,6 +723,7 @@ async def test_calls_in_a_row_are_one_line() -> None:
         (line,) = [
             e for e in _elements(user, ui.button) if "agk-group-line" in e.classes
         ]
+        assert "agk-call-done" in line.classes
         _press(line)
         assert folded() == [False] * 4
         assert line.props["aria-expanded"] == "true"

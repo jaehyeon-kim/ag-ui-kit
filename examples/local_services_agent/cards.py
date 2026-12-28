@@ -1,10 +1,12 @@
-"""The cards of the Local Services Agent, which the web page and the terminal both use."""
+"""The cards and texts of the Local Services Agent, which the web page and the terminal both use."""
 
 from typing import Any
 
-from ag_ui_kit import Card, ComponentRegistry, Fields, Header, Table, Text
+from ag_ui_kit import Card, ComponentRegistry, Fields, Header, Labels, Table, Text
 
 cards = ComponentRegistry()
+# The names of the tools say little to a reader who does not know the server
+labels = Labels(tools={"ps": "Look for containers", "up": "Start services"})
 
 
 # --8<-- [start:containers]

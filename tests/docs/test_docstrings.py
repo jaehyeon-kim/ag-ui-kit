@@ -7,8 +7,8 @@ import re
 from docs_helpers import REPO
 
 SOURCE = REPO / "src" / "ag_ui_kit"
-PACKAGES = ["ag_ui_kit", "ag_ui_kit.client", "ag_ui_kit.channels"]
-PACKAGES += ["ag_ui_kit.web", "ag_ui_kit.terminal"]
+PACKAGES = ["ag_ui_kit", "ag_ui_kit.client", "ag_ui_kit.client.items"]
+PACKAGES += ["ag_ui_kit.channels", "ag_ui_kit.web", "ag_ui_kit.terminal"]
 
 
 def _gaps(node, prefix, path, found):

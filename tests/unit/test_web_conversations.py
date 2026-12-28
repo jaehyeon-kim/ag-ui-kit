@@ -142,9 +142,9 @@ async def test_an_open_question_can_be_left(store: ConversationStore) -> None:
         await user.should_see("New conversation")
         await chats[0].send("Refund")
         (box,) = _find(user, ui.textarea, "Message")
-        assert not box.enabled
+        assert "readonly" in box.props
         user.find("New conversation").click()
-        await _until(lambda: bool(box.enabled))
+        await _until(lambda: "readonly" not in box.props)
 
 
 async def test_a_long_list_comes_in_parts(store: ConversationStore) -> None:
@@ -201,8 +201,8 @@ async def test_the_name_of_a_user() -> None:
     assert await web_app._name_of(None) == ""
     assert await web_app._name_of(ann) == "ann"
     assert await web_app._name_of(lambda: 7) == "7"
-    for nobody in (None, ""):
-        assert await web_app._name_of(lambda name=nobody: name) is None
+    for nobody in (lambda: None, lambda: ""):
+        assert await web_app._name_of(nobody) is None
 
 
 async def test_a_message_is_changed() -> None:
@@ -222,7 +222,7 @@ async def test_a_message_is_changed() -> None:
         _press(user, "Edit")
         (box,) = _find(user, ui.textarea, "Edit")
         box.value = "Changed"
-        _on(user, box).trigger("keydown.enter.exact.prevent")
+        _on(user, box).trigger("keydown.enter.exact")
         await _until(
             lambda: chats[0].status == "idle" and "Changed" in _asked(chats[0])
         )
@@ -241,10 +241,10 @@ async def test_a_message_waits_on_the_page() -> None:
     async with _open(lambda: chats.append(web.chat(agent))) as user:
         await user.should_see(kind=ui.textarea)
         (box,) = _find(user, ui.textarea, "Message")
-        user.find(ui.textarea).type("One").trigger("keydown.enter.exact.prevent")
+        user.find(ui.textarea).type("One").trigger("keydown.enter.exact")
         await _until(lambda: chats[0].status == "running" and bool(agent.inputs))
-        assert box.enabled
-        user.find(ui.textarea).type("Two").trigger("keydown.enter.exact.prevent")
+        assert "readonly" not in box.props
+        user.find(ui.textarea).type("Two").trigger("keydown.enter.exact")
         await user.should_see("Sent when the agent is done")
         (line,) = _find(user, ui.label, "agk-waiting-text")
         assert (line.text, box.value) == ("Two", "")
@@ -253,7 +253,7 @@ async def test_a_message_waits_on_the_page() -> None:
         _on(user, edit).click()
         await _until(lambda: box.value == "Two")
         assert chats[0].waiting == []
-        user.find(ui.textarea).type("!").trigger("keydown.enter.exact.prevent")
+        user.find(ui.textarea).type("!").trigger("keydown.enter.exact")
         await user.should_see("Two!")
         box.value = "half a"
         await _until(lambda: chats[0].status == "idle")

@@ -369,7 +369,7 @@ WEB = {
         _guide("front-end-tools"), ("Print the label of order 1042.", "Approve"), 530
     ),
     "shared-state": WebScene(
-        _guide("shared-state"), ("Which orders are late?", "Cancel order 1042"), 620
+        _guide("shared-state"), ("Which orders are late?", "Cancel order 1042"), 660
     ),
     "shop-assistant": WebScene(
         _example("shop_assistant", "Shop Assistant"),
@@ -384,12 +384,12 @@ WEB = {
     "simulation-agent": WebScene(
         _example("simulation_agent", "Simulation Agent"),
         ("How long does an order wait",),
-        740,
+        920,
     ),
     "local-services-agent": WebScene(
         _example("local_services_agent", "Local Services Agent"),
         ("Is Kafka running?", "Approve"),
-        740,
+        940,
     ),
 }
 
@@ -732,17 +732,17 @@ TERMINAL = {
     "shop-operations": TerminalScene(
         _example("shop_operations", "Shop Operations", "terminal"),
         ("Send an hour of orders", "Approve"),
-        36,
+        56,
     ),
     "simulation-agent": TerminalScene(
         _example("simulation_agent", "Simulation Agent", "terminal"),
         ("How long does an order wait",),
-        36,
+        40,
     ),
     "local-services-agent": TerminalScene(
         _example("local_services_agent", "Local Services Agent", "terminal"),
         ("Is Kafka running?", "Approve"),
-        36,
+        44,
     ),
 }
 
@@ -892,10 +892,10 @@ def main(names: list[str]) -> None:
     sys.path[:0] = [str(REPO), str(REPO / "tests" / "docs")]
     if not names or STILL.stem in names:
         asyncio.run(_own_colors())
-    for name in names or scenes:
-        if name == STILL.stem:
+    # The web ones come first, because this process keeps the agents of the terminal ones
+    for name, (record, subject) in scenes.items():
+        if names and name not in names:
             continue
-        record, subject = scenes[name]
         save(name, asyncio.run(record(subject)))
 
 

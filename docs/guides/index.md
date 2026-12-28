@@ -13,6 +13,7 @@ Each guide does one task on the Shop Assistant, an agent that lists the orders o
 | [Several Agents](several-agents.md) | a choice of agents, and the work of sub-agents under their names |
 | [Attachments](attachments.md) | photos and PDF files with a message, within limits |
 | [Web Channel](web-channel.md) | the chat inside a NiceGUI page, with a chart |
+| [Your Own Style](your-own-style.md) | the colours, the logo and the parts of your application in the web chat |
 | [Terminal Channel](terminal-channel.md) | the chat in a Textual app, with a chart, and `ag-ui-kit run` |
 | [Test an Interface](test-an-interface.md) | tests without a model, and the event that breaks a rule |
 

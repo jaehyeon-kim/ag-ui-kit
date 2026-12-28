@@ -492,7 +492,7 @@ class GroupLine(FoldLine):
 class TerminalChannel(Channel):
     """Draws a chat in a Textual app. The app mounts `view` and passes its clicks on."""
 
-    capabilities = ChannelCapabilities(live=True, streams=True, edits=True)
+    capabilities = ChannelCapabilities(streams=True, edits=True)
 
     def __init__(
         self,
