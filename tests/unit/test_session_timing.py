@@ -803,6 +803,142 @@ async def test_a_slow_agent_does_not_hold_the_other_one_up(
     starting.cancel()
 
 
+async def test_a_stop_ends_the_wait_for_a_new_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The chosen agent stays silent, and the user can stop, write to it and go back."""
+    gate = _Gate()
+    silent = ScriptedAgent([say("Hello.")])
+
+    async def wait() -> None:
+        await gate()
+
+    monkeypatch.setattr(silent, "get_capabilities", wait)
+    session = ChatSession({"Quick": ScriptedAgent([]), "Silent": silent})
+    await session.start()
+    listener = _Listener()
+    session.add_listener(listener)
+    choosing = asyncio.create_task(session.choose_agent("Silent"))
+    await _within(gate.reached.wait())
+    # The page shows the button that stops
+    assert listener.heard == ["running"]
+    await _within(session.stop())
+    await _within(choosing)
+    assert (session.status, session.agent_name) == ("idle", "Silent")
+    await _within(session.choose_agent("Quick"))
+    gate.go.set()
+    await _within(session.choose_agent("Silent"))
+    await _within(session.send("Hi"))
+    assert len(silent.inputs) == 1
+
+
+async def test_a_silent_agent_does_not_hold_the_chat(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """After a few seconds the chat goes on without the capabilities."""
+    monkeypatch.setattr("ag_ui_kit.client.session.CAPABILITIES_TIMEOUT", 0.05)
+    silent = ScriptedAgent([say("Hello.")])
+    monkeypatch.setattr(silent, "get_capabilities", _Gate())
+    session = ChatSession({"Quick": ScriptedAgent([]), "Silent": silent})
+    await _within(session.choose_agent("Silent"))
+    await _within(session.send("Hi"))
+    assert (session.status, len(silent.inputs)) == ("idle", 1)
+    assert caplog.text.count("did not say within 0.05 seconds") == 1
+
+
+class _Taker(_Listener):
+    """Takes what waits when the thread changed, as both channels do."""
+
+    def __init__(self, session: ChatSession) -> None:
+        super().__init__()
+        self._session, self._thread_id = session, session.thread_id
+        self.box: list[str] = []
+
+    async def status_changed(self, status: str, suggestions: list[str]) -> None:
+        is_other = self._thread_id != self._session.thread_id
+        self._thread_id = self._session.thread_id
+        if self._session.waiting and (status == "idle" or is_other):
+            self.box.append(self._session.take_waiting().text)
+
+
+async def test_a_waiting_file_is_not_sent_and_given_back(tmp_path: Path) -> None:
+    """Another program changes the conversation, so this one goes on as a copy."""
+    gate = _Gate()
+    path = tmp_path / "chats.db"
+    script = [call_frontend_tool("slow"), say("One."), say("Two.")]
+    session = ChatSession(
+        ScriptedAgent(script),
+        tools=[frontend_tool(gate.__call__, name="slow")],
+        conversations=ConversationStore(path),
+        attachments=Attachments(),
+    )
+    channel = _Taker(session)
+    session.add_listener(channel)
+    sending = asyncio.create_task(session.send("First"))
+    await _within(gate.reached.wait())
+    note = Attachment(name="note.txt", media_type="text/plain", data=b"hi")
+    await session.send_later("Second", [note])
+    other = ChatSession(
+        ScriptedAgent([say("Hi.")]), conversations=ConversationStore(path)
+    )
+    await other.open(session.thread_id)
+    await other.send("From the other program")
+    gate.go.set()
+    await _within(sending)
+    assert session.thread_id != other.thread_id
+    sent = [i.text for i in session.items if isinstance(i, MessageItem)]
+    assert (sent.count("Second"), channel.box, session.waiting) == (1, [], [])
+
+
+async def test_a_message_that_was_taken_back_is_not_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user takes it back while the session reads the file, and the next one goes out."""
+    store = ConversationStore(tmp_path / "chats.db")
+    agent = ScriptedAgent([say("Hi.")], repeat=True)
+    session = ChatSession(agent, conversations=store)
+    await session.send("One")
+    reached, go, load = threading.Event(), threading.Event(), store.load
+
+    def slow(*arguments: Any, **options: Any) -> Any:
+        reached.set()
+        go.wait(5)
+        return load(*arguments, **options)
+
+    monkeypatch.setattr(store, "load", slow)
+    sending = asyncio.create_task(session.enter("Two"))
+    await _until(reached.is_set)
+    await session.enter("Three")
+    await session.take_back(session.waiting[0].id)
+    go.set()
+    await _within(sending)
+    sent = [i.text for i in session.items if getattr(i, "role", "") == "user"]  # type: ignore[attr-defined]
+    assert (sent, session.status, session.waiting) == (["One", "Three"], "idle", [])
+
+
+async def test_a_closed_chat_asks_for_no_suggestions() -> None:
+    """The page closes during a run, whose end would ask a model for the next ones."""
+    gate = _Gate()
+    asked: list[str] = []
+
+    async def suggest(session: ChatSession) -> list[str]:
+        asked.append(session.status)
+        return ["Next"]
+
+    session = ChatSession(
+        ScriptedAgent([call_frontend_tool("slow"), say("Hi.")]),
+        tools=[frontend_tool(gate.__call__, name="slow")],
+        suggestions=suggest,
+    )
+    sending = asyncio.create_task(session.send("Go"))
+    await _within(gate.reached.wait())
+    asked.clear()
+    await _within(session.close())
+    await _within(sending)
+    await asyncio.sleep(0)
+    assert (asked, session._suggesting) == ([], None)
+
+
 async def test_a_refused_run_leaves_a_chat_that_works() -> None:
     """The agent refuses the run, and a second try does not send the answers twice."""
     agent = ScriptedAgent(

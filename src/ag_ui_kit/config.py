@@ -48,5 +48,9 @@ MAX_SUBAGENT_DEPTH = 4
 """Sub-agents that a chat shows one inside the other. A deeper one stands beside the last of
 them, because a narrow window has no room to indent it further."""
 
+CAPABILITIES_TIMEOUT = 5.0
+"""Seconds an agent has to say what it supports. The first message waits for it, and a chat
+works without it."""
+
 DEFAULT_TITLE = "Chat"
 """Title of a chat whose agent and options name none."""
