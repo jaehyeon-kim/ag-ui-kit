@@ -2,6 +2,7 @@
 
 import json
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +72,17 @@ def _drawn(
     shown = Interfaces(options or A2UI(), Labels())
     shown.apply(_surface(*components, **more))
     return shown
+
+
+def _same(events: list[Any], _: Any) -> list[Any]:
+    """Return the events of a step, whatever the run is."""
+    return events
+
+
+def _first(card: Card | None) -> Any:
+    """Return the first widget of a card, whose kind the test knows."""
+    assert card is not None
+    return card.widgets[0]
 
 
 def _widgets(*components: dict[str, Any], **more: Any) -> list[Any]:
@@ -152,7 +164,7 @@ def _recorded(name: str) -> list[Step]:
             for event in (run["events"] if isinstance(run, dict) else run)
             if event["type"] not in ("RUN_STARTED", "RUN_FINISHED")
         ]
-        steps.append(Step(lambda _, events=events: events))
+        steps.append(Step(partial(_same, events)))
     return steps
 
 
@@ -373,9 +385,7 @@ def test_an_agent_cannot_write_what_the_user_typed() -> None:
     """Only a saved chat holds such a change."""
     shown = _drawn(_root("TextField", label="Name"))
     shown.apply([{"userInput": {"surfaceId": "s", "id": _id("root"), "value": "x"}}])
-    card = shown.draw()
-    assert card is not None
-    assert card.widgets[0].value == ""
+    assert _first(shown.draw()).value == ""
 
 
 def test_a_typed_value_stays_when_an_earlier_interface_goes() -> None:
@@ -500,11 +510,10 @@ async def test_any_agent_can_draw_with_the_tool() -> None:
     )
     session = ChatSession(agent, a2ui=A2UI(tool=True))
     await session.send("Draw")
-    assert [tool.name for tool in agent.inputs[0].tools] == ["render_a2ui"]
+    assert [tool.name for tool in agent.inputs[0].tools or ()] == ["render_a2ui"]
     assert 'no component has the id \\"root\\"' in agent.inputs[1].model_dump_json()
     (item,) = _interfaces(session)
-    assert item.card is not None
-    assert item.card.widgets[0].text == "Hello"
+    assert _first(item.card).text == "Hello"
 
 
 async def test_the_result_of_a_tool_is_drawn_once() -> None:
@@ -791,11 +800,12 @@ async def test_a_refused_interface_says_why() -> None:
     session = ChatSession(ScriptedAgent([_show(*many), say("Sorry.")]), a2ui=A2UI())
     await session.send("Go")
     (item,) = _interfaces(session)
-    assert item.card is not None
-    assert "more than 1000 components" in item.card.widgets[0].text
+    assert "more than 1000 components" in _first(item.card).text
     assert item.data == {"status": "refused"}
     await session.send("Again")
-    assert session.items[-1].text == "Sorry."
+    last = session.items[-1]
+    assert isinstance(last, MessageItem)
+    assert last.text == "Sorry."
 
 
 def test_a_deep_json_text_is_no_interface() -> None:

@@ -9,6 +9,7 @@ import json
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from importlib.resources import files
 from typing import Any
 
@@ -17,6 +18,7 @@ from nicegui import ElementFilter, ui
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import AppRequest, Apps, ChatSession, ScriptedAgent, web
+from ag_ui_kit.client.items import MessageItem
 from ag_ui_kit.client.scripted import Step, say, show_activity
 from ag_ui_kit.web.pages import connection_list, content_policy
 
@@ -253,8 +255,13 @@ async def test_a_message_is_sent_after_a_yes() -> None:
         assert len(session.messages) == 2
         browser.press("Send")
         assert await browser.answer(1) == ({}, None)
-        await _until(lambda: session.items[-1].text == "Thank you.")
-        assert shown in [item.text for item in session.items if item.kind == "message"]
+
+        def texts() -> list[str]:
+            items = session.items
+            return [item.text for item in items if isinstance(item, MessageItem)]
+
+        await _until(lambda: texts()[-1] == "Thank you.")
+        assert shown in texts()
 
 
 @pytest.mark.parametrize(
@@ -294,7 +301,7 @@ async def test_the_browser_watches_the_button_that_agrees() -> None:
             browser.ask(key, method, params)
             await _until(lambda: bool(browser.question()))
             (button,) = browser.find("agk-app-yes", ui.button)
-            await _until(lambda button=button: str(button.id) in watched)
+            await _until(partial(watched.__contains__, str(button.id)))
             # The text can be scrolled with the keys
             (words,) = browser.find("agk-app-words", ui.label)
             assert words.props["tabindex"] == "0"
