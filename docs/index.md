@@ -55,6 +55,7 @@ def orders(rows: list[dict[str, Any]]) -> Card:
 - **Shared state:** a card follows the agent's state and changes in place.
 - **Approvals:** the agent waits until the user presses Approve or Deny.
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs.
+- **Conversations and files:** the chat keeps [conversations](guides/conversations.md), takes [photos and documents](guides/attachments.md), and lets the user choose between [several agents](guides/several-agents.md).
 - **Checks:** `ag-ui-kit check` finds the event that breaks a rule of AG-UI, and scripted agents test an interface without a model.
 
 ## Where to Start
