@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -12,6 +14,7 @@ from typing import Any
 from nicegui import ui
 
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Interaction
+from ag_ui_kit.client.interrupts import in_order
 from ag_ui_kit.client.items import (
     ApprovalItem,
     Item,
@@ -46,6 +49,12 @@ _GO_TO_END = """(event) => agk.end(
     event.currentTarget.parentElement.querySelector(".agk-area"))"""
 
 
+# An answer is drawn as a whole each time, on the server that all users share. So a new piece
+# waits for the ones that follow it, longer when the answer takes longer to draw.
+_DRAW_EVERY = 0.05
+_DRAW_SHARE = 0.1
+
+
 @dataclass
 class _Action:
     """What the user did on a card, before it is read as an interaction."""
@@ -65,6 +74,10 @@ class _View:
     actions: ui.row | None = None
     title: ui.label | None = None
     """The words of the line that says how long the agent thought."""
+    late: asyncio.TimerHandle | None = None
+    """Draws the pieces of text that arrived since the last time."""
+    cost: float = 0
+    """The seconds that the text took to draw the last time."""
     drawn: Any = field(default=None)
     """What the view shows now. An equal item is not drawn again, so that a text the user is
     typing into a card stays."""
@@ -84,7 +97,7 @@ class _Group:
 class WebChannel(Channel):
     """Draws the items of a chat into the current place of a NiceGUI page."""
 
-    capabilities = ChannelCapabilities(live=True, streams=True, edits=True)
+    capabilities = ChannelCapabilities(streams=True, edits=True)
 
     def __init__(
         self,
@@ -119,6 +132,7 @@ class WebChannel(Channel):
         # By the id of a tool call, and by that of the first call of a group
         self._tools: dict[str, _View] = {}
         self._groups: dict[str, _Group] = {}
+        self._late: list[_View] = []
         self._area: ui.element | None = None
         self._list: ui.column | None = None
         self._working: ui.element | None = None
@@ -150,6 +164,8 @@ class WebChannel(Channel):
 
     async def stop(self) -> None:
         """Let go of the page. Its elements go with the page."""
+        for view in list(self._late):
+            self._forget_text(view)
         self._area = self._list = self._working = None
 
     def render(self, card: Card) -> ui.card:
@@ -191,11 +207,10 @@ class WebChannel(Channel):
             ref: The view of the item.
             item: The item as it is now.
         """
-        if isinstance(item, MessageItem) and ref.markdown is not None:
-            ref.markdown.set_content(prepare(item.text))
-            self._show_actions(ref, item)
-        elif isinstance(item, ReasoningItem) and ref.title is not None:
-            self._show_thought(ref, item)
+        if isinstance(item, MessageItem | ReasoningItem) and ref.markdown is not None:
+            self._draw_text(ref, item)
+            if isinstance(item, MessageItem):
+                self._show_actions(ref, item)
         else:
             self._draw(ref, item)
             self._show_groups()
@@ -203,17 +218,18 @@ class WebChannel(Channel):
     async def stream(
         self, ref: _View, item: MessageItem | ReasoningItem, delta: str
     ) -> None:
-        """Show the text of a message or of reasoning up to now.
+        """Show the text of a message or of reasoning up to now, or a moment later.
 
         Args:
             ref: The view of the item.
             item: The message or the reasoning.
             delta: The new piece, which the text holds already.
         """
-        if isinstance(item, ReasoningItem):
-            self._show_thought(ref, item)
-        elif ref.markdown is not None:
-            ref.markdown.set_content(prepare(item.text))
+        if ref.markdown is not None and ref.late is None:
+            wait = max(_DRAW_EVERY, ref.cost / _DRAW_SHARE)
+            loop = asyncio.get_running_loop()
+            ref.late = loop.call_later(wait, self._draw_text, ref, item)
+            self._late.append(ref)
 
     async def delete(self, ref: _View) -> None:
         """Remove an item from the page.
@@ -221,6 +237,7 @@ class WebChannel(Channel):
         Args:
             ref: The view of the item.
         """
+        self._forget_text(ref)
         ref.element.delete()
         self._tools = {
             key: view for key, view in self._tools.items() if view is not ref
@@ -316,6 +333,23 @@ class WebChannel(Channel):
         view.actions.clear()
         with view.actions:
             self._draw_actions(item)
+
+    def _draw_text(self, view: _View, item: MessageItem | ReasoningItem) -> None:
+        """Draw the text of an item as it is now."""
+        self._forget_text(view)
+        start = time.perf_counter()
+        if isinstance(item, ReasoningItem):
+            self._show_thought(view, item)
+        elif view.markdown is not None:
+            view.markdown.set_content(prepare(item.text))
+        view.cost = time.perf_counter() - start
+
+    def _forget_text(self, view: _View) -> None:
+        """Draw no late piece of text, because all of it is drawn or its place is gone."""
+        if view.late is not None:
+            view.late.cancel()
+            view.late = None
+            self._late.remove(view)
 
     def _draw_reasoning(self, view: _View, item: ReasoningItem) -> None:
         """Draw what the agent thinks as one line that opens to its thoughts."""
@@ -479,7 +513,7 @@ def _draw_tool(item: ToolItem, labels: Labels) -> None:
 def _draw_code(title: str, text: str) -> None:
     """Draw a text as it is, under a title."""
     ui.label(title).classes("agk-detail-title")
-    ui.label(text).classes("agk-detail")
+    ui.label(in_order(text)).classes("agk-detail")
 
 
 def _as_lines(value: Any) -> str:

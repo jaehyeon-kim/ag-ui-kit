@@ -73,6 +73,7 @@ The steps come from `ag_ui_kit.client.scripted`:
 | Step | What the agent does |
 |---|---|
 | `say(text)` | streams a text |
+| `think(text)` | streams what it thinks before it answers |
 | `call_tool(name, arguments, result=...)` | calls its own tool and returns the result |
 | `ask_approval(name, arguments)` | calls a tool that waits for the user; ends the run |
 | `finish_tool(result)` | returns the result of the call that the user approved, in the next run |

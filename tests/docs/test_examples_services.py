@@ -149,8 +149,12 @@ async def test_operations_do_nothing_after_deny(odctl, desflow):
 
 
 async def test_the_page_shows_the_start_of_kafka(odctl):
-    cards = services_cards.cards
-    app = ChatApp(served(services), cards=cards, suggestions=[KAFKA_QUESTION])
+    app = ChatApp(
+        served(services),
+        cards=services_cards.cards,
+        labels=services_cards.labels,
+        suggestions=[KAFKA_QUESTION],
+    )
     output = (await screens(app, [KAFKA_QUESTION, "Approve"]))[-1]
     assert_on_page("examples/local-services-agent.md", "local-services-agent", output)
 

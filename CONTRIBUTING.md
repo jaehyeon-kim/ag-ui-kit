@@ -54,7 +54,7 @@ Run the tests of the package in full once before you push or open a pull request
 
 ## Add a Channel
 
-A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a folder of its own with an extra of its own. It draws an item, changes it in place, and turns what the user did into an `Interaction`. `ChannelCapabilities` states what the place cannot do, and `Delivery` then leaves it out. Add the folder to the layers in `pyproject.toml` and to the drawing in `ARCHITECTURE.md`, and add a check to `scripts/install_checks/`.
+A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a folder of its own with an extra of its own. It draws an item, changes it in place, and turns what the user did into an `Interaction`. `ChannelCapabilities` states what the place can do: without `streams` or `edits`, `Delivery` leaves out those changes. Add the folder to the layers in `pyproject.toml` and to the drawing in `ARCHITECTURE.md`, and add a check to `scripts/install_checks/`.
 
 ## Write the Docs
 

@@ -26,7 +26,7 @@ The agent and the interface are two programs. Between them is AG-UI: the interfa
 ```
 
 - `ChatSession`: one conversation. It posts the runs, keeps the messages and the shared state, runs front-end tools, and holds the approvals that wait. `session.items` is what the screen shows, from top to bottom. It imports no toolkit, so a test uses it without a screen.
-- `Delivery`: tells one channel about each change of an item, one at a time. It leaves out what the channel cannot do, as `ChannelCapabilities` states it.
+- `Delivery`: tells one channel about each change of an item, one at a time. For a channel without `streams` or `edits` in its `ChannelCapabilities`, it leaves out those changes.
 - `WebChannel`, `ChatApp`: draw an item as elements of NiceGUI or widgets of Textual, change it in place, and turn a click back into an `Interaction`.
 - `HttpAgent`: an agent behind an address. `ScriptedAgent` has the same two methods and plays fixed steps, for tests and for trying an interface.
 

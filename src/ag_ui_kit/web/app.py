@@ -22,7 +22,7 @@ from ag_ui_kit.client.session import (
     Status,
     Suggestions,
 )
-from ag_ui_kit.web.brand import Brand, address
+from ag_ui_kit.web.brand import Brand, address, favicon
 from ag_ui_kit.web.channel import WebChannel
 from ag_ui_kit.web.theme import Theme, load_styles
 
@@ -35,6 +35,13 @@ Parts = Mapping[Part, Callable[[ChatSession], Any]]
 Layout = Literal["inline", "sidebar", "popup"]
 """Where `chat` stands: in its place on the page, at the side of the window, or above a button
 in its corner."""
+
+_SEND = """(event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    emit();
+}"""
+"""Enter sends, unless it only picks a word of an input method, as for Korean or Japanese."""
 
 _SESSION = "ag_ui_kit_session"
 """Where a browser tab keeps its conversation, so that it survives a reload of the page."""
@@ -132,7 +139,7 @@ def run(
         ui.query(".nicegui-content").classes("p-0")
         with ui.element("div").classes(f"{look.classes()} agk-page") as place:
             place.style.update(look.variables())
-            _Chat(session, look, signs, parts or {})
+            _Chat(session, look, signs, parts or {}, names_page=title is None)
 
     ui.run(
         page,
@@ -140,7 +147,7 @@ def run(
         port=port,
         show=show,
         title=title or "Chat",
-        favicon=signs.icon,
+        favicon=favicon(signs),
         dark={"light": False, "dark": True, "system": None}[look.mode],
         reload=False,
     )
@@ -252,12 +259,14 @@ class _Chat:
         parts: Parts,
         *,
         on_close: Callable[[], None] | None = None,
+        names_page: bool = False,
     ) -> None:
         """Draw the chat at the current place of the page and follow the session."""
         self._session = session
         self._brand = brand
         self._parts = parts
         self._labels = session.labels
+        self._names_page = names_page
         unknown = sorted(set(parts) - set(get_args(Part)))
         if unknown:
             raise ValueError(f"parts has {unknown[0]!r}. Use title, welcome or footer")
@@ -294,6 +303,8 @@ class _Chat:
                 if "footer" in parts:
                     with ui.column().classes("agk-footer agk-small"):
                         self._draw_part("footer", lambda: None)
+        # NiceGUI finds the page of a `ui.notify` by the element that a task works in
+        session._inside = lambda: self._root
         client = ui.context.client
         client.on_delete(self._delivery.stop)
         # NiceGUI runs a script without pages once before it starts, and again for each visit
@@ -374,7 +385,7 @@ class _Chat:
                 .classes("agk-box")
                 .props("borderless dense autogrow rows=1")
                 # Shift and Enter together start a new line
-                .on("keydown.enter.exact.prevent", self._send)
+                .on("keydown.enter.exact", self._send, js_handler=_SEND)
             )
             self._box.props["aria-label"] = self._labels.message
             look = "agk-button-primary agk-send"
@@ -416,6 +427,8 @@ class _Chat:
         # The agent may give its name with its capabilities
         if self._title is not None:
             self._title.set_text(self._session.title)
+        if self._names_page:
+            ui.page_title(self._session.title)
         texts = {
             "idle": "",
             "running": self._labels.working,
@@ -426,7 +439,11 @@ class _Chat:
         _switch(self._status, "agk-hidden", on=status == "running")
         is_empty = status == "idle" and not self._session.items
         _switch(self._root, "agk-empty", on=is_empty)
-        self._box.set_enabled(status == "idle")
+        # A box that is switched off loses the cursor, and the user would click it each time
+        locked = status != "idle"
+        self._box.props(
+            add="readonly" if locked else "", remove="" if locked else "readonly"
+        )
         self._send_button.set_visibility(status == "idle")
         self._stop_button.set_visibility(status != "idle")
         self._suggestions.clear()

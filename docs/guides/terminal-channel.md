@@ -86,11 +86,13 @@ if __name__ == "__main__":
   The peak was at 3 pm.
 ```
 
+An error in the function is caught, and the card, or else the line of the tool call, takes the widget's place. An error in the `compose` or `render` of the widget itself ends the chat.
+
 A picture in a card appears as its description and its address, because many terminals cannot draw pictures.
 
 ## Your Own Style
 
-`theme` takes a [theme of Textual](https://textual.textualize.io/guide/design/), which is `Theme` in `textual.theme`, or a dark and a light one that Ctrl+T switches between. Only `primary` is needed, and the other colours come from ag-ui-kit. `labels` holds the words of the chat, and `parts` draws a part of it:
+`theme` takes a [theme of Textual](https://textual.textualize.io/guide/design/), which is `Theme` in `textual.theme`, or a dark and a light one that Ctrl+T switches between. Only `name` and `primary` are needed, and the other colours come from ag-ui-kit. `labels` holds the words of the chat, and `parts` draws a part of it:
 
 ```python title="docs/snippets/terminal-channel/own_style.py:style"
 themes = [
@@ -144,7 +146,7 @@ if __name__ == "__main__":
 
 ## Runnable Example
 
-[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/example.py) holds the chart, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_style.py) the chat of the shop. Run the first one and press the suggestion to see the output above:
+[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/example.py) holds the chart, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_style.py) the chat of the shop. [`docs/snippets/terminal-channel/own_app.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_app.py) holds the app with a key of its own. Run the first one and press the suggestion to see the output above:
 
 ```bash
 uv run --all-extras python docs/snippets/terminal-channel/example.py

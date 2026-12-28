@@ -85,7 +85,7 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 | `cards`, `components` | the two registries above |
 | `suggestions` | messages to offer as buttons, or a function of the session that returns them |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
-| `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process |
+| `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process; make a slow one `async`, or every chat of a web page waits for it |
 | `actions` | functions for the clicks, by the id of the button |
 | `state` | the shared state to start from |
 | `headers` | headers for every request to the agent, such as an authorization; read a secret from the environment |
@@ -97,7 +97,7 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 
 `web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 
-`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height.
+`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
 
 ## Approvals
 

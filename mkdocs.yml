@@ -131,6 +131,7 @@ nav:
       - Approvals: guides/approvals.md
       - Front-End Tools: guides/front-end-tools.md
       - Web Channel: guides/web-channel.md
+      - Your Own Style: guides/your-own-style.md
       - Terminal Channel: guides/terminal-channel.md
       - Test an Interface: guides/test-an-interface.md
   - Examples:

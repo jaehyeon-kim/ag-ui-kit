@@ -5,11 +5,12 @@ import os
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any, ClassVar, Literal, get_args
 
 from textual import events, on
 from textual.app import App, ComposeResult
-from textual.containers import VerticalGroup
+from textual.binding import Binding, BindingType
+from textual.containers import HorizontalGroup, VerticalGroup
 from textual.message import Message
 from textual.theme import Theme
 from textual.timer import Timer
@@ -49,6 +50,7 @@ Parts = Mapping[Part, Callable[[ChatSession], Widget]]
 _MOST_ACTIONS = 9
 """How many actions of an answer the keys 1 to 9 can start."""
 _STOP_KEY = "Escape"
+_QUIT_KEY = "Ctrl+Q"
 _FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 
@@ -56,32 +58,32 @@ class _Suggestion(Button):
     """A message that the user sends with one click."""
 
     def __init__(self, text: str) -> None:
-        super().__init__(content(f"› {text}"), compact=True)
+        super().__init__(content(text), compact=True)
         self.text = text
+
+
+class _SuggestionLine(HorizontalGroup):
+    """A suggestion with its sign, below which no second line starts."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(Static("›", classes="sign"), _Suggestion(text))
 
 
 class MessageBox(TextArea):
     """The box for a message, which keeps the lines of a pasted text."""
 
+    # A message has a few lines, so these keys move through the chat
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("pageup", "app.scroll_chat('up')", show=False),
+        Binding("pagedown", "app.scroll_chat('down')", show=False),
+    ]
+
     class Submitted(Message):
         """The user pressed Enter."""
 
-    class Scrolled(Message):
-        """The user wants to see an earlier or a later part of the chat."""
-
-        def __init__(self, up: bool) -> None:
-            """
-            Hold the direction.
-
-            Args:
-                up (bool): Whether to go to the earlier part.
-            """
-            super().__init__()
-            self.up = up
-
     def on_key(self, event: events.Key) -> None:
         """
-        Send with Enter, start a new line with Ctrl+J, and scroll the chat by pages.
+        Send with Enter, and start a new line with Ctrl+J.
 
         Args:
             event (events.Key): The key that the user pressed.
@@ -94,11 +96,6 @@ class MessageBox(TextArea):
             event.prevent_default()
             event.stop()
             self.insert("\n")
-        elif event.key in ("pageup", "pagedown"):
-            # A message has a few lines, so these keys move through the chat
-            event.prevent_default()
-            event.stop()
-            self.post_message(self.Scrolled(event.key == "pageup"))
 
 
 class _KeyLine(Footer):
@@ -247,6 +244,9 @@ class ChatApp(App[None]):
             ("ctrl+q", "quit", labels.quit),
         ):
             self._bindings.bind(key, action, plain(text), priority=key == "ctrl+q")
+        # While the agent works or waits, nothing else has the focus and takes them
+        for key, way in (("pageup", "up"), ("pagedown", "down")):
+            self._bindings.bind(key, f"scroll_chat('{way}')", show=False)
 
     def compose(self) -> ComposeResult:
         """
@@ -313,7 +313,7 @@ class ChatApp(App[None]):
         bar = self.query_one("#suggestions")
         await bar.remove_children()
         if event.status == "idle":
-            await bar.mount_all([_Suggestion(text) for text in event.suggestions])
+            await bar.mount_all([_SuggestionLine(text) for text in event.suggestions])
 
     def _show_title(self) -> None:
         # The agent may give its name with its capabilities
@@ -411,12 +411,32 @@ class ChatApp(App[None]):
     def _ask_session(self, event: Conversation.Asked) -> None:
         self._do(event.work())
 
-    @on(MessageBox.Scrolled)
-    def _scroll_chat(self, event: MessageBox.Scrolled) -> None:
-        if event.up:
+    def action_scroll_chat(self, way: Literal["up", "down"]) -> None:
+        """
+        Go one page through the chat.
+
+        Args:
+            way (Literal["up", "down"]): Up to the earlier part, down to the later one.
+        """
+        if way == "up":
             self.channel.view.scroll_page_up()
         else:
             self.channel.view.scroll_page_down()
+
+    def action_focus_next(self) -> None:
+        """Go to the next control. The first one is in the question that waits."""
+        if self.focused is None and self.session.status == "waiting":
+            for question in self.query(".item.approval.-open").results(ItemView):
+                for control in question.query("*"):
+                    if control.focusable:
+                        control.focus()
+                        return
+        super().action_focus_next()
+
+    def action_help_quit(self) -> None:
+        """Say which key quits, because Ctrl+C does not."""
+        text = fill(self.labels.press_to_quit, key=_QUIT_KEY)
+        self.notify(plain(text), markup=False)
 
     def action_retry(self) -> None:
         """Start the run again that ended with an error."""
@@ -453,6 +473,9 @@ class ChatApp(App[None]):
             except AgUiKitError as error:
                 self.notify(plain(str(error)), severity="warning", markup=False)
             except Exception as error:  # noqa: BLE001 - code of the application
+                if not self.is_running or not self.channel.view.is_attached:
+                    # The user quit during a run, and its last items have no place
+                    return
                 _log.exception("an action of the chat failed")
                 text = plain(f"{type(error).__name__}: {error}")
                 self.notify(text, severity="error", markup=False)

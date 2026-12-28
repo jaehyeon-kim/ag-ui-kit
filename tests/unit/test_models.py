@@ -18,7 +18,7 @@ from ag_ui_kit import (
     Table,
     validate_card,
 )
-from ag_ui_kit.models import WIDGETS, list_widgets, widget_example
+from ag_ui_kit.models import WIDGETS, Field, list_widgets, widget_example
 
 NAMES = [
     "text",
@@ -62,6 +62,10 @@ def test_each_example_is_valid_in_both_forms(name: str) -> None:
     built = eval(example.code, dict(vars(ag_ui_kit)))
     model = next(w for w in WIDGETS if w.model_fields["type"].default == name)
     assert built == model.model_validate(example.payload)
+
+    assert built == model.model_validate(example.payload)
+    assert name == "divider" or ",\n)" in example.code
+    assert "type=" not in example.code
 
 
 def test_an_unknown_widget_is_named() -> None:
@@ -134,6 +138,13 @@ def test_the_first_choice_is_an_option() -> None:
         Select(id="s", label="S", options=[Option(label="A", value="a")], value="c")
 
 
+def test_two_options_may_not_have_one_value() -> None:
+    """The application could not tell which one the user chose."""
+    options = [Option(label="One", value="x"), Option(label="Two", value="x")]
+    with pytest.raises(ValidationError, match="two options have the value 'x'"):
+        Select(id="s", label="S", options=options)
+
+
 def test_a_table_from_records() -> None:
     """Columns are chosen and named, and a missing value stays empty."""
     records: list[dict[str, Any]] = [{"id": 1, "tags": ["a", "b"], "x": {}}, {"id": 2}]
@@ -143,6 +154,14 @@ def test_a_table_from_records() -> None:
     assert Table.from_records(records).columns == ["id", "tags", "x"]
     with pytest.raises(ValueError, match="needs `columns`"):
         Table.from_records([])
+
+
+def test_a_value_of_a_field_may_be_a_number() -> None:
+    """A number or a truth value is taken as its text, and nothing else is."""
+    for value, text in ((3, "3"), (0.5, "0.5"), (True, "True"), ("x", "x")):
+        assert Field.model_validate({"label": "A", "value": value}).value == text
+    with pytest.raises(ValidationError):
+        Field.model_validate({"label": "A", "value": None})
 
 
 def test_fields_from_a_mapping() -> None:

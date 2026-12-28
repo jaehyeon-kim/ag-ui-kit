@@ -59,7 +59,7 @@ FoldLine:focus { color: $foreground; text-style: bold; background: $panel; }
 .item.tool > .card.fold-body { margin: 0 0 0 2; padding: 0 1; }
 
 /* Amber says that the chat waits for the user */
-.item.approval > .card { border-left: heavy $panel; }
+.item.approval > .card { border-left: heavy $border-blurred; }
 .item.approval.-open > .card { border-left: heavy $warning; }
 
 .item.notice { padding-left: 2; color: $text-muted; }
@@ -75,6 +75,7 @@ RetryButton {
 RetryButton:focus { text-style: bold reverse; }
 
 #suggestions { height: auto; padding: 0 1; margin-bottom: 1; }
+#suggestions .sign { dock: left; width: 2; padding: 0 0 0 1; color: $text-primary; }
 #suggestions Button {
     width: auto;
     min-width: 0;

@@ -1,5 +1,6 @@
 """Each example file of a guide runs, and its page shows what it prints or draws."""
 
+import asyncio
 import json
 import runpy
 import subprocess
@@ -8,9 +9,12 @@ from pathlib import Path
 
 import pytest
 from docs_helpers import FENCE, REPO, pages
+from nicegui import ui
+from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
 
+from ag_ui_kit import web
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
 
@@ -68,8 +72,9 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/terminal-channel/own_app.py",
         "docs/snippets/terminal-channel/own_style.py",
         "docs/snippets/web-channel/example.py",
-        "docs/snippets/web-channel/own_style.py",
+        "docs/snippets/your-own-style/example.py",
         "docs/snippets/web-channel/answers.py",
+        "docs/snippets/web-channel/users.py",
         "examples/shop_assistant/web.py",
         "examples/shop_assistant/terminal.py",
         "examples/simulation_agent/web.py",
@@ -82,6 +87,23 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
 )
 def test_a_file_opens_its_chat(file, monkeypatch):
     assert len(_run_file(REPO / file, monkeypatch=monkeypatch)) == 1
+
+
+async def test_each_user_sends_their_own_token(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        web, "chat", lambda *_, headers, **options: sent.append(headers)
+    )
+    async with user_simulation(main_file=SNIPPETS / "web-channel" / "users.py") as user:
+        await user.open("/")
+        await user.should_see("Log in")
+        assert sent == []
+        user.find(ui.input).type("token-of-ann")
+        user.find(ui.button).click()
+        async with asyncio.timeout(5):
+            while not sent:
+                await asyncio.sleep(0.02)
+    assert sent == [{"Authorization": "Bearer token-of-ann"}]
 
 
 async def test_getting_started():

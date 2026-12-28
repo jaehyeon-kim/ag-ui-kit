@@ -17,8 +17,7 @@ It needs Docker, odctl and desflow:
 ```bash
 uv tool install "odctl[mcp]>=1.15.0"
 uv tool install "desflow[mcp,kafka]>=1.11.0"
-cd examples/shop_operations
-odctl init
+(cd examples/shop_operations && odctl init)
 ```
 
 ## Tools of the Coordinator

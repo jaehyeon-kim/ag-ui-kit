@@ -73,9 +73,12 @@ Members:
 ### ChannelCapabilities
 
 ```text
-ChannelCapabilities(*, live: bool = True, streams: bool = True, edits: bool = True, max_buttons: int | None = None, modals: bool = False) -> None
+ChannelCapabilities(*, streams: bool = True, edits: bool = True) -> None
 
-What a channel can do. The delivery engine leaves out what it cannot.
+What a channel can do.
+
+The delivery engine leaves out the pieces of a text without `streams`, and the changes of
+an item without `edits`.
 ```
 
 ### ChatBusyError
@@ -255,7 +258,7 @@ What the user did with a widget of a card.
 ### Labels
 
 ```text
-Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
+Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', press_to_quit: str = 'Press {key} to quit.', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
 
 Every text that a chat shows of its own, English unless you give another one.
 
@@ -401,6 +404,87 @@ Args:
 Returns:
     Whether it is valid, and each mistake with its place, what was expected and what was
     given.
+```
+
+## ag_ui_kit.client.items
+
+### ActivityItem
+
+```text
+ActivityItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None) -> None
+
+Progress the agent reports. `name` is its type and `data` its content.
+```
+
+### ApprovalItem
+
+```text
+ApprovalItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, message: str = '', arguments: dict[str, Any] = <factory>, status: Literal['open', 'approved', 'denied', 'answered', 'cancelled', 'expired'] = 'open', controls: Card = <factory>) -> None
+
+A question the agent waits for. `name` is the tool that needs the answer, if any.
+```
+
+### Item
+
+```text
+Item(*, id: str, name: str = '', card: Card | None = None, data: Any = None) -> None
+
+One entry of a chat.
+```
+
+### MessageItem
+
+```text
+MessageItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, role: str = 'assistant', text: str = '', done: bool = True, rating: Literal['up', 'down'] | None = None) -> None
+
+A message of the user or the agent.
+```
+
+### NoticeItem
+
+```text
+NoticeItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, level: Literal['info', 'error'] = 'info', text: str = '', retry: bool = False) -> None
+
+A line about the chat itself, such as an agent that cannot be reached.
+```
+
+### ReasoningItem
+
+```text
+ReasoningItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, text: str = '', done: bool = False, seconds: float = 0.0) -> None
+
+What the agent thinks before it answers.
+```
+
+### StateItem
+
+```text
+StateItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None) -> None
+
+A part of the shared state. `name` is its JSON pointer and `data` its value.
+```
+
+### ToolGroup
+
+```text
+ToolGroup(*, items: list[ToolItem]) -> None
+
+Two or more tool calls in a row, which a channel shows as one line that opens.
+
+Members:
+    running: property: The call that goes on now, the latest one when there are several.
+    failed: property: How many of the calls failed.
+```
+
+### ToolItem
+
+```text
+ToolItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, arguments: dict[str, Any] = <factory>, status: Literal['running', 'waiting', 'done', 'denied', 'failed'] = 'running', text: str = '') -> None
+
+A tool call of the agent, with its result in `data`.
+
+Members:
+    result: property: The parsed result, None before it arrives.
 ```
 
 ## ag_ui_kit.client.scripted
@@ -661,7 +745,7 @@ Members:
     render(card: Card) -> ui.card: Draw a card at the current place of the page, without passing clicks on.
     post(item: Item) -> _View: Add an item at the end of the list.
     update(ref: _View, item: Item) -> None: Draw an item again, if something visible changed.
-    stream(ref: _View, item: MessageItem | ReasoningItem, delta: str) -> None: Show the text of a message or of reasoning up to now.
+    stream(ref: _View, item: MessageItem | ReasoningItem, delta: str) -> None: Show the text of a message or of reasoning up to now, or a moment later.
     delete(ref: _View) -> None: Remove an item from the page.
     decode_interaction(payload: _Action) -> Interaction: Read a click or a choice on a card.
     set_status(status: Status, suggestions: list[str]) -> None: Pass the status on to the page around the list.
@@ -833,6 +917,9 @@ Members:
     on_unmount() -> None: Stop the run and close the connection to the agent.
     check_action(action: str, parameters: tuple[object, Ellipsis]) -> bool | None: Offer an action in the footer only while it does something.
     ask(text: str) -> None: Send a message of the user. The chat shows the answer as it arrives.
+    action_scroll_chat(way: Literal['up', 'down']) -> None: Go one page through the chat.
+    action_focus_next() -> None: Go to the next control. The first one is in the question that waits.
+    action_help_quit() -> None: Say which key quits, because Ctrl+C does not.
     action_retry() -> None: Start the run again that ended with an error.
     action_newest_message() -> None: Go to the end of the chat, and follow the answer again.
     action_to_answer() -> None: Go to the newest answer, or from an answer to the one before it.

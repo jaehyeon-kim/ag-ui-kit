@@ -194,7 +194,7 @@ class HttpAgent:
                     response.content
                 )
             except (httpx.HTTPError, ValidationError) as error:
-                reason = str(error).splitlines()[0]
+                reason = (str(error) or type(error).__name__).splitlines()[0]
                 self._warn(f"no capabilities from {self._capabilities_url}: {reason}")
         return self._capabilities
 

@@ -62,6 +62,7 @@ Register a function for a path in the state, written as a JSON pointer:
 
 ```python title="docs/snippets/shared-state/example.py:card"
 cards = ComponentRegistry()
+NAMES = {"id": "Order", "customer": "Customer", "status": "Status"}
 
 
 @cards.state("/orders")
@@ -71,7 +72,7 @@ def orders(rows):
     return Card(
         widgets=[
             Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(rows),
+            Table.from_records(rows, columns=NAMES),
         ]
     )
 ```
@@ -84,10 +85,10 @@ The card appears when the path first has a value. The question "Which orders are
     Orders
     2 late
 
-    id     customer     status
-    ──────────────────────────
-    1041   Oskar Lind   late
-    1042   Ana Souza    late
+    Order   Customer     Status
+    ───────────────────────────
+    1041    Oskar Lind   late
+    1042    Ana Souza    late
 
   Two orders are late.
 ```
@@ -100,10 +101,10 @@ After "Cancel order 1042", the same table changes in its place, above the later 
     Orders
     1 late
 
-    id     customer     status
-    ─────────────────────────────
-    1041   Oskar Lind   late
-    1042   Ana Souza    cancelled
+    Order   Customer     Status
+    ──────────────────────────────
+    1041    Oskar Lind   late
+    1042    Ana Souza    cancelled
 
   Two orders are late.
 

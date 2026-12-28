@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import cache
+from html import escape
 from pathlib import Path
 
 from nicegui import app
@@ -36,7 +37,7 @@ class Brand:
     logo_dark: str | Path | None = None
     """The logo in dark mode, when the first one cannot be seen on a dark ground."""
     icon: str | Path | None = None
-    """The icon of the browser tab, for `web.run`: a picture, or one emoji."""
+    """The icon of the browser tab, for `web.run`: a picture, an emoji or up to three letters."""
     assistant: str | Path | None = None
     """What stands beside the answers: a picture, or up to three letters."""
     user: str | Path | None = None
@@ -78,6 +79,29 @@ class Brand:
         """Return the CSS classes that make room for the pictures of the speakers."""
         names = [n for n in ("assistant", "user") if getattr(self, n) is not None]
         return " ".join(f"agk-with-{name}" for name in names)
+
+
+def favicon(brand: Brand) -> str | Path | None:
+    """Return the icon of the browser tab, in a form that NiceGUI takes.
+
+    Args:
+        brand: The signs of the application.
+
+    Returns:
+        An address, a file, or a text as a drawing, because NiceGUI draws one character only.
+        None when there is no icon.
+    """
+    if not isinstance(brand.icon, str) or not _is_text(brand.icon):
+        return brand.icon
+    size = 100
+    if brand.icon.isascii():
+        size = {1: 100, 2: 80}.get(len(brand.icon), 56)
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">'
+        '<text x="64" y="64" text-anchor="middle" dominant-baseline="central" '
+        f'font-family="sans-serif" font-size="{size}">{escape(brand.icon)}</text>'
+        "</svg>"
+    )
 
 
 def address(picture: str | Path) -> str:
