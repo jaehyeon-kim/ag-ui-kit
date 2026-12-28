@@ -183,7 +183,7 @@ async def _played(name: str) -> ChatSession:
 
 
 async def test_a_recorded_stream_of_adk() -> None:
-    """The second run changes the interface that the first one drew."""
+    """Each call of its tool draws a card of its own, so the first one stays as it was."""
     steps = _recorded("adk-express-1.0-live")
     session = ChatSession(ScriptedAgent(steps), a2ui=A2UI())
     await session.send("Create")
@@ -191,9 +191,14 @@ async def test_a_recorded_stream_of_adk() -> None:
     assert first.card is not None
     before = first.card.model_dump_json()
     await session.send("Update")
-    last = _interfaces(session)[-1]
+    first, last = _interfaces(session)
+    assert first.card is not None
     assert last.card is not None
-    assert last.card.model_dump_json() != before
+    assert first.card.model_dump_json() == before
+    after = last.card.model_dump_json()
+    for words in ("CPK187_UPDATED", "Gamma", "Delta"):
+        assert words in after
+        assert words not in before
 
 
 async def test_a_recorded_stream_of_langgraph() -> None:
@@ -416,7 +421,10 @@ def test_all_inputs_are_checked_when_all_data_is_sent() -> None:
     shown.draw()
     assert shown.act(_id("send"), {_id("name"): ""}) is None
     shown.draw()
-    assert shown.act(_id("send"), {_id("name"): "Ada"}) is not None
+    action = shown.act(_id("send"), {_id("name"): "Ada"})
+    assert action is not None
+    sent = json.loads(action.content.removeprefix(ACTION_PREFIX))
+    assert sent["dataModel"]["name"] == "Ada"
 
 
 @pytest.mark.parametrize(
@@ -729,47 +737,72 @@ def test_a_picture_is_loaded_only_from_an_allowed_server() -> None:
 
 
 @pytest.mark.parametrize(
-    "components",
+    ("components", "reason"),
     [
         # Too many components
-        [{"id": str(n), "component": "Text", "text": "a"} for n in range(1001)],
+        (
+            [
+                _root("Text", text="a"),
+                *(
+                    {"id": str(n), "component": "Text", "text": "a"}
+                    for n in range(1000)
+                ),
+            ],
+            "more than 1000 components",
+        ),
         # Too deep
-        [
-            _root("Card", child="0"),
-            *(
-                {"id": str(n), "component": "Card", "child": str(n + 1)}
-                for n in range(99)
-            ),
-        ],
+        (
+            [
+                _root("Card", child="0"),
+                *(
+                    {"id": str(n), "component": "Card", "child": str(n + 1)}
+                    for n in range(99)
+                ),
+                {"id": "99", "component": "Text", "text": "a"},
+            ],
+            "nested too deep",
+        ),
         # Lists inside lists, 40 entries each
-        [
-            _root("List", children={"path": "/items", "componentId": "a"}),
-            {
-                "id": "a",
-                "component": "List",
-                "children": {"path": "items", "componentId": "b"},
-            },
-            {
-                "id": "b",
-                "component": "List",
-                "children": {"path": "items", "componentId": "c"},
-            },
-            {"id": "c", "component": "Text", "text": "a"},
-        ],
+        (
+            [
+                _root("List", children={"path": "/items", "componentId": "a"}),
+                {
+                    "id": "a",
+                    "component": "List",
+                    "children": {"path": "items", "componentId": "b"},
+                },
+                {
+                    "id": "b",
+                    "component": "List",
+                    "children": {"path": "items", "componentId": "c"},
+                },
+                {"id": "c", "component": "Text", "text": "a"},
+            ],
+            "more than .* parts",
+        ),
         # A long id
-        [{"id": "a" * 201, "component": "Text", "text": "a"}],
+        (
+            [
+                _root("Card", child="a" * 201),
+                {"id": "a" * 201, "component": "Text", "text": "a"},
+            ],
+            "id of a component is too long",
+        ),
         # A long path
-        [_root("Text", text={"path": "/a" * 60})],
+        (
+            [_root("Text", text={"path": "/a" * 60})],
+            "path of the interface is too long",
+        ),
     ],
     ids=["many", "deep", "lists", "id", "path"],
 )
-def test_a_description_past_a_limit_is_refused(components: Any) -> None:
+def test_a_description_past_a_limit_is_refused(components: Any, reason: str) -> None:
     """The time to refuse it stays short."""
     items: list[Any] = []
     for _ in range(3):
         items = [{"items": items}] * 40
     start = time.monotonic()
-    with pytest.raises(InterfaceError):
+    with pytest.raises(InterfaceError, match=reason):
         _drawn(*components, data={"items": items}).draw()
     assert time.monotonic() - start < 2
 
