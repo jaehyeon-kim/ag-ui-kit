@@ -90,7 +90,13 @@ Approve starts the next run, in which the agent runs the tool:
   Order 1042 is cancelled.
 ```
 
-![The chat asks whether to cancel order 1042, the user presses Approve, and the agent says that the order is cancelled](../assets/moving/approval-web.gif)
+=== "Web"
+
+    ![The chat asks whether to cancel order 1042, the user presses Approve, and the agent says that the order is cancelled](../assets/moving/approval-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the chat asks whether to cancel order 1042, the user approves, and the agent says that the order is cancelled](../assets/moving/approval-terminal.gif)
 
 After Deny, the agent learns that the call was denied, and the tool does not run. The message box is locked until the user has answered. Escape in the terminal cancels the question, and so does the stop button in the web page.
 

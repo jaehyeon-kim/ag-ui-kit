@@ -31,7 +31,13 @@ An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by 
 
 One more packer takes the mean wait from about 10 seconds to about 1.
 
-![The table of the simulated shop gets one row after the other, for 2, 3 and 4 packers, and the agent gives the three waits](../assets/moving/simulation-agent-web.gif)
+=== "Web"
+
+    ![The table of the simulated shop gets one row after the other, for 2, 3 and 4 packers, and the agent gives the three waits](../assets/moving/simulation-agent-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the table of the simulated shop shows 2, 3 and 4 packers, and the agent gives the three waits](../assets/moving/simulation-agent-terminal.gif)
 
 ## Before the First Run
 

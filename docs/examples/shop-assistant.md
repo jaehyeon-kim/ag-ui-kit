@@ -4,11 +4,13 @@ An agent that lists the orders of a shop and cancels one after a person approves
 
 The user types "Which orders are late? Cancel order 1042.":
 
-![The chat in a terminal: a table of three late orders, and a card that asks whether to cancel order 1042](../assets/images/shop-assistant-terminal.svg)
+=== "Web"
 
-In a web page, up to the answer after the approval:
+    ![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](../assets/moving/shop-assistant-web.gif)
 
-![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](../assets/moving/shop-assistant-web.gif)
+=== "Terminal"
+
+    ![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](../assets/moving/shop-assistant-terminal.gif)
 
 ## State
 

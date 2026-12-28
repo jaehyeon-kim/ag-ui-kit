@@ -68,6 +68,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/conversations/users.py",
         "docs/snippets/terminal-channel/example.py",
         "docs/snippets/terminal-channel/own_app.py",
+        "docs/snippets/terminal-channel/own_style.py",
         "docs/snippets/web-channel/example.py",
         "docs/snippets/web-channel/own_style.py",
         "docs/snippets/web-channel/answers.py",

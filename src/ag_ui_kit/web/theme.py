@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Literal
 from weakref import WeakSet
 
-from nicegui import Client, ui
+from nicegui import Client, core, ui
 
 _CSS = Path(__file__).with_name("chat.css").read_text(encoding="utf-8")
 _JS = Path(__file__).with_name("chat.js").read_text(encoding="utf-8")
@@ -210,7 +210,9 @@ def load_styles(theme: Theme | None = None) -> None:
     if client not in _styled:
         _styled.add(client)
         ui.add_css(_CSS)
-        client.run_javascript(_JS)
+        # NiceGUI runs a script without pages once before it starts, and again for each visit
+        if core.is_loop_running():
+            client.run_javascript(_JS)
     if theme is not None and theme.css is not None:
         css = theme.css
         ui.add_css(css.read_text(encoding="utf-8") if isinstance(css, Path) else css)

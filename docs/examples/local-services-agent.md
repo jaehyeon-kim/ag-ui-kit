@@ -2,7 +2,13 @@
 
 An agent that answers "Is Kafka running? Start it if not." It uses the tools of [odctl](https://jaehyeon.me/odctl/), which runs data services in Docker, through its MCP server. It asks before it starts anything.
 
-![The agent finds no container, asks before it starts Kafka, and shows the running containers in a table](../assets/moving/local-services-agent-web.gif)
+=== "Web"
+
+    ![The agent finds no container, asks before it starts Kafka, and shows the running containers in a table](../assets/moving/local-services-agent-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the agent finds no container, asks before it starts Kafka, and shows the running containers in a table](../assets/moving/local-services-agent-terminal.gif)
 
 ## Before the First Run
 

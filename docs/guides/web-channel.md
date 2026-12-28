@@ -21,7 +21,13 @@
 | `port` | `8080` | the port of the page |
 | `show` | `True` | opens the page in the browser |
 
-![The user presses a question, and a list of three late orders arrives word by word](../assets/moving/streaming-web.gif)
+=== "Web"
+
+    ![The user presses a question, and a list of three late orders arrives word by word](../assets/moving/streaming-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user presses a question, and a list of three late orders arrives word by word](../assets/moving/streaming-terminal.gif)
 
 The page has no login. Put it behind one before other computers can open it, because every visitor can use the agent.
 

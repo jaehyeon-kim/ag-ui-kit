@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 from terminal_screen import screen_text
-from textual.widgets import Label, Static
+from textual.widgets import Button, Label, Static
 
 from ag_ui_kit import AgentError, Card, ComponentRegistry, Labels, ScriptedAgent, Text
 from ag_ui_kit.client.scripted import (
@@ -324,3 +324,23 @@ async def test_a_call_with_a_card_is_in_no_group():
         await _send(app, pilot)
         assert screen_text(app).count("A chart") == 2
         assert "Used" not in screen_text(app)
+
+
+async def test_the_focus_stays_away_from_the_chat_while_the_agent_works():
+    question = ask_approval("cancel_order", {"order_id": 1042})
+    listed = call_tool("list_orders", {}, result=[1042])
+    script = [[listed, say("One."), question], [say("Order 1042 is cancelled.")]]
+    app = ChatApp(ScriptedAgent(script, delay=0.05))
+    async with app.run_test() as pilot:
+        await _send(app, pilot)
+        button = next(b for b in app.query(Button) if str(b.label) == "Approve")
+        button.focus()
+        await pilot.press("enter")
+        seen = set()
+        async with asyncio.timeout(10):
+            while app.session.status != "idle":
+                await pilot.pause(0.02)
+                seen.add(type(app.focused).__name__)
+        await _idle(app, pilot)
+        assert "FoldLine" not in seen
+        assert isinstance(app.focused, MessageBox)

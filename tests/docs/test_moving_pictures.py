@@ -7,19 +7,26 @@ from docs_helpers import REPO
 
 DOCS = REPO / "docs"
 MOVING = DOCS / "assets" / "moving"
+# The pages that show each subject, in the web channel and in the terminal
+SUBJECTS = {
+    "getting-started": ["getting-started.md"],
+    "streaming": ["guides/web-channel.md", "guides/terminal-channel.md"],
+    "tool-card": ["guides/cards-and-widgets.md"],
+    "approval": ["guides/approvals.md"],
+    "front-end-tool": ["guides/front-end-tools.md"],
+    "shared-state": ["guides/shared-state.md"],
+    "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
+    "shop-operations": ["examples/shop-operations.md"],
+    "simulation-agent": ["examples/simulation-agent.md"],
+    "local-services-agent": ["examples/local-services-agent.md"],
+}
 PAGES = {
-    "getting-started-web": ["getting-started.md"],
-    "streaming-web": ["guides/web-channel.md"],
-    "tool-card-web": ["guides/cards-and-widgets.md"],
-    "approval-web": ["guides/approvals.md"],
+    f"{subject}-{channel}": pages
+    for subject, pages in SUBJECTS.items()
+    for channel in ("web", "terminal")
+} | {
     "conversations-web": ["guides/conversations.md"],
     "messages-web": ["guides/web-channel.md"],
-    "front-end-tool-web": ["guides/front-end-tools.md"],
-    "shared-state-web": ["guides/shared-state.md"],
-    "shop-assistant-web": ["index.md", "../README.md", "examples/shop-assistant.md"],
-    "shop-operations-web": ["examples/shop-operations.md"],
-    "simulation-agent-web": ["examples/simulation-agent.md"],
-    "local-services-agent-web": ["examples/local-services-agent.md"],
 }
 
 
@@ -36,3 +43,9 @@ def test_a_picture_is_small_and_described(name):
         alt = re.search(rf"!\[([^\]]+)\]\([^)]*assets/moving/{name}\.gif\)", text)
         assert alt, f"{page} does not show {name}.gif"
         assert len(alt[1].split()) > 8, f"{page} does not say what happens in {name}"
+
+
+def test_each_example_shows_both_channels():
+    shown = {page for pages in SUBJECTS.values() for page in pages}
+    examples = {f"examples/{path.name}" for path in (DOCS / "examples").glob("*-*.md")}
+    assert examples and examples <= shown

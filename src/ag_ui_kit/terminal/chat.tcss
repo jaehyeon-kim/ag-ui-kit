@@ -82,6 +82,8 @@ RetryButton:focus { text-style: bold reverse; }
     background: transparent;
     color: $text-primary;
     text-style: none;
+    text-align: left;
+    content-align: left middle;
 }
 #suggestions Button:hover { background: $panel; }
 #suggestions Button:focus { background: $panel; text-style: bold; }

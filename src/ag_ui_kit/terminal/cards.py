@@ -249,9 +249,10 @@ class CardGroup(VerticalGroup):
             min-width: 0;
             margin-right: 1;
             padding: 0 1;
-            background: $panel;
-            color: $foreground;
         }
+        CardButton.-style-default { background: $panel; color: $foreground; }
+        & > CardButton { margin: 1 0 0 0; }
+        & > CardButton:first-child { margin: 0; }
         CardButton.-primary {
             background: $primary;
             color: $button-color-foreground;

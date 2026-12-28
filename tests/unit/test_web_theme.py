@@ -1,6 +1,8 @@
 """Tests of the look of the web channel: the styles, `web.Theme` and `web.Brand`."""
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -195,3 +197,28 @@ def test_the_names_on_the_page_are_those_of_the_styles() -> None:
     for name in names:
         pattern = re.escape(name) + r"(?![a-z-])"
         assert re.search(pattern, CSS), name
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "web.draw_card(Card(widgets=[Text(text='Two orders are late.')]))",
+        "web.chat(ScriptedAgent([say('Hello.')]))",
+    ],
+    ids=["card", "chat"],
+)
+def test_a_script_without_pages_draws_before_nicegui_runs(code: str) -> None:
+    """NiceGUI lets a script draw at its top level, before `ui.run()` starts the loop."""
+    imports = (
+        "from ag_ui_kit import ScriptedAgent, web\n"
+        "from ag_ui_kit.client.scripted import say\n"
+        "from ag_ui_kit.models import Card, Text\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", imports + code],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr

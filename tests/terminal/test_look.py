@@ -6,10 +6,11 @@ import pytest
 from terminal_screen import screen_text
 from textual.theme import BUILTIN_THEMES, Theme
 
-from ag_ui_kit import Card, ComponentRegistry, ScriptedAgent, Table
+from ag_ui_kit import Button, Card, ComponentRegistry, ScriptedAgent, Table
 from ag_ui_kit.client.scripted import call_tool, say
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.app import MessageBox
+from ag_ui_kit.terminal.cards import CardButton, CardTable
 from ag_ui_kit.terminal.theme import (
     DARK,
     LIGHT,
@@ -192,3 +193,38 @@ async def test_quitting_during_a_run_leaves_no_error():
             app.query_one("#message", MessageBox).text = "Hello"
             await pilot.press("enter")
         assert not app.is_running
+
+
+async def test_a_narrow_window_leaves_out_whole_keys():
+    app = _chat([say("Two orders are late.")], on_rating=lambda item, session: None)
+    async with app.run_test(size=(100, 24)) as pilot:
+        await _ask(app, pilot)
+        await pilot.press("ctrl+o")
+        await pilot.pause(0.2)
+        wide = screen_text(app).splitlines()[-1].split("^q")
+        assert "Copy" in wide[0]
+        for width in (60, 45, 30):
+            await pilot.resize_terminal(width, 24)
+            await pilot.pause(0.2)
+            line = screen_text(app).splitlines()[-1]
+            keys = line.split("^q")
+            assert wide[0].startswith(keys[0].rstrip()), line
+            assert keys[1].strip() == "Quit", line
+        await pilot.resize_terminal(100, 24)
+        await pilot.pause(0.2)
+        assert screen_text(app).splitlines()[-1].split("^q") == wide
+
+
+async def test_a_button_stands_on_a_ground_of_its_own():
+    cards = ComponentRegistry()
+    rows = Table(columns=["Order"], rows=[[1042]])
+    cards.tool("orders")(
+        lambda _: Card(widgets=[rows, Button(id="cancel", label="Cancel it")])
+    )
+    app = _chat([call_tool("orders", {}, result=[])], cards=cards)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _ask(app, pilot)
+        button = app.query_one(CardButton)
+        card = app.query_one(".card")
+        assert button.styles.background != card.styles.background
+        assert button.region.y - app.query_one(CardTable).region.bottom == 1

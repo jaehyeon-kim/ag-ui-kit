@@ -72,7 +72,7 @@ def complete(theme: Theme) -> Theme:
     if not isinstance(theme, Theme):
         raise TypeError(
             f"theme is {theme!r}. Pass a theme, such as "
-            'terminal.Theme(name="shop", primary="#0f766e")'
+            'textual.theme.Theme(name="shop", primary="#0f766e")'
         )
     base = DARK if theme.dark else LIGHT
     given = {role: getattr(theme, role) for role in _ROLES}

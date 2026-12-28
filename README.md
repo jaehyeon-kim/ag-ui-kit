@@ -35,7 +35,7 @@ The same agent with the same cards, in the terminal:
 uv run --all-extras python -m examples.shop_assistant.terminal
 ```
 
-![The Shop Assistant in a terminal, with the same table and the same card](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/images/shop-assistant-terminal.svg)
+![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/shop-assistant-terminal.gif)
 
 One function draws the table for both. It reads the agent's state, so the table changes in place when the order is cancelled:
 
@@ -157,6 +157,8 @@ agy plugin install https://github.com/jaehyeon-kim/ag-ui-kit
 
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs. See [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/).
 - **Your own components:** a function draws a chart with NiceGUI or Textual in place of a card. See [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
+- **Your own style:** colours, logo, texts and parts of your application. See [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#your-own-style) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#your-own-style).
+- **Answers:** the user copies an answer, asks for it again, rates it, or presses a button of yours.
 - **A chat without code:** `ag-ui-kit run http://127.0.0.1:8000` opens a terminal chat with the agent at that address.
 - **Checks:** `ag-ui-kit check` finds the event that breaks a rule of AG-UI in a saved answer. See [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/).
 - **Tests without a model:** a `ScriptedAgent` plays the agent's part in a test of your interface.
