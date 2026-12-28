@@ -411,6 +411,8 @@ class ChatSession:
         self._task: asyncio.Task[None] | None = None
         # What must not stay half done, such as saving a run that ended
         self._endings: set[asyncio.Task[None]] = set()
+        # Whether steps were taken whose end is not in `_endings` yet
+        self._is_unended = False
         self._inside: Callable[[], AbstractContextManager[Any]] = nullcontext
         """What the functions of the application run in. A page sets it, so that a front-end
         tool or `on_error` can use its toolkit."""
@@ -678,7 +680,12 @@ class ChatSession:
         if self.attachments is None:
             raise AttachmentError(self.labels.files_unsupported)
         await self.start()
-        place = Path(path).expanduser()
+        try:
+            place = Path(path).expanduser()
+        except RuntimeError as error:
+            # `~name` for a user that does not exist
+            text = fill(self.labels.file_unreadable, name=str(path))
+            raise AttachmentError(text) from error
         file = await asyncio.to_thread(read_file, place, self.attachments, self.labels)
         self._check_file(file, count)
         return file
@@ -751,7 +758,9 @@ class ChatSession:
         """Empty `waiting` and return its messages as one, for the message box of a channel.
 
         A channel calls it when the session is idle and messages still wait, which is after
-        a run that failed or was stopped.
+        a run that failed or was stopped. It also calls it when `thread_id` has changed,
+        because the messages were meant for the conversation before, and otherwise go to the
+        agent of the new one.
 
         Returns:
             The texts, with an empty line between two of them, and all files.
@@ -1137,6 +1146,7 @@ class ChatSession:
         if self._task is not None and not self._task.done():
             self._task.cancel()
             await asyncio.wait({self._task})
+        while self._is_unended:
             # Whoever started the run now begins to save it, and a program may end after this
             await asyncio.sleep(0)
         while self._endings:
@@ -1164,10 +1174,12 @@ class ChatSession:
         self._ended_well = False
         self._painted.clear()
         self._task = task = asyncio.create_task(self._take(steps, catch_up))
+        self._is_unended = True
         is_ending = False
         try:
             await asyncio.wait({task})
             is_ending = True
+            self._is_unended = False
             await self._to_the_end(self._end_work(task))
         except asyncio.CancelledError:
             # The application gave up waiting, for example after a time limit of its own
@@ -1175,12 +1187,14 @@ class ChatSession:
                 task.cancel()
                 await asyncio.wait({task})
                 self._ended_well = False
+                self._is_unended = False
                 await self._to_the_end(self._end_work(task))
             if self._goes_on:
                 self._goes_on = False
                 await self._set_status("idle")
             raise
         finally:
+            self._is_unended = False
             # A task that is cancelled before it begins never awaits them
             if inspect.getcoroutinestate(steps) == inspect.CORO_CREATED:
                 steps.close()

@@ -7,6 +7,7 @@ page can send is checked with the messages of hostile pages.
 import asyncio
 import json
 import re
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from functools import partial
@@ -29,7 +30,7 @@ from ag_ui_kit import (
 )
 from ag_ui_kit.client.items import ActivityItem, MessageItem
 from ag_ui_kit.client.scripted import Step, say, show_activity
-from ag_ui_kit.web.pages import connection_list, content_policy
+from ag_ui_kit.web.pages import _message, connection_list, content_policy
 
 FRAME = "/_ag_ui_kit/frame"
 HOSTILE = "<img src=x onerror=alert(1)> {{ 1 + 1 }}"
@@ -494,3 +495,13 @@ async def test_the_inspector_keeps_a_page_out_of_the_run() -> None:
         kinds = [event.type for event in run.events]
         assert (kinds.count("RUN_STARTED"), kinds.count("RUN_FINISHED")) == (1, 1)
         assert check_stream(run.as_stream()).valid
+
+
+def test_the_lines_of_a_message_are_tidied_in_no_time() -> None:
+    """A long row of spaces held up every user of the program."""
+    text = "  a \n \n\n  b  c "
+    assert _message({"content": {"type": "text", "text": text}}) == "a\nb  c"
+    started = time.perf_counter()
+    long = "a" + " " * 900_000 + "b"
+    assert _message({"content": {"type": "text", "text": long}}) == ""
+    assert time.perf_counter() - started < 2

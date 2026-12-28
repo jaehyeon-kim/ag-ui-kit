@@ -680,3 +680,18 @@ async def test_a_deleted_conversation_leaves_the_file(store: ConversationStore) 
     assert b"secret order" in store.path.read_bytes()
     await session.delete(session.thread_id)
     assert b"secret order" not in store.path.read_bytes()
+
+
+async def test_a_chat_that_closes_as_the_answer_ends_is_saved(
+    store: ConversationStore,
+) -> None:
+    """The run is over then, and its last save has not begun."""
+    session = ChatSession(_says("Hello."), conversations=store)
+    sending = asyncio.create_task(session.send("Hi"))
+    while session._task is None or not session._task.done():
+        await asyncio.sleep(0)
+    await session.close()
+    found = store.load("", session.thread_id)
+    assert found is not None
+    assert "Hello." in found[1]
+    await sending

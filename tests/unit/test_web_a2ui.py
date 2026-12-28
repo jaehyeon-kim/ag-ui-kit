@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+import pytest
 from ag_ui.core import UserMessage
 from nicegui import ElementFilter, ui
 from nicegui.testing import User, user_simulation
@@ -136,6 +137,18 @@ async def test_a_chart_has_a_name_for_a_screen_reader() -> None:
         assert HOSTILE in chart.props["aria-label"]
         # The tooltip is drawn as text on the picture, and never as HTML
         assert chart.options["tooltip"]["renderMode"] == "richText"
+
+
+@pytest.mark.parametrize("kind", ["BarChart", "PieChart"])
+async def test_names_that_are_numbers_are_no_values(kind: str) -> None:
+    """Years as a series of their own would make the sales look flat."""
+    rows = [{"label": 2025, "value": 3}, {"label": 2026, "value": 4}]
+    async with _open({"id": "root", "component": kind, "data": rows}) as (user, _):
+        (chart,) = _all(user, ui.echart)
+        (series,) = chart.options["series"]
+        values = [v["value"] if isinstance(v, dict) else v for v in series["data"]]
+        assert values == [3, 4]
+        assert "2025" in str(chart.options)
 
 
 async def test_a_chart_stays_visible_below_the_pointer() -> None:

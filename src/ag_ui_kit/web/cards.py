@@ -180,9 +180,10 @@ def _draw_table(widget: models.Table) -> None:
 
 
 def _draw_chart(widget: models.Table) -> bool:
-    """Draw the rows as a chart, and return False when no column holds numbers."""
+    """Draw the rows as a chart, and return False when no column after the first holds numbers."""
     names = ["" if row[0] is None else str(row[0]) for row in widget.rows]
-    series = [n for n in range(len(widget.columns)) if widget.is_numeric(n)]
+    # The first column holds the names, which can be numbers too, such as years
+    series = [n for n in range(1, len(widget.columns)) if widget.is_numeric(n)]
     if not series:
         return False
     # As HTML, a name of the agent could change the page
