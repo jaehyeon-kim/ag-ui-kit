@@ -100,7 +100,7 @@ A page is code that nobody has checked. It runs in a frame without access to the
 | `attachments` | `Attachments(types=["image/*"], max_size=2_000_000, max_count=3)`, which lets the user send files; without it, none |
 | `a2ui` | `A2UI()`, which draws the interfaces that the agent describes; without it, none |
 | `apps` | `Apps()`, which shows pages that the agent brings along; without it, none |
-| `inspector` | `True` for a panel with the events, the tools and the state of the agent, while you build it; its file passes to `ag-ui-kit check` |
+| `inspector` | `True` for a panel with the events, the tools and the state of the agent, while you build it; F12 opens it in the terminal; its file passes to `ag-ui-kit check` |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
 | `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process; make a slow one `async`, or every chat of a web page waits for it |
 | `actions` | functions for the clicks, by the id of the button |

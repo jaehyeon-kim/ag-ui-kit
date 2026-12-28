@@ -17,7 +17,9 @@ from textual.widgets import Button, Select, Static
 
 from ag_ui_kit.channels import Delivery
 from ag_ui_kit.client import (
+    A2UI,
     Agent,
+    Apps,
     Attachment,
     Attachments,
     ChatSession,
@@ -45,7 +47,7 @@ from ag_ui_kit.terminal.box import (
     PathBox,
     WaitingLine,
 )
-from ag_ui_kit.terminal.cards import CardButton, CardSelect
+from ag_ui_kit.terminal.cards import CardBoxes, CardButton, CardSelect
 from ag_ui_kit.terminal.channel import (
     AnswerView,
     Conversation,
@@ -54,6 +56,7 @@ from ag_ui_kit.terminal.channel import (
     SaidView,
     TerminalChannel,
 )
+from ag_ui_kit.terminal.inspector import InspectorScreen
 from ag_ui_kit.terminal.lists import AgentScreen, HistoryScreen, KeyLine
 from ag_ui_kit.terminal.text import content, plain
 from ag_ui_kit.terminal.theme import first_theme, next_theme, themes_of
@@ -119,6 +122,9 @@ class ChatApp(App[None]):
         user: str = "",
         attachments: Attachments | None = None,
         commands: Iterable[Command] = (),
+        a2ui: A2UI | None = None,
+        apps: Apps | None = None,
+        inspector: bool = False,
         theme: Theme | Sequence[Theme] | None = None,
         parts: Parts | None = None,
     ) -> None:
@@ -158,6 +164,12 @@ class ChatApp(App[None]):
                 none.
             commands (Iterable[Command]): What the user can start with a slash in the
                 message box.
+            a2ui (A2UI | None): Lets the agent draw interfaces such as forms and tables. Without
+                it, it cannot.
+            apps (Apps | None): Allows pages of the agent, which are MCP Apps or HTML. The terminal
+                shows their text and never opens them.
+            inspector (bool): Whether F12 opens the events, the tools and the state of the
+                agent. Leave it out where others use the chat.
             theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
                 light theme that Ctrl+T switches between.
             parts (Parts | None): Functions of the session that return a Textual widget for a
@@ -207,6 +219,9 @@ class ChatApp(App[None]):
             user=user,
             attachments=attachments,
             commands=commands,
+            a2ui=a2ui,
+            apps=apps,
+            inspector=inspector,
         )
         self.labels = self.session.labels
         """The texts of the interface."""
@@ -233,6 +248,7 @@ class ChatApp(App[None]):
             ("ctrl+l", "show_conversations", labels.conversations),
             ("ctrl+g", "show_agents", labels.agent),
             ("ctrl+o", "to_answer", labels.answers),
+            ("f12", "show_inspector", labels.inspector),
             ("ctrl+t", "switch_theme", labels.switch_theme),
             ("ctrl+q", "quit", labels.quit),
         ):
@@ -434,6 +450,8 @@ class ChatApp(App[None]):
         if action == "show_agents":
             has_choice = len(self.session.agent_names) > 1
             return has_choice and self.session.status != "running"
+        if action == "show_inspector":
+            return self.session.inspector is not None
         if action == "switch_theme":
             return next_theme(self._themes, self.theme) != self.theme
         return True
@@ -530,6 +548,19 @@ class ChatApp(App[None]):
             # The session refuses it, so the list shows the choice that the agent knows
             with select.prevent(Select.Changed):
                 select.value = Select.NULL if select.sent is None else select.sent
+        self._do(self.session.interact(interaction))
+
+    @on(CardBoxes.Changed)
+    def _tick(self, event: CardBoxes.Changed) -> None:
+        # As with a list, each change is an answer when the card has no button
+        boxes = event.boxes
+        if boxes.query_ancestor(ItemView).query(CardButton):
+            return
+        interaction = self.channel.decode_interaction(event)
+        if self.session.status == "idle":
+            boxes.sent = boxes.chosen
+        else:
+            boxes.choose(boxes.sent)
         self._do(self.session.interact(interaction))
 
     def ask(self, text: str) -> None:
@@ -634,6 +665,11 @@ class ChatApp(App[None]):
         """Show the agents to choose from."""
         self.push_screen(AgentScreen(self.session, self._do))
 
+    def action_show_inspector(self) -> None:
+        """Show the events, the tools and the state of the agent."""
+        if self.session.inspector is not None:
+            self.push_screen(InspectorScreen(self.session, self.session.inspector))
+
     def action_to_message(self) -> None:
         """Go back to the message box."""
         self.query_one("#message").focus()
@@ -685,6 +721,9 @@ def run(
     user: str = "",
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
+    a2ui: A2UI | None = None,
+    apps: Apps | None = None,
+    inspector: bool = False,
     theme: Theme | Sequence[Theme] | None = None,
     parts: Parts | None = None,
 ) -> None:
@@ -723,6 +762,12 @@ def run(
         attachments (Attachments | None): Which files the user may send. Without it, none.
         commands (Iterable[Command]): What the user can start with a slash in the message
             box.
+        a2ui (A2UI | None): Lets the agent draw interfaces such as forms and tables. Without
+            it, it cannot.
+        apps (Apps | None): Allows pages of the agent, which are MCP Apps or HTML. The terminal
+            shows their text and never opens them.
+        inspector (bool): Whether F12 opens the events, the tools and the state of the
+            agent. Leave it out where others use the chat.
         theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
             theme that Ctrl+T switches between.
         parts (Parts | None): Functions of the session that return a Textual widget for a
@@ -753,6 +798,9 @@ def run(
         user=user,
         attachments=attachments,
         commands=commands,
+        a2ui=a2ui,
+        apps=apps,
+        inspector=inspector,
         theme=theme,
         parts=parts,
     ).run()

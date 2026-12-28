@@ -680,6 +680,26 @@ def test_a_value_that_is_used_many_times_is_refused() -> None:
         _widgets(_root("Text", text=text), data={"a": "a" * 100_000})
 
 
+@pytest.mark.parametrize(
+    "properties",
+    [
+        {"component": "TextField", "label": "a", "value": {"path": "/t"}},
+        {"component": "Table", "rows": {"path": "/rows"}},
+        {"component": "Table", "rows": [[1]], "columns": {"path": "/names"}},
+        {"component": "Orders", "found": {"path": "/rows"}},
+        {"component": "ChoicePicker", "label": "a", "options": {"path": "/names"}},
+    ],
+)
+def test_the_words_of_every_component_are_counted(properties: dict[str, Any]) -> None:
+    """A small description could otherwise draw hundreds of megabytes."""
+    long = "x" * 100_000
+    parts = [{"id": f"c{n}", **properties} for n in range(20)]
+    root = {"id": "root", "component": "Column", "children": [p["id"] for p in parts]}
+    data = {"t": long, "rows": [{"a": long}], "names": [long]}
+    with pytest.raises(InterfaceError, match="too large"):
+        _widgets(root, *parts, data=data)
+
+
 def test_nested_functions_are_refused() -> None:
     """A value inside a value inside a value."""
     value: Any = "a"

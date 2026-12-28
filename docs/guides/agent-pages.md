@@ -26,7 +26,15 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
-![The customer asks for an order, and a page shows the way of the parcel. The customer refreshes it, asks for a delivery on Saturday, and agrees to send that message](../assets/moving/agent-pages-web.gif)
+=== "Web"
+
+    ![The customer asks for an order, and a page shows the way of the parcel. The customer refreshes it, asks for a delivery on Saturday, and agrees to send that message](../assets/moving/agent-pages-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the customer asks for an order. The title of the page and the place of the parcel appear as text, with a line that says that the page is shown on the web](../assets/moving/agent-pages-terminal.gif)
+
+`terminal.run` takes `apps` as well. A terminal cannot show a page, so it shows the title and the text of the page. It never opens the page in a browser, where nothing would keep it apart.
 
 `request` fetches the page, and calls the tools for the button Refresh. It gets an `AppRequest` with the `method`, the `params` and the `server_id`, so that one function can serve several servers. `Client` comes from the package `mcp`.
 
@@ -93,7 +101,7 @@ A page is code that nobody has checked. Each one runs in a frame of its own, wit
 | go to another address | blocked |
 | send more than 200 messages in a second | the chat closes the page |
 
-After three refusals, a page can ask nothing more until it is loaded again. An MCP app reaches only the servers that it names itself and that you allow, as in `Apps(allowed_servers=["https://tiles.example.com"])`. `https://*.example.com` allows every server below that name.
+Send and Open work only after the question has stood still for one second, so that a page cannot put a button below a click that the user has already begun. The agent gets the text as the user sees it: signs that nobody sees are removed, and empty lines too. After three refusals, a page can ask nothing more in this chat, also when the user loads it again. An MCP app reaches only the servers that it names itself and that you allow, as in `Apps(allowed_servers=["https://tiles.example.com"])`. `https://*.example.com` allows every server below that name.
 
 Every server in the list can receive what the page knows, such as the result of the tool. A tool in `allowed_tools` runs without a question, so name only tools that read.
 
@@ -103,7 +111,7 @@ Every server in the list can receive what the page knows, such as the result of 
 - **Storage:** a page keeps nothing. An app that needs cookies, `localStorage`, a camera, a microphone or a frame of another site does not work.
 - **MCP Apps:** a page stays inside the chat, without a full screen. It cannot read other resources of its server, and cannot change what the model knows without a message. The chat does not tell a page before it removes it (`ui/resource-teardown`), so an app must not wait for that notice.
 - **Size:** a page has at most 4 million characters. A page higher than 800 pixels scrolls.
-- **Terminal:** the terminal shows the title and the text of a page, so give each page a text that is enough by itself.
+- **Terminal:** give each page a text that is enough by itself, because the terminal shows nothing else of it.
 
 ## Runnable Example
 

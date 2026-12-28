@@ -18,9 +18,17 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
-![The customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-web.gif)
+=== "Web"
 
-The chat uses its own widgets, so the form has the colours of your [`Theme`](your-own-style.md).
+    ![The customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-terminal.gif)
+
+`terminal.run` takes `a2ui` as well.
+
+The chat uses its own widgets, so the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`, and a chart is a table of its numbers. A value that is no date turns red and is still sent.
 
 ## Where an Interface Comes From
 
@@ -151,7 +159,7 @@ def booked(run_input):
     return say(f"Thank you. We collect order 1042 on **{context['date']}**.")
 ```
 
-The values come from the browser, so check them again in the agent before you act on them. The names of these buttons never reach the `actions` of your application.
+The values come from the user, so check them again in the agent before you act on them. The names of these buttons never reach the `actions` of your application.
 
 ## What an Interface May Do
 

@@ -6,11 +6,14 @@ import asyncio
 import inspect
 import json
 import logging
+import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from nicegui import background_tasks, ui
-from nicegui.events import GenericEventArguments, UploadEventArguments
+from fastapi import Request, Response
+from nicegui import app, background_tasks, ui
+from nicegui.events import GenericEventArguments
+from starlette.requests import ClientDisconnect
 
 from ag_ui_kit.client.session import ChatSession
 from ag_ui_kit.config import MAX_RECORDING_SECONDS, MAX_RECORDING_SIZE
@@ -24,6 +27,10 @@ _KINDS = {
     "audio/mp4": ("m4a", 4, b"ftyp"),
     "audio/ogg": ("ogg", 0, b"OggS"),
 }
+
+_ADDRESS = "/_ag_ui_kit/recording/{key}"
+_open: dict[str, VoiceControl] = {}
+"""The microphones of the open chats, by a key that only the browser of each one knows."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -105,6 +112,7 @@ class VoiceControl:
         self._on_text = on_text
         self._work: asyncio.Task[None] | None = None
         self._state = ""
+        self._is_receiving = False
         self._button: ui.button | None = None
         self._line = ui.label().classes("agk-voice-line").props("role=status")
         self._line.on("voice", self._change, js_handler="(event) => emit(event.detail)")
@@ -113,21 +121,23 @@ class VoiceControl:
         """Draw the microphone, when the application can turn speech into text."""
         if self._voice.transcribe is None:
             return
-        self._loader = ui.upload(
-            auto_upload=True, max_file_size=MAX_RECORDING_SIZE, on_upload=self._take
-        ).classes("agk-loader")
-        for event in ("rejected", "failed"):
-            self._loader.on(event, self._lose, js_handler="() => emit()")
-        key = self._loader.id
-        self._loader.on("finish", js_handler=f"() => runMethod({key}, 'reset', [])")
+        _serve_recordings()
+        key = secrets.token_urlsafe(16)
+        _open[key] = self
         self._button = icon_button("sym_r_mic", self._labels.record)
         self._button.classes("agk-mic").props["aria-pressed"] = "false"
         self._button.on(
             "click",
             js_handler=f"""(event) => agk.record(event.currentTarget,
-                getHtmlElement({self._line.id}), {key}, {self._voice.max_seconds})""",
+                getHtmlElement({self._line.id}), "{_ADDRESS.format(key=key)}",
+                {self._voice.max_seconds})""",
         )
-        self._button.client.on_delete(self._cancel)
+
+        def leave() -> None:
+            _open.pop(key, None)
+            self._cancel()
+
+        self._button.client.on_delete(leave)
 
     def draw_reader(self) -> None:
         """Draw the button that reads the answer above it aloud, if the application wants it."""
@@ -162,6 +172,7 @@ class VoiceControl:
                 "missing": labels.microphone_missing,
                 "insecure": labels.microphone_insecure,
                 "voiceless": labels.no_voice,
+                "lost": labels.speech_failed,
             }
             self._show(problem=problems.get(str(event.args), ""))
 
@@ -202,25 +213,68 @@ class VoiceControl:
             self._work.cancel()
             self._work = None
 
-    async def _take(self, event: UploadEventArguments) -> None:
-        """Turn a recording into text, one at a time."""
-        kind = event.file.content_type.partition(";")[0].strip().lower()
+    async def take(self, request: Request) -> int:
+        """Turn a recording into text, one at a time.
+
+        Args:
+            request: The request of the browser. It is read only as far as its size is allowed.
+
+        Returns:
+            The HTTP status of the answer.
+        """
+        # The browser says that it sends over another connection, maybe a moment later
+        for _ in range(100):
+            if self._state != "listening":
+                break
+            await asyncio.sleep(0.02)
+        if not self._is_wanted() or self._is_receiving:
+            return 409
+        self._is_receiving = True
+        try:
+            data = await self._receive(request)
+        except ClientDisconnect:
+            data = None
+        finally:
+            self._is_receiving = False
         # The user may have given up while the recording was on its way
-        if self._state != "working" or self._work is not None:
-            return
-        if event.file.size() > MAX_RECORDING_SIZE:
+        if not self._is_wanted():
+            return 409
+        if data is None:
             self._lose()
-            return
-        data = await event.file.read()
+            return 413
+        kind = request.headers.get("content-type", "")
+        kind = kind.partition(";")[0].strip().lower()
         _, start, sign = _KINDS.get(kind, ("", 0, b""))
         if not sign or data[start : start + len(sign)] != sign:
             self._lose()
-            return
+            return 415
         work = self._listen_to(Recording(data=data, media_type=kind))
         self._work = background_tasks.create(work, name="ag-ui-kit voice")
+        return 202
+
+    def _is_wanted(self) -> bool:
+        """Tell whether the chat waits for a recording that has not come yet."""
+        return self._state == "working" and self._work is None
+
+    async def _receive(self, request: Request) -> bytes | None:
+        """Read a recording, or nothing when it is too large or the user gives up."""
+        size = request.headers.get("content-length", "")
+        if size.isdecimal() and int(size) > MAX_RECORDING_SIZE:
+            return None
+        data = bytearray()
+        async for piece in request.stream():
+            data += piece
+            if len(data) > MAX_RECORDING_SIZE or not self._is_wanted():
+                return None
+        return bytes(data)
 
     async def _listen_to(self, recording: Recording) -> None:
         """Ask the application for the words, and pass them on."""
+        # `transcribe` and `on_error` can then show something with NiceGUI
+        with self._line:
+            await self._ask(recording)
+
+    async def _ask(self, recording: Recording) -> None:
         try:
             text = (await _transcribed(self._voice.transcribe, recording)).strip()
         except Exception as error:  # noqa: BLE001
@@ -233,6 +287,20 @@ class VoiceControl:
         self._show(problem="" if text else self._labels.speech_empty)
         if text:
             self._on_text(text)
+
+
+def _serve_recordings() -> None:
+    """Take the recordings of all chats at one address.
+
+    `ui.upload` stores a file whole before it asks about its size, so it does not fit.
+    """
+    if any(getattr(route, "path", "") == _ADDRESS for route in app.routes):
+        return
+
+    @app.post(_ADDRESS, include_in_schema=False)
+    async def recording(key: str, request: Request) -> Response:
+        control = _open.get(key)
+        return Response(status_code=await control.take(request) if control else 404)
 
 
 async def _transcribed(transcribe: Transcribe | None, recording: Recording) -> str:

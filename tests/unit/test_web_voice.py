@@ -1,14 +1,14 @@
 """Tests of speech in the message box and below an answer, on a page."""
 
 import asyncio
+import re
 import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from nicegui import ElementFilter, ui
-from nicegui.elements.upload_files import SmallFileUpload
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import ChatSession, ScriptedAgent, web
@@ -63,8 +63,17 @@ async def _speak(user: User, data: bytes = WEBM, kind: str = "audio/webm") -> No
     """Send a recording as the browser does."""
     _tell(user, "listening")
     _tell(user, "sending")
-    (loader,) = _find(user, ui.upload, "agk-loader")
-    await loader.handle_uploads([SmallFileUpload("recording", kind, data)])
+    await _post(user, data, kind)
+
+
+async def _post(user: User, data: Any = WEBM, kind: str = "audio/webm") -> int:
+    """Send a request with a recording, and return the status of the answer."""
+    (button,) = _find(user, ui.button, "agk-mic")
+    scripts = str([entry.js_handler for entry in button._event_listeners.values()])
+    (address,) = re.findall(r"/_ag_ui_kit/recording/[\w-]+", scripts)
+    headers = {"content-type": kind}
+    answer = await user.http_client.post(address, content=data, headers=headers)
+    return answer.status_code
 
 
 async def _until(check: Callable[[], bool]) -> None:
@@ -196,8 +205,7 @@ async def test_only_a_wanted_recording_is_passed_on(
 
     monkeypatch.setattr(voices, "MAX_RECORDING_SIZE", 100)
     async with _open(voice=web.Voice(transcribe=transcribe)) as (user, _):
-        (loader,) = _find(user, ui.upload, "agk-loader")
-        await loader.handle_uploads([SmallFileUpload("x", "audio/webm", WEBM)])
+        assert await _post(user) == 409
         await asyncio.sleep(0.05)
         assert heard == []
         for data, kind in (
@@ -234,6 +242,84 @@ async def test_a_recording_can_be_given_up() -> None:
         assert (_line(user), _box(user).value or "") == ("", "")
 
 
+async def test_one_recording_starts_one_transcription() -> None:
+    """Each may cost money, and a cancel has to end all of the work."""
+    started, ended = [], []
+
+    async def transcribe(recording: web.Recording) -> str:
+        started.append(recording)
+        await asyncio.sleep(0.1)
+        ended.append(recording)
+        return "Late"
+
+    async def slowly() -> AsyncIterator[bytes]:
+        yield WEBM
+        await asyncio.sleep(0.05)
+        yield b"0"
+
+    async with _open(voice=web.Voice(transcribe=transcribe)) as (user, _):
+        _tell(user, "sending")
+        answers = await asyncio.gather(*(_post(user, slowly()) for _ in range(10)))
+        assert sorted(answers) == [202] + [409] * 9
+        await asyncio.sleep(0.02)
+        assert len(started) == 1
+        _tell(user, "cancel")
+        await asyncio.sleep(0.2)
+        assert (ended, _box(user).value or "") == ([], "")
+
+
+async def test_a_recording_that_is_too_large_is_not_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The rest of it never arrives, whether or not the browser tells its size."""
+    monkeypatch.setattr(voices, "MAX_RECORDING_SIZE", 100)
+    sent: list[int] = []
+
+    async def endless() -> AsyncIterator[bytes]:
+        for number in range(1000):
+            sent.append(number)
+            yield b"0" * 50
+
+    class Asked:
+        headers: ClassVar = {"content-length": "101", "content-type": "audio/webm"}
+
+        def stream(self) -> AsyncIterator[bytes]:
+            return endless()
+
+    async with _open(voice=web.Voice(transcribe=lambda _: "Hi")) as (user, _):
+        control = list(voices._open.values())[-1]
+        for headers, pieces in ((Asked.headers, 0), ({}, 3)):
+            asked: Any = Asked()
+            asked.headers = headers
+            _tell(user, "sending")
+            assert await control.take(asked) == 413
+            assert len(sent) == pieces
+            assert "could not be turned" in _line(user)
+            _tell(user, "idle")
+
+
+async def test_a_recording_may_come_before_its_announcement() -> None:
+    """The two use different connections."""
+    async with _open(voice=web.Voice(transcribe=lambda _: "Hi")) as (user, _):
+        _tell(user, "listening")
+        answer = asyncio.create_task(_post(user))
+        await asyncio.sleep(0.05)
+        _tell(user, "sending")
+        assert await answer == 202
+        await _until(lambda: _box(user).value == "Hi")
+
+
+async def test_a_closed_chat_takes_no_recording() -> None:
+    """Its key goes with it, and a wrong one opens nothing."""
+    async with _open(voice=web.Voice(transcribe=lambda _: "Hi")) as (user, _):
+        answer = await user.http_client.post("/_ag_ui_kit/recording/x", content=WEBM)
+        assert answer.status_code == 404
+        (line,) = _find(user, ui.label, "agk-voice-line")
+        key = list(voices._open)[-1]
+        line.client.delete()
+        assert key not in voices._open
+
+
 async def test_an_answer_can_be_read_aloud() -> None:
     """It needs no microphone, and says so when the device has no voice."""
     voice = web.Voice(read_aloud=True, language="de-DE")
@@ -241,7 +327,7 @@ async def test_an_answer_can_be_read_aloud() -> None:
         await session.send("Hi")
         await _until(lambda: bool(_find(user, ui.button, "Read aloud")))
         assert not _find(user, ui.button, "Speak a message")
-        assert not _find(user, ui.upload, "agk-loader")
+        assert not _find(user, ui.button, "agk-mic")
         _tell(user, "voiceless")
         assert "no voice for the language" in _line(user)
         _tell(user, "reading")

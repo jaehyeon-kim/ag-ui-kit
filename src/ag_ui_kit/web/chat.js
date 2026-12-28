@@ -106,7 +106,7 @@ window.agk ??= {
   // Records what the user says, until a second press, the time limit or Escape, which discards
   // it. Each change of the state goes to `line` as an event.
   recording: null,
-  async record(button, line, loader, seconds) {
+  async record(button, line, address, seconds) {
     const say = (state) => line.dispatchEvent(new CustomEvent("voice", { detail: state }));
     if (button.ariaBusy === "true") return say("cancel");
     const earlier = window.agk.recording;
@@ -171,12 +171,19 @@ window.agk ??= {
     }
     const pieces = [];
     recorder.ondataavailable = (event) => pieces.push(event.data);
-    recorder.onstop = () => {
+    recorder.onstop = async () => {
       clear();
       if (!isKept) return say("idle");
-      const type = recorder.mimeType.split(";")[0];
       say("sending");
-      runMethod(loader, "addFiles", [[new File(pieces, "recording", { type })]]);
+      const body = new Blob(pieces, { type: recorder.mimeType.split(";")[0] });
+      try {
+        const url = `${window.path_prefix ?? ""}${address}`;
+        const answer = await fetch(url, { method: "POST", body });
+        // What the server refuses, it says itself
+        if (answer.status === 404) say("lost");
+      } catch {
+        say("lost");
+      }
     };
     say("listening");
     let passed = 0;
@@ -324,6 +331,9 @@ window.agk ??= {
       if (!entry || event.origin !== "null" || data?.jsonrpc !== "2.0") return;
       if (typeof data.method === "string") window.agk.hearPage(entry, data);
     });
+    for (const name of ["click", "auxclick"]) {
+      document.addEventListener(name, (event) => window.agk.pressAnswer(event), true);
+    }
     // The chat may go dark while a page is open
     new MutationObserver(() => {
       for (const entry of window.agk.pages.values()) {
@@ -334,6 +344,61 @@ window.agk ??= {
         window.agk.sendPage(entry, { method: "ui/notifications/host-context-changed", params });
       }
     }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  },
+
+  // The questions of the pages, by the button that agrees
+  asked: new WeakMap(),
+
+  // Watches the button that agrees to what a page asks for. A page decides how high its frame
+  // is, and so where the button lies. It could put it below a pointer that is about to click, so
+  // the button works only after it has stood still for a second without a press.
+  askUser(button) {
+    const known = window.agk.asked.get(button);
+    if (known) return known;
+    const start = performance.now();
+    const asked = { shown: start, still: start, spot: "" };
+    window.agk.asked.set(button, asked);
+    const app = button.closest(".agk-app");
+    const place = app.querySelector(".agk-app-place");
+    const words = app.querySelector(".agk-app-words");
+    const entry = [...window.agk.pages.values()].find((page) => page.place === place);
+    if (entry) entry.asking = button;
+    const look = () => {
+      if (!button.isConnected) {
+        if (entry?.asking !== button) return;
+        entry.asking = null;
+        return window.agk.sizePage(entry);
+      }
+      const { x, y } = button.getBoundingClientRect();
+      const spot = `${Math.round(x)} ${Math.round(y)}`;
+      if (spot !== asked.spot) [asked.spot, asked.still] = [spot, performance.now()];
+      const waits = String(performance.now() - asked.still < 1000);
+      if (button.ariaDisabled !== waits) button.ariaDisabled = waits;
+      const isLong = words.scrollHeight > words.clientHeight + 1;
+      app.classList.toggle("agk-app-long", isLong);
+      requestAnimationFrame(look);
+    };
+    look();
+    return asked;
+  },
+
+  // Stops a press that comes too early, and starts the second again. A key goes to the button
+  // that has the focus, wherever that is, so it waits only for the question to be there.
+  pressAnswer(event) {
+    const button = event.target.closest?.(".agk-app-yes");
+    if (!button) return;
+    const asked = window.agk.askUser(button);
+    const name = event.detail === 0 ? "shown" : "still";
+    const now = performance.now();
+    if (now - asked[name] >= 1000) return;
+    asked[name] = now;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  },
+
+  // Gives the frame of a page the height that it asked for, but not below an open question
+  sizePage(entry) {
+    if (entry.height && !entry.asking) entry.frame.style.height = `${entry.height}px`;
   },
 
   sendPage(entry, message) {
@@ -358,8 +423,8 @@ window.agk ??= {
     }
     if (method === "ui/notifications/size-changed") {
       const height = Number(params?.height);
-      if (height > 0) frame.style.height = `${Math.min(Math.ceil(height), page.tallest)}px`;
-      return;
+      if (height > 0) entry.height = Math.min(Math.ceil(height), page.tallest);
+      return window.agk.sizePage(entry);
     }
     if (method === "ui/notifications/initialized") {
       if (entry.isReady) return;

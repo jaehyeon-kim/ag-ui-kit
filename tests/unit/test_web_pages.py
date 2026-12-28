@@ -214,6 +214,7 @@ async def test_a_link_opens_only_by_the_user() -> None:
         ("ui/open-link", {"url": "data:text/html,x"}),
         ("ui/open-link", {"url": "file:///etc/passwd"}),
         ("ui/open-link", {"url": "https://shop.example@evil.example/"}),
+        ("ui/open-link", {"url": "https://ev%69l.example/"}),
         ("ui/open-link", {"url": ["https://example.com"]}),
         ("ui/open-link", None),
         ("ui/message", {"content": {"type": "text", "text": "x" * 5000}}),
@@ -254,6 +255,69 @@ async def test_a_message_is_sent_after_a_yes() -> None:
         assert await browser.answer(1) == ({}, None)
         await _until(lambda: session.items[-1].text == "Thank you.")
         assert shown in [item.text for item in session.items if item.kind == "message"]
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("Hi" + "".join(chr(0xE0100 + n) for n in range(240)), "Hi"),
+        ("a\u034f\u115f\u1160\u17b4\u17b5\u180b\u180e\u180f\u2800\u3164\uffa0b", "ab"),
+        ("a\ufe00\ufe0eb", "ab"),
+        # An emoji needs this sign, once and behind something that is seen
+        ("\u2764\ufe0f yes", "\u2764\ufe0f yes"),
+        ("\ufe0fa\ufe0f\ufe0f\ufe0f \ufe0fb", "a\ufe0f b"),
+        ("One?\n\n \n\n\nTwo\nthree" + "\n" * 50, "One?\nTwo\nthree"),
+        ("One?\u2800\n\u2800\n\u2800Two", "One?\nTwo"),
+    ],
+)
+async def test_the_agent_gets_only_what_the_user_can_see(text: str, shown: str) -> None:
+    """Other signs could carry words, and empty lines hide the end of a text."""
+    async with _open() as (browser, session):
+        browser.ask(1, "ui/message", {"content": {"type": "text", "text": text}})
+        await _until(lambda: bool(browser.question()))
+        assert browser.question()[1] == shown
+        browser.press("Send")
+        await browser.user.should_see("Thank you.")
+        assert session.messages[-2].content == shown
+
+
+async def test_the_browser_watches_the_button_that_agrees() -> None:
+    """`test_web_scripts.py` tests what it does with it."""
+    async with _open() as (browser, _):
+        watched: list[str] = []
+        rule = re.compile(r"agk\.askUser\(getHtmlElement\((\d+)\)\)")
+        browser.user.javascript_rules[rule] = lambda found: watched.append(found[1])
+        for key, method, params in (
+            (1, "ui/message", {"content": {"type": "text", "text": "Hi"}}),
+            (2, "ui/open-link", {"url": "https://example.com"}),
+        ):
+            browser.ask(key, method, params)
+            await _until(lambda: bool(browser.question()))
+            (button,) = browser.find("agk-app-yes", ui.button)
+            await _until(lambda button=button: str(button.id) in watched)
+            # The text can be scrolled with the keys
+            (words,) = browser.find("agk-app-words", ui.label)
+            assert words.props["tabindex"] == "0"
+            assert browser.find("agk-app-more", ui.label)
+            browser.press("Cancel")
+            await browser.answer(key)
+
+
+async def test_a_page_that_was_refused_stays_blocked() -> None:
+    """Also after the user has loaded it again."""
+    link = {"url": "https://example.com"}
+    async with _open() as (browser, _):
+        for key in (1, 2, 3):
+            browser.ask(key, "ui/open-link", link)
+            await _until(lambda: bool(browser.question()))
+            browser.press("Cancel")
+            await browser.answer(key)
+        browser.tell(state="closed")
+        await browser.user.should_see("Try again")
+        browser.press("Try again")
+        await _until(lambda: [name for name, _ in browser.calls].count("openPage") == 2)
+        browser.ask(4, "ui/open-link", link)
+        assert (await browser.answer(4))[1]["message"] == "the user was asked already"
 
 
 async def test_a_page_asks_one_question_at_a_time_and_not_for_ever() -> None:
