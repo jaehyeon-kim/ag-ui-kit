@@ -1,6 +1,6 @@
 [project]
 name = "ag-ui-kit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Put any AG-UI agent on the web and in the terminal from Python: chat, tool results as cards, shared state and approvals."
 readme = "README.md"
 authors = [

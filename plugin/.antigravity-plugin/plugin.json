@@ -1,6 +1,6 @@
 {
   "name": "ag-ui-kit",
-  "version": "0.1.0",
-  "description": "Adds the ag-ui-kit agent skill and an MCP server with tools that only read. Both need ag-ui-kit installed: uv tool install 'ag-ui-kit[mcp]>=0.1.0'.",
+  "version": "0.2.0",
+  "description": "Adds the ag-ui-kit agent skill and an MCP server with tools that only read. Both need ag-ui-kit installed: uv tool install 'ag-ui-kit[mcp]>=0.2.0'.",
   "logo": "assets/logo.png"
 }
