@@ -31,7 +31,7 @@ The chat starts with the first one. In the web page, the title bar holds a list 
 
     ![In a terminal, the user chooses Operations from the list of agents and asks why the shop is slow. Two sub-agents work one after the other, each under its name, before the answer](../assets/moving/several-agents-terminal.gif)
 
-- **Each agent has its own conversation**, with its own messages, shared state and `thread_id`. It learns nothing of the others.
+- **Each agent has its own conversation**, with its own messages, shared state and `thread_id`. The chat sends it nothing of the others.
 - **A change of agent** is possible whenever no run goes on. An approval that is open stays open until the user comes back.
 - **Kept conversations** show the name of their agent in [the list](conversations.md). An opened conversation goes to that agent again, so keep the names when you change the addresses.
 - **Cards, front-end tools and suggestions** are the same for all agents. A function for the suggestions can read `session.agent_name`.
