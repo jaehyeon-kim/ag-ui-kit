@@ -305,6 +305,28 @@ async def test_the_calls_of_an_app_have_a_limit() -> None:
             assert (await browser.answer(key))[0]
 
 
+async def test_the_functions_of_the_application_use_the_page() -> None:
+    """`request` and `on_error` can show something with NiceGUI."""
+
+    def request(_: AppRequest) -> dict[str, Any]:
+        ui.notify("Asking the server")
+        raise RuntimeError("no server")
+
+    agent = ScriptedAgent([APP])
+    chats: list[ChatSession] = []
+    options: dict[str, Any] = {
+        "apps": Apps(request=request),
+        "on_error": lambda error: ui.notify(f"Told: {error}"),
+    }
+    async with user_simulation(
+        lambda: chats.append(web.chat(agent, **options))
+    ) as user:
+        await user.open("/")
+        await chats[0].send("Show it")
+        await user.should_see("Asking the server")
+        await user.should_see("Told: no server")
+
+
 async def test_a_failing_tool_does_not_say_why() -> None:
     def request(asked: AppRequest) -> dict[str, Any]:
         if asked.method == "tools/call":

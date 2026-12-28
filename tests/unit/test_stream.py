@@ -11,6 +11,7 @@ from ag_ui.core import RunAgentInput, UserMessage
 
 from ag_ui_kit import AgentError, HttpAgent, ScriptedAgent, StreamError, check_stream
 from ag_ui_kit.client import agent, sse
+from ag_ui_kit.client.enforce import parse_event
 from ag_ui_kit.client.scripted import ask_approval, call_tool, say
 from ag_ui_kit.client.sse import read_events
 
@@ -177,6 +178,23 @@ async def test_http_errors_say_what_happened(
     assert "http://agent.test/run" in str(raised.value)
 
 
+async def test_a_long_error_is_read_only_at_its_start() -> None:
+    """An agent that refuses without an end does not hold the client."""
+    sent: list[int] = []
+
+    async def endless() -> AsyncIterator[bytes]:
+        for number in range(1000):
+            sent.append(number)
+            yield b"no model " * 10
+
+    response = httpx.Response(500, content=endless())
+    with pytest.raises(AgentError) as raised:
+        await _run(_agent(lambda request: response))
+    reason = str(raised.value).partition("status 500: ")[2]
+    assert reason == " ".join(("no model " * 40)[:300].split())
+    assert len(sent) < 10
+
+
 async def test_a_web_page_is_not_a_stream() -> None:
     """A wrong path often answers with a page."""
     page = httpx.Response(200, html="<p>Hello</p>")
@@ -266,3 +284,13 @@ def test_check_needs_an_event() -> None:
     """A file that is no stream is an error, not an empty report."""
     with pytest.raises(StreamError, match="there is no event in the text"):
         check_stream("hello")
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"), [("x", '"x"'), ("x" * 500, '"' + "x" * 79 + "...")]
+)
+def test_an_error_shows_a_long_value_cut(value: str, shown: str) -> None:
+    """The message stays on one line, and a short value is whole."""
+    with pytest.raises(StreamError) as raised:
+        parse_event(value, lambda text: None)
+    assert str(raised.value).endswith(f"with a type: {shown}")

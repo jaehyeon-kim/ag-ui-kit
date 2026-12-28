@@ -12,9 +12,9 @@ Each release has one section, with the newest first.
 
 ## 0.2.0
 
-- **Conversations:** the chat keeps its conversations in a file and lists them, apart for each user. See [Conversations](../guides/conversations.md).
-- **Messages:** a sent message can be changed, and one sent during an answer waits for its end. See [Change or Queue a Message](../guides/web-channel.md#change-or-queue-a-message).
-- **Several agents:** the user chooses between agents in the title bar, and the work of a sub-agent stands under its name. See [Several Agents](../guides/several-agents.md).
+- **Conversations:** both channels keep their conversations in a file and list them, apart for each user. See [Conversations](../guides/conversations.md).
+- **Messages:** a sent message can be changed, and one sent during an answer waits for its end. See [Change or Queue a Message](../guides/web-channel.md#change-or-queue-a-message) for the web page and [Messages and Commands](../guides/terminal-channel.md#messages-and-commands) for the terminal.
+- **Several agents:** the user chooses between agents, and the work of a sub-agent stands under its name. See [Several Agents](../guides/several-agents.md).
 - **Attachments:** the user sends images and documents, within the limits you set. See [Attachments](../guides/attachments.md).
 - **Commands and suggestions:** a slash lists the commands of your application, and an async function can work out the suggestions. See [Commands and Suggestions](../guides/web-channel.md#commands-and-suggestions).
 
@@ -27,7 +27,7 @@ The first release puts an AG-UI agent in a web page and in a terminal.
 - **Shared state:** a card follows a part of the agent's state and changes in place. See [Shared State](../guides/shared-state.md).
 - **Approvals:** an interrupt of the agent becomes a card with Approve and Deny, or a form. See [Approvals](../guides/approvals.md).
 - **Front-end tools:** the agent calls a Python function of the interface. See [Front-End Tools](../guides/front-end-tools.md).
-- **Your own style:** colours, logo, fonts, parts and texts of your application, and a chat as a panel on a page. See [Web Channel](../guides/web-channel.md#your-own-style) and [Terminal Channel](../guides/terminal-channel.md#your-own-style).
+- **Your own style:** colours, logo, fonts, parts and texts of your application, and a chat as a panel on a page. See [Your Own Style](../guides/your-own-style.md) and [Terminal Channel](../guides/terminal-channel.md#your-own-style).
 - **Answers:** copy, answer again, a rating, buttons of your own, and what the agent thinks. See [Answers and Texts](../guides/web-channel.md#answers-and-texts).
 - **Agent frameworks:** tested with Pydantic AI, LangGraph, CrewAI, Google ADK, Strands and the OpenAI Agents SDK. See [Connect an Agent](../guides/connect-an-agent.md#connect-another-framework).
 - **Command line:** `ag-ui-kit run` opens a chat with an address, `widgets` and `validate` help to write a card, and `check` finds the broken rule in a stream. See [CLI Reference](../cli.md).

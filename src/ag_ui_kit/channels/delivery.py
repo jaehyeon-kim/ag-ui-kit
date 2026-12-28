@@ -81,8 +81,12 @@ class Delivery:
         Args:
             item: The item.
         """
-        if self.channel.capabilities.edits and id(item) in self._refs:
-            await self.channel.delete(self._refs.pop(id(item)))
+        if id(item) not in self._refs:
+            return
+        # Python may give the number of this item to a later one
+        ref = self._refs.pop(id(item))
+        if self.channel.capabilities.edits:
+            await self.channel.delete(ref)
 
     async def status_changed(self, status: Status, suggestions: list[str]) -> None:
         """Pass the status and the suggestions on.

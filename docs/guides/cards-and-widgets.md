@@ -26,7 +26,7 @@ agent = ScriptedAgent(
 )
 ```
 
-Your chat has the address of your agent in place of `agent`. Without a card, the chat shows the line `list_orders: done` and the sentence, but not the orders.
+Your chat has the address of your agent in place of `agent`. Without a card, the chat shows the line `List orders` and the sentence. The orders appear only when the user opens the line, as JSON.
 
 ## Draw the Result
 

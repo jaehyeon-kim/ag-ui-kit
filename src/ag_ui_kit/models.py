@@ -259,9 +259,12 @@ class Select(_Model):
     )
 
     @model_validator(mode="after")
-    def _value_is_an_option(self) -> Self:
-        """Check the first choice against the options, so a card never shows an unknown one."""
+    def _values_name_one_option(self) -> Self:
+        """Check that a choice names one option, and that the first choice is one of them."""
         values = [option.value for option in self.options]
+        if len(set(values)) < len(values):
+            twice = next(value for value in values if values.count(value) > 1)
+            raise ValueError(f"two options have the value {twice!r}")
         first = [*self.values, *([] if self.value is None else [self.value])]
         for value in first:
             if value not in values:

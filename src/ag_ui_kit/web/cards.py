@@ -13,6 +13,7 @@ from nicegui import ui
 from nicegui.events import ValueChangeEventArguments
 
 from ag_ui_kit import models
+from ag_ui_kit.client.interrupts import in_order
 from ag_ui_kit.web.elements import style_menu
 from ag_ui_kit.web.markdown import draw_markdown
 from ag_ui_kit.web.theme import chart_theme, load_styles
@@ -124,7 +125,7 @@ def _draw_fields(widget: models.Fields) -> None:
     with ui.grid().classes("agk-fields"):
         for field in widget.fields:
             ui.label(field.label).classes("agk-field-name")
-            ui.label(field.value).classes("agk-text")
+            ui.label(in_order(field.value)).classes("agk-text")
 
 
 def _draw_image(widget: models.Image) -> None:

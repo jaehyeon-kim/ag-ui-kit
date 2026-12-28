@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from typing import Any
 
@@ -25,6 +26,9 @@ APPROVE = "approve"
 DENY = "deny"
 SUBMIT = "submit"
 CANCEL = "cancel"
+
+# The marks of Unicode that turn the direction of the text after them
+_ORDER_SIGNS = dict.fromkeys([*range(0x202A, 0x202F), *range(0x2066, 0x206A)])
 
 
 def approval_controls(
@@ -147,6 +151,20 @@ def is_expired(interrupt: Interrupt | None) -> bool:
     return expires <= datetime.now(UTC)
 
 
+def in_order(text: str) -> str:
+    """Remove the signs that show a part of a text in another order.
+
+    With them, a question could show another command than the one that would run.
+
+    Args:
+        text: Text from an agent.
+
+    Returns:
+        The text, whose letters stand on the screen in the order that they have.
+    """
+    return text.translate(_ORDER_SIGNS)
+
+
 def _form_schema(interrupt: Interrupt | None) -> dict[str, Any] | None:
     """Return the schema of the form to show, or None when approve and deny answer it."""
     schema = interrupt.response_schema if interrupt else None
@@ -244,7 +262,11 @@ def _form_payload(
             payload[name] = choices.get(str(text), text)
         elif kind in ("integer", "number"):
             try:
-                payload[name] = int(text) if kind == "integer" else float(text)
+                number = int(text) if kind == "integer" else float(text)
+                # JSON has no text for them, and the agent would get null
+                if isinstance(number, float) and not math.isfinite(number):
+                    raise ValueError(text)
+                payload[name] = number
             except ValueError:
                 message = fill(
                     labels.value_no_number, field=str(label), value=repr(text)

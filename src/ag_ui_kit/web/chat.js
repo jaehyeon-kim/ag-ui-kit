@@ -1,4 +1,5 @@
-// What the page of a chat does without the server: copying, the button of a code block, and speech.
+// What the page of a chat does without the server: copying, the button of a code block, links
+// that open in a tab of their own, speech, and the frames around the pages of the agent.
 window.agk ??= {
   async copy(text) {
     try {
@@ -33,7 +34,7 @@ window.agk ??= {
     setTimeout(() => show(...before), 2000);
   },
 
-  // Gives each code block of a chat a copy button, also after an answer has grown
+  // Completes the code blocks and the links of a chat, also after an answer has grown
   watch(area, copyLabel, copiedLabel) {
     const add = () => {
       const blocks = area.querySelectorAll(".agk-markdown .codehilite:not(:has(> .agk-copy))");
@@ -51,6 +52,12 @@ window.agk ??= {
           window.agk.press(event, block.querySelector("pre").innerText, copiedLabel),
         );
         block.prepend(button);
+      }
+      // In the same tab a link would end the chat. The sanitizer of the browser takes the
+      // attribute away, so it cannot come with the text.
+      for (const link of area.querySelectorAll(".agk-markdown a[href]:not([target])")) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
       }
     };
     new MutationObserver(add).observe(area, { childList: true, subtree: true });

@@ -157,7 +157,7 @@ agy plugin install https://github.com/jaehyeon-kim/ag-ui-kit
 
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs. See [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/).
 - **Your own components:** a function draws a chart with NiceGUI or Textual in place of a card. See [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
-- **Your own style:** colours, logo, texts and parts of your application. See [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#your-own-style) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#your-own-style).
+- **Your own style:** colours, logo, texts and parts of your application. See [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#your-own-style).
 - **Answers:** the user copies an answer, asks for it again, rates it, or presses a button of yours.
 - **A chat without code:** `ag-ui-kit run http://127.0.0.1:8000` opens a terminal chat with the agent at that address.
 - **Checks:** `ag-ui-kit check` finds the event that breaks a rule of AG-UI in a saved answer. See [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/).

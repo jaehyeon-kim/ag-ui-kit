@@ -47,6 +47,31 @@ A conversation with an agent, without a user interface.
 ::: ag_ui_kit.client.inspector.InspectedEvent
 
 ::: ag_ui_kit.client.inspector.InspectedTool
+## Items
+
+What `session.items` holds, and what the functions for an answer take.
+
+::: ag_ui_kit.client.items.Item
+
+::: ag_ui_kit.client.items.MessageItem
+
+::: ag_ui_kit.client.items.ReasoningItem
+
+::: ag_ui_kit.client.items.ToolItem
+
+::: ag_ui_kit.client.items.SubagentItem
+
+::: ag_ui_kit.client.items.StateItem
+
+::: ag_ui_kit.client.items.ActivityItem
+
+::: ag_ui_kit.client.items.ApprovalItem
+
+::: ag_ui_kit.client.items.NoticeItem
+
+::: ag_ui_kit.client.items.ToolGroup
+
+::: ag_ui_kit.client.items.WaitingMessage
 
 ## Cards
 

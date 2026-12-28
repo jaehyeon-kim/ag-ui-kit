@@ -1,6 +1,11 @@
-"""Lets the user choose between two agents, of which one gives work to sub-agents."""
+"""Lets the user choose between two agents, of which one gives work to sub-agents.
 
-from ag_ui_kit import ScriptedAgent, web
+Run it with `web` or `terminal`.
+"""
+
+import sys
+
+from ag_ui_kit import ScriptedAgent
 from ag_ui_kit.client.scripted import call_tool, delegate, say
 
 shop = ScriptedAgent([say("Orders **1041** and **1042** are late.")], repeat=True)
@@ -28,7 +33,15 @@ operations = ScriptedAgent([[services, simulation, answer]], repeat=True, delay=
 
 # --8<-- [start:agents]
 agents = {"Shop Assistant": shop, "Operations": operations}
+options = {"suggestions": ["Which orders are late?", "Why is the shop slow?"]}
 
-if __name__ in {"__main__", "__mp_main__"}:
-    web.run(agents, suggestions=["Which orders are late?", "Why is the shop slow?"])
+if __name__ == "__main__":
+    if sys.argv[1] == "web":
+        from ag_ui_kit import web
+
+        web.run(agents, **options)
+    else:
+        from ag_ui_kit import terminal
+
+        terminal.run(agents, **options)
 # --8<-- [end:agents]

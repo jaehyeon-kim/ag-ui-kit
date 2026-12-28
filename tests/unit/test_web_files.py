@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -70,7 +71,7 @@ async def _add(user: User, *files: tuple[str, str, bytes]) -> None:
 def _press_enter(user: User) -> None:
     """Press Enter in the message box."""
     (box,) = _find(user, ui.textarea, "Message")
-    UserInteraction(user, {box}, None).trigger("keydown.enter.exact.prevent")
+    UserInteraction(user, {box}, None).trigger("keydown.enter.exact")
 
 
 def _names(user: User) -> list[str]:
@@ -95,7 +96,8 @@ async def test_files_are_shown_removed_and_sent() -> None:
         await _until(lambda: not _find(user, ui.element, "agk-picture"))
         _press_enter(user)
         await user.should_see("Yes.")
-        (part,) = chats[0].messages[0].content
+        content: Any = chats[0].messages[0].content
+        (part,) = content
         assert (part.type, part.metadata) == ("document", {"filename": HOSTILE})
         # In the message now, and no more in the box
         assert (_names(user), _find(user, ui.element, "agk-remove")) == ([HOSTILE], [])
@@ -150,7 +152,8 @@ async def test_a_message_waits_for_its_files() -> None:
         await _until(lambda: send.enabled)
         _press_enter(user)
         await _until(lambda: bool(chats[0].messages))
-        assert len(chats[0].messages[0].content) == 2
+        content: Any = chats[0].messages[0].content
+        assert len(content) == 2
 
 
 async def test_an_agent_that_takes_no_files() -> None:
@@ -196,9 +199,13 @@ async def test_commands_by_keyboard() -> None:
         assert _commands(user) == [("/late", True), ("/later", False)]
         assert box.props["aria-expanded"] == "true"
         await user.should_see(HOSTILE)
+
+        def is_chosen(place: int) -> bool:
+            return _commands(user)[place][1]
+
         for key, chosen in (("ArrowDown", 1), ("ArrowDown", 0), ("ArrowUp", 1)):
             on_box.trigger("keydown", key)
-            await _until(lambda chosen=chosen: _commands(user)[chosen][1])
+            await _until(partial(is_chosen, chosen))
         _press_enter(user)
         await _until(lambda: box.value == "/later ")
         assert _commands(user) == []

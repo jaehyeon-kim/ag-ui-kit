@@ -1,5 +1,6 @@
 """Each example file of a guide runs, and its page shows what it prints or draws."""
 
+import asyncio
 import json
 import runpy
 import subprocess
@@ -8,10 +9,12 @@ from pathlib import Path
 
 import pytest
 from docs_helpers import FENCE, REPO, pages
+from nicegui import ui
+from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
 
-from ag_ui_kit import A2UI, ChatSession, Interaction, check_stream
+from ag_ui_kit import A2UI, ChatSession, Interaction, check_stream, web
 from ag_ui_kit.client.items import ActivityItem
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
@@ -53,8 +56,13 @@ def _run_file(path, *arguments, monkeypatch):
 
 
 @pytest.mark.parametrize("channel", ["web", "terminal"])
-@pytest.mark.parametrize("topic", [*CHATS, "connect-an-agent"])
-def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
+@pytest.mark.parametrize(
+    "topic",
+    [*CHATS, "connect-an-agent", "conversations", "attachments", "several-agents"],
+)
+def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
+    # One keeps a file in the current folder
+    monkeypatch.chdir(tmp_path)
     path = SNIPPETS / topic / "example.py"
     assert len(_run_file(path, channel, monkeypatch=monkeypatch)) == 1
 
@@ -66,22 +74,20 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/getting-started/terminal.py",
         "docs/snippets/connect-an-agent/http_agent.py",
         "docs/snippets/cards-and-widgets/action.py",
-        "docs/snippets/conversations/example.py",
         "docs/snippets/conversations/users.py",
-        "docs/snippets/attachments/example.py",
         "docs/snippets/agent-interfaces/example.py",
         "docs/snippets/agent-pages/example.py",
         "docs/snippets/inspector/example.py",
-        "docs/snippets/several-agents/example.py",
         "docs/snippets/several-agents/headers.py",
         "docs/snippets/terminal-channel/example.py",
         "docs/snippets/terminal-channel/own_app.py",
         "docs/snippets/terminal-channel/own_style.py",
         "docs/snippets/web-channel/example.py",
-        "docs/snippets/web-channel/own_style.py",
+        "docs/snippets/your-own-style/example.py",
         "docs/snippets/web-channel/answers.py",
         "docs/snippets/web-channel/commands.py",
         "docs/snippets/web-channel/voice.py",
+        "docs/snippets/web-channel/users.py",
         "examples/shop_assistant/web.py",
         "examples/shop_assistant/terminal.py",
         "examples/simulation_agent/web.py",
@@ -96,6 +102,23 @@ def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
     # Some keep a file in the current folder
     monkeypatch.chdir(tmp_path)
     assert len(_run_file(REPO / file, monkeypatch=monkeypatch)) == 1
+
+
+async def test_each_user_sends_their_own_token(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        web, "chat", lambda *_, headers, **options: sent.append(headers)
+    )
+    async with user_simulation(main_file=SNIPPETS / "web-channel" / "users.py") as user:
+        await user.open("/")
+        await user.should_see("Log in")
+        assert sent == []
+        user.find(ui.input).type("token-of-ann")
+        user.find(ui.button).click()
+        async with asyncio.timeout(5):
+            while not sent:
+                await asyncio.sleep(0.02)
+    assert sent == [{"Authorization": "Bearer token-of-ann"}]
 
 
 async def test_getting_started():

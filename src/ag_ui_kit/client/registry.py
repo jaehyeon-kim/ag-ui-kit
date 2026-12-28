@@ -142,8 +142,11 @@ class ComponentRegistry:
 
 
 def _takes_two(function: Callable[..., Any]) -> bool:
-    """Return whether a function has room for a second positional argument."""
-    positional = 0
+    """Return whether the second parameter of a function takes the arguments of a call.
+
+    One with a default is an option of the function, unless it is named `arguments`.
+    """
+    positional = []
     for parameter in inspect.signature(function).parameters.values():
         if parameter.kind is parameter.VAR_POSITIONAL:
             return True
@@ -151,5 +154,8 @@ def _takes_two(function: Callable[..., Any]) -> bool:
             parameter.POSITIONAL_ONLY,
             parameter.POSITIONAL_OR_KEYWORD,
         ):
-            positional += 1
-    return positional >= 2
+            positional.append(parameter)
+    if len(positional) < 2:
+        return False
+    second = positional[1]
+    return second.default is second.empty or second.name == "arguments"

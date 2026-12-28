@@ -54,7 +54,8 @@ async def test_files_go_to_the_agent_as_parts() -> None:
     agent = ScriptedAgent([say("Yes.")])
     session = _session(agent)
     await session.send("What is this?", [PICTURE, NOTES])
-    text, image, document = agent.inputs[0].messages[0].content
+    content: Any = agent.inputs[0].messages[0].content
+    text, image, document = content
     assert (text.type, text.text) == ("text", "What is this?")
     assert (image.type, image.metadata) == ("image", {"filename": "parcel.png"})
     assert image.source.mime_type == "image/png"
@@ -68,7 +69,8 @@ async def test_a_message_can_be_a_file_alone() -> None:
     agent = ScriptedAgent([say("Yes.")])
     session = _session(agent)
     await session.send("  ", [PICTURE])
-    assert [part.type for part in agent.inputs[0].messages[0].content] == ["image"]
+    content: Any = agent.inputs[0].messages[0].content
+    assert [part.type for part in content] == ["image"]
 
 
 @pytest.mark.parametrize(
@@ -217,7 +219,8 @@ async def test_a_changed_message_keeps_its_files() -> None:
     session = _session(agent)
     await session.send("One", [PICTURE])
     await session.edit(_asked(session)[0].id, "Two")
-    assert [p.type for p in agent.inputs[1].messages[0].content] == ["text", "image"]
+    content: Any = agent.inputs[1].messages[0].content
+    assert [p.type for p in content] == ["text", "image"]
     (item,) = _asked(session)
     assert (item.text, item.attachments) == ("Two", (PICTURE,))
 
@@ -308,7 +311,8 @@ async def test_a_front_end_tool_sends_the_files_again() -> None:
     agent = ScriptedAgent([call_frontend_tool("missing"), say("Yes.")])
     session = _session(agent)
     await session.send("Look", [PICTURE])
-    assert all(len(run.messages[0].content) == 2 for run in agent.inputs)
+    contents: list[Any] = [run.messages[0].content for run in agent.inputs]
+    assert all(len(content) == 2 for content in contents)
 
 
 def test_sizes_and_parts() -> None:

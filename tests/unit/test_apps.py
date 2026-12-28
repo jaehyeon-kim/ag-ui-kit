@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from ag_ui.core import (
     BaseEvent,
+    MessagesSnapshotEvent,
     RunAgentInput,
     RunErrorEvent,
     RunFinishedEvent,
@@ -32,7 +33,7 @@ from ag_ui_kit import (
 from ag_ui_kit.client import apps as pages
 from ag_ui_kit.client.errors import AgUiKitError
 from ag_ui_kit.client.items import ActivityItem
-from ag_ui_kit.client.scripted import call_frontend_tool, say, show_activity
+from ag_ui_kit.client.scripted import Step, call_frontend_tool, say, show_activity
 
 HOSTILE = "<img src=x onerror=alert(1)>"
 PAGE = "ui://weather/map"
@@ -386,6 +387,16 @@ async def test_the_agent_writes_a_page_with_the_tool() -> None:
     assert "show_html" not in [
         item.name for item in session.items if item.kind == "tool"
     ]
+
+
+async def test_a_restated_call_stays_hidden() -> None:
+    """An agent that sends all messages again does not bring back the line of the call."""
+    page = {"title": "Times", "html": "<p>x</p>"}
+    restate = Step(lambda run: [MessagesSnapshotEvent(messages=run.messages)])
+    agent = ScriptedAgent([call_frontend_tool("show_html", page), restate])
+    session = ChatSession(agent, apps=Apps(tool=True))
+    await session.send("Draw it")
+    assert [item.kind for item in session.items] == ["message", "activity"]
 
 
 async def test_the_agent_learns_what_was_wrong() -> None:

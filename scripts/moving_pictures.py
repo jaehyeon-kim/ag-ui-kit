@@ -200,19 +200,19 @@ def _streaming() -> tuple[Any, dict[str, Any]]:
     return agent, {"title": "Shop Assistant", "suggestions": [question]}
 
 
-def _messages() -> tuple[Any, dict[str, Any]]:
+def _messages(delay: float = 0.1) -> tuple[Any, dict[str, Any]]:
     from ag_ui_kit import ScriptedAgent
     from ag_ui_kit.client.scripted import say
 
     def answer(run_input: Any) -> Any:
         asked = run_input.messages[-1].content
-        if "oldest" in asked:
-            return say("Order **1042**, from five days ago.")
         if "week" in asked:
             return say("One order was late last week, **1037**.")
+        if "oldest" in asked:
+            return say("Order **1042**, from five days ago.")
         return say(_ANSWER.partition("\n\nOrder")[0])
 
-    agent = ScriptedAgent([answer], repeat=True, delay=0.1)
+    agent = ScriptedAgent([answer], repeat=True, delay=delay)
     return agent, {"title": "Shop Assistant", "suggestions": ["Which orders are late?"]}
 
 
@@ -231,11 +231,7 @@ def _conversations() -> tuple[Any, dict[str, Any]]:
 
     asyncio.run(fill())
     module.agent._delay = 0.12
-    return module.agent, {
-        "title": "Shop Assistant",
-        "conversations": store,
-        "suggestions": ["Which orders are late?", "What sold best this week?"],
-    }
+    return module.agent, {**module.options, "conversations": store}
 
 
 def _getting_started() -> tuple[Any, dict[str, Any]]:
@@ -269,12 +265,15 @@ def _guide(topic: str) -> Callable[[], tuple[Any, dict[str, Any]]]:
     return chat
 
 
-def _several_agents() -> tuple[Any, dict[str, Any]]:
-    from snippet_runs import example
+def _several_agents(delay: float) -> Callable[[], tuple[Any, dict[str, Any]]]:
+    def chat() -> tuple[Any, dict[str, Any]]:
+        from snippet_runs import example
 
-    agents = example("several-agents").agents
-    agents["Operations"]._delay = 0.05
-    return agents, {"suggestions": ["Which orders are late?", "Why is the shop slow?"]}
+        module = example("several-agents")
+        module.operations._delay = delay
+        return module.agents, module.options
+
+    return chat
 
 
 def _agent_interfaces() -> tuple[Any, dict[str, Any]]:
@@ -401,7 +400,7 @@ WEB = {
         width=900,
     ),
     "several-agents": WebScene(
-        _several_agents,
+        _several_agents(0.05),
         ("Shop Assistant", "Operations", "Why is the shop slow?", "Services: done"),
         560,
     ),
@@ -459,7 +458,7 @@ WEB = {
         _guide("front-end-tools"), ("Print the label of order 1042.", "Approve"), 530
     ),
     "shared-state": WebScene(
-        _guide("shared-state"), ("Which orders are late?", "Cancel order 1042"), 620
+        _guide("shared-state"), ("Which orders are late?", "Cancel order 1042"), 660
     ),
     "shop-assistant": WebScene(
         _example("shop_assistant", "Shop Assistant"),
@@ -474,12 +473,12 @@ WEB = {
     "simulation-agent": WebScene(
         _example("simulation_agent", "Simulation Agent"),
         ("How long does an order wait",),
-        740,
+        920,
     ),
     "local-services-agent": WebScene(
         _example("local_services_agent", "Local Services Agent"),
         ("Is Kafka running?", "Approve"),
-        740,
+        940,
     ),
 }
 
@@ -832,12 +831,22 @@ async def record_web(subject: str) -> list[Frame]:
 
 
 @dataclass(frozen=True)
+class Key:
+    """A key that the user presses, as Textual names it."""
+
+    name: str
+    pause: float = 0.9
+
+
+@dataclass(frozen=True)
 class TerminalScene:
-    """A chat in the terminal, and the buttons that a user presses in it."""
+    """A chat in the terminal, and what a user does in it."""
 
     chat: Callable[[], tuple[Any, dict[str, Any]]]
-    presses: tuple[str, ...]
+    # As for the web, and a key where the text is no button
+    presses: tuple[str | Typed | Key, ...]
     rows: int
+    during: str = ""
 
 
 _COLUMNS = 76
@@ -851,6 +860,50 @@ TERMINAL = {
     ),
     "approval": TerminalScene(
         _guide("approvals"), ("Cancel order 1042.", "Approve"), 24
+    ),
+    "conversations": TerminalScene(
+        _conversations,
+        (
+            Key("ctrl+l"),
+            Key("down", 1.2),
+            Key("enter", 0.8),
+            Typed("Is 1042 late?"),
+            Key("ctrl+l"),
+            Key("n", 1.5),
+        ),
+        20,
+    ),
+    "several-agents": TerminalScene(
+        _several_agents(0.1),
+        (
+            Key("ctrl+g"),
+            Key("down", 1.2),
+            Key("enter", 0.8),
+            "Why is the shop slow?",
+        ),
+        26,
+    ),
+    "messages": TerminalScene(
+        lambda: _messages(0.09),
+        (
+            "Which orders are late?",
+            Typed("The oldest?"),
+            Key("ctrl+b"),
+            Key("enter", 0.2),
+            Typed(" And last week?"),
+        ),
+        24,
+        during="Which orders are late?",
+    ),
+    "attachments": TerminalScene(
+        _snippet("attachments", "example", "attachments=photos"),
+        (Key("ctrl+p"), Typed("par"), Typed("My parcel arrived like this.")),
+        20,
+    ),
+    "commands": TerminalScene(
+        _snippet("web-channel", "commands", "commands=commands", "suggestions=suggest"),
+        (Typed("/"), Typed("Main Street"), "Where are the parcels?"),
+        20,
     ),
     "front-end-tool": TerminalScene(
         _guide("front-end-tools"), ("Print the label of order 1042.", "Approve"), 24
@@ -866,29 +919,30 @@ TERMINAL = {
     "shop-operations": TerminalScene(
         _example("shop_operations", "Shop Operations", "terminal"),
         ("Send an hour of orders", "Approve"),
-        36,
+        63,
     ),
     "simulation-agent": TerminalScene(
         _example("simulation_agent", "Simulation Agent", "terminal"),
         ("How long does an order wait",),
-        36,
+        40,
     ),
     "local-services-agent": TerminalScene(
         _example("local_services_agent", "Local Services Agent", "terminal"),
         ("Is Kafka running?", "Approve"),
-        36,
+        44,
     ),
 }
 
 
 async def _screens(subject: str) -> list[tuple[str, float]]:
-    """Press the buttons of a scene, and keep each screen as SVG with its time."""
-    from textual.widgets import Button, TextArea
+    """Take the steps of a scene, and keep each screen as SVG with its time."""
+    from textual.widgets import Button, Input, TextArea
 
     from ag_ui_kit.terminal import ChatApp
 
     scene = TERMINAL[subject]
-    agent, options = scene.chat()
+    # Some run an event loop of their own to fill a file
+    agent, options = await asyncio.to_thread(scene.chat)
     if isinstance(agent, str):
         await asyncio.sleep(1)  # the agent starts in a thread
     app = ChatApp(agent, **options)
@@ -901,9 +955,29 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
                 return found
         return None
 
+    async def take(step: str | Typed | Key) -> None:
+        if isinstance(step, Key):
+            await asyncio.sleep(step.pause)
+            await pilot.press(step.name)
+            return
+        if isinstance(step, Typed):
+            box = app.focused
+            for letter in step.text:
+                if isinstance(box, Input):
+                    box.insert_text_at_cursor(letter)
+                elif isinstance(box, TextArea):
+                    box.insert(letter)
+                await asyncio.sleep(0.05)
+            await asyncio.sleep(1.4 if step.text == "/" else 0.5)
+        else:
+            async with asyncio.timeout(60):
+                while (found := button(step)) is None:
+                    await asyncio.sleep(0.05)
+            found.focus()
+            await asyncio.sleep(0.9)
+        await pilot.press("enter")
+
     async with app.run_test(size=(_COLUMNS, scene.rows)) as pilot:
-        for box in app.query(TextArea):
-            box.cursor_blink = False
         await pilot.pause(0.5)
         ended = asyncio.Event()
 
@@ -911,22 +985,23 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
             while not ended.is_set():
                 # Without a wait, a card could be seen before its widgets
                 await pilot.pause()
+                for box in app.screen.query("Input, TextArea"):
+                    assert isinstance(box, Input | TextArea)
+                    box.cursor_blink = False
                 at = time.monotonic()
                 screens.append((app.export_screenshot(title=" ", simplify=True), at))
                 await asyncio.sleep(max(0, at + 0.2 - time.monotonic()))
 
         watcher = asyncio.create_task(watch())
-        for text in scene.presses:
-            await asyncio.sleep(1.3)
-            async with asyncio.timeout(60):
-                while (found := button(text)) is None:
-                    await asyncio.sleep(0.05)
-            found.focus()
-            await asyncio.sleep(0.9)
-            await pilot.press("enter")
+        is_done = True
+        for step in scene.presses:
+            if not isinstance(step, Key):
+                await asyncio.sleep(1.3 if is_done else 0)
+            await take(step)
             await asyncio.sleep(0.5)
+            is_done = step != scene.during
             async with asyncio.timeout(60):
-                while app.session.status == "running":
+                while is_done and app.session.status == "running":
                     await asyncio.sleep(0.05)
         await asyncio.sleep(0.7)
         ended.set()
@@ -1026,10 +1101,14 @@ def main(names: list[str]) -> None:
     sys.path[:0] = [str(REPO), str(REPO / "tests" / "docs")]
     if not names or STILL.stem in names:
         asyncio.run(_own_colors())
-    for name in names or scenes:
-        if name == STILL.stem:
+    # The web ones come first, because this process keeps the agents of the terminal ones
+    for name, (record, subject) in scenes.items():
+        if names and name not in names:
             continue
-        record, subject = scenes[name]
+        if record is record_terminal:
+            # Some chats keep a file in the current folder, and one takes a photo from it
+            os.chdir(folder := tempfile.mkdtemp(prefix="pictures-"))
+            shutil.copy(REPO / "docs/snippets/attachments/parcel.png", folder)
         save(name, asyncio.run(record(subject)))
 
 

@@ -16,8 +16,7 @@ It needs Docker and odctl. `odctl init` creates the folder with the settings of 
 
 ```bash
 uv tool install "odctl[mcp]>=1.15.0"
-cd examples/local_services_agent
-odctl init
+(cd examples/local_services_agent && odctl init)
 ```
 
 ## Tools and the Approval
@@ -159,11 +158,11 @@ With Kafka stopped, the chat asks first. After Approve it shows the containers. 
 ```text
 ┃ Is Kafka running? Start it if not.
 
-✓ Ps
+✓ Look for containers
 
     No container is running.
 
-✓ Up ▸
+✓ Start services ▸
 
   ┃
   ┃  Start these services?
@@ -173,7 +172,7 @@ With Kafka stopped, the chat asks first. After Approve it shows the containers. 
   ┃  Approved
   ┃
 
-✓ Ps
+✓ Look for containers
 
     Containers
 

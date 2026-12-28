@@ -81,7 +81,16 @@ Error: event 4: Cannot send 'TEXT_MESSAGE_CONTENT': No active text message found
 Error: event 5: Cannot send 'RUN_FINISHED' while tool calls are still active: c1
 ```
 
-The last lines name each broken rule and the number of its event. A tool call without a result is not an error by itself, because the interface answers the calls of its own tools. The command ends with exit code 1 when it finds an error, so a CI job can use it. `curl --no-buffer` with a request to the agent writes such a file.
+The last lines name each broken rule and the number of its event. A tool call without a result is not an error by itself, because the interface answers the calls of its own tools. The command ends with exit code 1 when it finds an error, so a CI job can use it.
+
+This request saves an answer of your own agent. It runs the agent, its tools and its model:
+
+```bash
+curl --no-buffer http://127.0.0.1:8000/ \
+  -H "content-type: application/json" \
+  -d '{"threadId": "t1", "runId": "r1", "state": {}, "messages": [{"id": "m1", "role": "user", "content": "Which orders are late?"}], "tools": [], "context": [], "forwardedProps": {}}' \
+  > answer.sse
+```
 
 ## Runnable Example
 

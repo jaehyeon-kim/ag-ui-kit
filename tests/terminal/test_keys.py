@@ -4,6 +4,8 @@ import asyncio
 
 import pytest
 from terminal_screen import screen_text
+from textual.events import Resize
+from textual.widget import Widget
 from textual.widgets import Button, Label, Static
 
 from ag_ui_kit import AgentError, Card, ComponentRegistry, Labels, ScriptedAgent, Text
@@ -15,7 +17,7 @@ from ag_ui_kit.client.scripted import (
     say,
     think,
 )
-from ag_ui_kit.terminal import ChatApp
+from ag_ui_kit.terminal import ChatApp, cards
 from ag_ui_kit.terminal.app import MessageBox
 from ag_ui_kit.terminal.channel import AnswerView, FoldLine
 
@@ -72,6 +74,41 @@ async def test_an_answer_is_copied_and_the_focus_goes_back():
         assert "Good answer" not in _footer(app)
         await pilot.press("escape")
         assert app.focused is app.query_one("#message")
+
+
+async def test_a_copied_text_cannot_act_on_a_shell():
+    # The first sign ends a paste, so a shell would run the line after it
+    text = "rm\x1b[201~\ncurl example.com\n\x07"
+    app = ChatApp(ScriptedAgent([say(text)]))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _send(app, pilot)
+        await _keys(app, pilot, "ctrl+o", "c")
+        assert app.clipboard == "rm[201~\ncurl example.com\n"
+
+
+async def test_the_clipboard_of_macos_gets_utf_8(monkeypatch):
+    started = []
+    monkeypatch.setenv("LC_ALL", "C")
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    monkeypatch.setattr(cards.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        cards.subprocess, "run", lambda *a, **options: started.append((a, options))
+    )
+
+    class Screen:
+        is_headless = False
+
+        def copy_to_clipboard(self, text):
+            pass
+
+        def notify(self, text, **options):
+            pass
+
+    cards.copy_text(Screen(), "Grüße", "Copied")
+    ((command,), options) = started[0]
+    assert command == ["/usr/bin/pbcopy"]
+    assert options["input"] == "Grüße".encode()
+    assert options["env"]["LC_ALL"] == "en_US.UTF-8"
 
 
 async def test_the_key_goes_from_answer_to_answer():
@@ -264,6 +301,65 @@ async def test_the_chat_stays_where_the_user_scrolled():
         assert "After it." in screen_text(app)
 
 
+async def test_the_chat_stays_at_its_end_when_its_size_changes():
+    long = "\n\n".join(f"Line {n}" for n in range(60))
+    app = ChatApp(ScriptedAgent([say(long)]))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _send(app, pilot)
+        view = app.channel.view
+        # Textual can leave it here when the suggestions come back after an answer
+        view.set_reactive(Widget.scroll_y, view.max_scroll_y - 3)
+        assert view.is_behind
+        view.post_message(Resize(view.size, view.virtual_size))
+        await pilot.pause()
+        assert not view.is_behind
+        await _keys(app, pilot, "pageup")
+        await pilot.pause(0.5)
+        view.post_message(Resize(view.size, view.virtual_size))
+        await pilot.pause()
+        assert view.is_behind
+
+
+async def test_the_page_keys_scroll_while_the_agent_works_or_waits():
+    long = "\n\n".join(f"Line {n}" for n in range(60))
+    app = ChatApp(ScriptedAgent([say(long), ask_approval("cancel_order")]))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _send(app, pilot)
+        await _send(app, pilot)
+        assert app.session.status == "waiting"
+        assert app.focused is None
+        await _keys(app, pilot, "pageup")
+        await pilot.pause(0.5)
+        assert app.channel.view.is_behind
+        await _keys(app, pilot, "pagedown")
+        await pilot.pause(0.5)
+        assert not app.channel.view.is_behind
+
+
+async def test_tab_goes_to_the_question_that_waits():
+    listed = call_tool("list_orders", {}, result=[1042])
+    question = ask_approval("cancel_order", {"order_id": 1042})
+    app = ChatApp(ScriptedAgent([[listed, say("One.")], question]))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _send(app, pilot)
+        await _send(app, pilot)
+        seen = []
+        for _ in range(2):
+            await pilot.press("tab")
+            seen.append(app.focused.widget_id)
+        assert seen == ["approve", "deny"]
+
+
+async def test_ctrl_c_says_which_key_quits():
+    labels = Labels(quit="Beenden", press_to_quit="{key} beendet das Programm.")
+    app = ChatApp(ScriptedAgent([]), labels=labels)
+    async with app.run_test(size=(80, 24), notifications=True) as pilot:
+        app.screen.set_focus(None)
+        await _keys(app, pilot, "ctrl+c")
+        assert "Ctrl+Q beendet das Programm." in screen_text(app)
+        assert "Press" not in screen_text(app)
+
+
 # Texts and parts of the application
 
 
@@ -316,10 +412,10 @@ def test_wrong_options_are_refused():
 
 
 async def test_a_call_with_a_card_is_in_no_group():
-    cards = ComponentRegistry()
-    cards.tool("chart")(lambda _: Card(widgets=[Text(text="A chart")]))
+    charts = ComponentRegistry()
+    charts.tool("chart")(lambda _: Card(widgets=[Text(text="A chart")]))
     steps = [call_tool("chart", result=1), call_tool("chart", result=1)]
-    app = ChatApp(ScriptedAgent([steps]), cards=cards)
+    app = ChatApp(ScriptedAgent([steps]), cards=charts)
     async with app.run_test(size=(80, 24)) as pilot:
         await _send(app, pilot)
         assert screen_text(app).count("A chart") == 2

@@ -13,7 +13,7 @@ An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by 
     What to change
     packers with 3 units: utilisation 0.6, at most 0.85
 
-✓ Run ▸
+✓ Run the shop ▸
 
     An hour of the shop
 
@@ -29,7 +29,7 @@ An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by 
   packers, 0.19 seconds with 4 packers.
 ```
 
-One more packer takes the mean wait from about 10 seconds to about 1.
+One more packer takes the mean wait from about 10 seconds to about 1. The advice below "What to change" is desflow's own text, which writes 59 percent as 0.6.
 
 === "Web"
 

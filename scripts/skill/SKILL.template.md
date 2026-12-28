@@ -102,7 +102,7 @@ A page is code that nobody has checked. It runs in a frame without access to the
 | `apps` | `Apps()`, which shows pages that the agent brings along; without it, none |
 | `inspector` | `True` for a panel with the events, the tools and the state of the agent, while you build it; its file passes to `ag-ui-kit check` |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
-| `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process |
+| `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process; make a slow one `async`, or every chat of a web page waits for it |
 | `actions` | functions for the clicks, by the id of the button |
 | `state` | the shared state to start from |
 | `headers` | headers for every request to the agent, such as an authorization; read a secret from the environment |
@@ -114,13 +114,13 @@ A page is code that nobody has checked. It runs in a frame without access to the
 | `theme` | colours: a `web.Theme`, or in the terminal a `Theme` of Textual, or a dark and a light one |
 | `parts` | functions of the session that draw the `title`, the `welcome` or a `footer` with the toolkit |
 
-In place of one agent, the web channel takes a mapping, `{"Shop": "http://127.0.0.1:8000", "Operations": "http://127.0.0.1:8001"}`, and the user chooses in the title bar. `headers` goes to all of them, so agents with different tokens are given as `HttpAgent(address, headers=...)`. The work of a sub-agent appears under its name when the agent sends the `SUBAGENT_*` events: in LangGraph and Strands with `subagent_visibility="attributed"`.
+In place of one agent, both channels take a mapping, `{"Shop": "http://127.0.0.1:8000", "Operations": "http://127.0.0.1:8001"}`, and the user chooses in the title bar, or with Ctrl+G in the terminal. `headers` goes to all of them, so agents with different tokens are given as `HttpAgent(address, headers=...)`. The work of a sub-agent appears under its name when the agent sends the `SUBAGENT_*` events: in LangGraph and Strands with `subagent_visibility="attributed"`.
 
 Allow only the `types` of files that the agent's model reads. Files reach the model through the AG-UI integration of each framework; the one of CrewAI passes images only.
 
 `web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `voice` is a `web.Voice`: `transcribe`, a function of a `web.Recording` that returns its text, adds a microphone, and `read_aloud=True` a button that reads an answer. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 
-`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height.
+`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
 
 With `conversations`, each user of a web page needs their own name, or everybody sees every conversation. `web.run` takes `user` as a function that returns the name for the current page, and `web.chat` and `terminal.run` take the name itself. The name comes from the login, never from something a visitor can type, such as a query parameter. Without `user`, `web.run` keeps conversations only on `127.0.0.1`.
 

@@ -326,7 +326,7 @@ async def _check_channels(address: str) -> None:
     assert re.search(r"1041\s+late", shown), shown
     async with user_simulation(lambda: web.chat(address, cards=cards)) as user:
         await user.open("/")
-        user.find(ui.textarea).type(LATE).trigger("keydown.enter.exact.prevent")
+        user.find(ui.textarea).type(LATE).trigger("keydown.enter.exact")
         await user.should_see(ui.table, retries=100)
         await user.should_see(content="The tool answered:", retries=100)
 

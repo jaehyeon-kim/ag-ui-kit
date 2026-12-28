@@ -27,7 +27,7 @@ The agent and the interface are two programs. Between them is AG-UI: the interfa
 
 - `ChatSession`: one conversation. It posts the runs, keeps the messages and the shared state, runs front-end tools, and holds the approvals that wait. `session.items` is what the screen shows, from top to bottom. It imports no toolkit, so a test uses it without a screen.
 - With a mapping of agents, a session holds one conversation for each of them and shows that of the chosen one. The work of a sub-agent is a group of items: a `SubagentItem`, and the items that hold its id in `subagent`.
-- `Delivery`: tells one channel about each change of an item, one at a time. It leaves out what the channel cannot do, as `ChannelCapabilities` states it.
+- `Delivery`: tells one channel about each change of an item, one at a time. For a channel without `streams` or `edits` in its `ChannelCapabilities`, it leaves out those changes.
 - `WebChannel`, `ChatApp`: draw an item as elements of NiceGUI or widgets of Textual, change it in place, and turn a click back into an `Interaction`.
 - `HttpAgent`: an agent behind an address. `ScriptedAgent` has the same two methods and plays fixed steps, for tests and for trying an interface.
 
@@ -124,7 +124,7 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
 | `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold, `history.py` with the list of conversations, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `inspector.py` with the panel of events, `voice.py` with the microphone and the reading aloud, `pages.py` with the pages of the agent and what they may ask for, `frame.html`, the document that keeps such a page apart, `elements.py` with the button that two or more of them draw, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
-| `src/ag_ui_kit/terminal/` | the same three files for Textual, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
+| `src/ag_ui_kit/terminal/` | `app.py`, `channel.py` and `cards.py` for Textual, `box.py` with the message box and what stands above it, `lists.py` with the screens of the conversations and the agents, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
 | `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
 | `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |
 | `tests/unit/` | each module, the public API, the commands, the MCP tools and the web channel |

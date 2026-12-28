@@ -148,9 +148,12 @@ Members:
 ### ChannelCapabilities
 
 ```text
-ChannelCapabilities(*, live: bool = True, streams: bool = True, edits: bool = True, max_buttons: int | None = None, modals: bool = False) -> None
+ChannelCapabilities(*, streams: bool = True, edits: bool = True) -> None
 
-What a channel can do. The delivery engine leaves out what it cannot.
+What a channel can do.
+
+The delivery engine leaves out the pieces of a text without `streams`, and the changes of
+an item without `edits`.
 ```
 
 ### ChatBusyError
@@ -427,7 +430,7 @@ What the user did with a widget of a card.
 ### Labels
 
 ```text
-Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', commands: str = 'Commands', command_failed: str = '/{name} failed', attach: str = 'Add files', attachments: str = 'Files', remove_file: str = 'Remove {name}', file_type: str = '{name} is not a type of file that this chat takes.', file_size: str = '{name} is larger than {limit}, the limit.', file_count: str = 'A message takes up to {count} files.', file_empty: str = '{name} is empty.', file_damaged: str = '{name} is damaged, or its name has the wrong ending.', file_unreadable: str = '{name} cannot be read.', file_unsupported: str = 'The agent does not take files such as {name}.', files_unsupported: str = 'The agent takes no files.', record: str = 'Speak a message', stop_recording: str = 'Finish speaking', microphone_asked: str = 'Waiting for the microphone. Your browser may ask for it.', listening: str = 'Listening. Press the button again to finish, or Escape to discard.', transcribing: str = 'Turning your words into text', speech_empty: str = 'No words were heard.', speech_failed: str = 'Your words could not be turned into text. Try again, or write.', microphone_refused: str = 'The browser does not let this page use the microphone.', microphone_missing: str = 'No microphone was found.', microphone_insecure: str = 'The microphone needs a page over https.', read_aloud: str = 'Read aloud', stop_reading: str = 'Stop reading', no_voice: str = 'This device has no voice for the language of the answer.', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', inspector: str = 'Inspector', close_inspector: str = 'Close the inspector', inspector_events: str = 'Events', inspector_tools: str = 'Tools', inspector_state: str = 'State', inspector_runs: str = 'Inspector run', inspector_run: str = 'Run {number}', inspector_save: str = 'Save the events', inspector_failed: str = 'The run failed: {error}', inspector_stopped: str = 'The run was stopped.', inspector_left_out: str = '{count} more events are not kept, because the run is long.', inspector_not_shown: str = '{count} more lines are only in the saved file.', inspector_no_events: str = 'No events yet. Send a message.', inspector_no_tools: str = 'The agent has named and called no tool.', inspector_no_state: str = 'The agent and the interface share no state.', inspector_frontend: str = 'runs in the interface', inspector_calls: str = 'calls: {count}', subagent: str = 'Sub-agent', subagent_running: str = '{name}: working', subagent_waiting: str = '{name}: waiting for you', subagent_done: str = '{name}: done', subagent_failed: str = '{name}: failed', agent: str = 'Agent', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', value_invalid: str = '{field} is not valid', interface_building: str = 'Drawing', interface_failed: str = 'The agent could not draw its interface.', interface_refused: str = 'This interface of the agent is not shown: {reason}.', page: str = 'Page', page_note: str = 'Made by the agent', page_loading: str = 'Loading the page', page_failed: str = 'This page cannot be shown: {reason}.', page_closed: str = 'The page was closed, because it tried to leave its frame or sent too many messages.', page_open_link: str = 'The page wants to open this address:', page_send: str = 'The page wants to send this message for you:', open_link: str = 'Open', page_not_shown: str = 'A page that only the web chat shows.', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
+Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', commands: str = 'Commands', command_failed: str = '/{name} failed', attach: str = 'Add files', attachments: str = 'Files', remove_file: str = 'Remove {name}', file_type: str = '{name} is not a type of file that this chat takes.', file_size: str = '{name} is larger than {limit}, the limit.', file_count: str = 'A message takes up to {count} files.', file_empty: str = '{name} is empty.', file_damaged: str = '{name} is damaged, or its name has the wrong ending.', file_unreadable: str = '{name} cannot be read.', file_unsupported: str = 'The agent does not take files such as {name}.', files_unsupported: str = 'The agent takes no files.', record: str = 'Speak a message', stop_recording: str = 'Finish speaking', microphone_asked: str = 'Waiting for the microphone. Your browser may ask for it.', listening: str = 'Listening. Press the button again to finish, or Escape to discard.', transcribing: str = 'Turning your words into text', speech_empty: str = 'No words were heard.', speech_failed: str = 'Your words could not be turned into text. Try again, or write.', microphone_refused: str = 'The browser does not let this page use the microphone.', microphone_missing: str = 'No microphone was found.', microphone_insecure: str = 'The microphone needs a page over https.', read_aloud: str = 'Read aloud', stop_reading: str = 'Stop reading', no_voice: str = 'This device has no voice for the language of the answer.', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', inspector: str = 'Inspector', close_inspector: str = 'Close the inspector', inspector_events: str = 'Events', inspector_tools: str = 'Tools', inspector_state: str = 'State', inspector_runs: str = 'Inspector run', inspector_run: str = 'Run {number}', inspector_save: str = 'Save the events', inspector_failed: str = 'The run failed: {error}', inspector_stopped: str = 'The run was stopped.', inspector_left_out: str = '{count} more events are not kept, because the run is long.', inspector_not_shown: str = '{count} more lines are only in the saved file.', inspector_no_events: str = 'No events yet. Send a message.', inspector_no_tools: str = 'The agent has named and called no tool.', inspector_no_state: str = 'The agent and the interface share no state.', inspector_frontend: str = 'runs in the interface', inspector_calls: str = 'calls: {count}', subagent: str = 'Sub-agent', subagent_running: str = '{name}: working', subagent_waiting: str = '{name}: waiting for you', subagent_done: str = '{name}: done', subagent_failed: str = '{name}: failed', agent: str = 'Agent', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', value_invalid: str = '{field} is not valid', interface_building: str = 'Drawing', interface_failed: str = 'The agent could not draw its interface.', interface_refused: str = 'This interface of the agent is not shown: {reason}.', page: str = 'Page', page_note: str = 'Made by the agent', page_loading: str = 'Loading the page', page_failed: str = 'This page cannot be shown: {reason}.', page_closed: str = 'The page was closed, because it tried to leave its frame or sent too many messages.', page_open_link: str = 'The page wants to open this address:', page_send: str = 'The page wants to send this message for you:', open_link: str = 'Open', page_not_shown: str = 'A page that only the web chat shows.', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', press_to_quit: str = 'Press {key} to quit.', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
 
 Every text that a chat shows of its own, English unless you give another one.
 
@@ -606,6 +609,106 @@ Args:
 Returns:
     Whether it is valid, and each mistake with its place, what was expected and what was
     given.
+```
+
+## ag_ui_kit.client.items
+
+### ActivityItem
+
+```text
+ActivityItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '') -> None
+
+Progress the agent reports. `name` is its type and `data` its content.
+```
+
+### ApprovalItem
+
+```text
+ApprovalItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', message: str = '', arguments: dict[str, Any] = <factory>, status: Literal['open', 'approved', 'denied', 'answered', 'cancelled', 'expired'] = 'open', controls: Card = <factory>) -> None
+
+A question the agent waits for. `name` is the tool that needs the answer, if any.
+```
+
+### Item
+
+```text
+Item(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '') -> None
+
+One entry of a chat.
+```
+
+### MessageItem
+
+```text
+MessageItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', role: str = 'assistant', text: str = '', done: bool = True, rating: Literal['up', 'down'] | None = None, attachments: tuple[Attachment, ...] = (), pressed: bool = False) -> None
+
+A message of the user or the agent.
+```
+
+### NoticeItem
+
+```text
+NoticeItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', level: Literal['info', 'error'] = 'info', text: str = '', retry: bool = False) -> None
+
+A line about the chat itself, such as an agent that cannot be reached.
+```
+
+### ReasoningItem
+
+```text
+ReasoningItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', text: str = '', done: bool = False, seconds: float = 0.0) -> None
+
+What the agent thinks before it answers.
+```
+
+### StateItem
+
+```text
+StateItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '') -> None
+
+A part of the shared state. `name` is its JSON pointer and `data` its value.
+```
+
+### SubagentItem
+
+```text
+SubagentItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', description: str = '', status: Literal['running', 'waiting', 'done', 'failed'] = 'running', text: str = '') -> None
+
+An agent that the agent gave a part of the work to. `name` is what the agent calls it.
+
+The items that name it in `subagent` come after it, but not always next to each other,
+because two sub-agents can work at once.
+```
+
+### ToolGroup
+
+```text
+ToolGroup(*, items: list[ToolItem]) -> None
+
+Two or more tool calls in a row, which a channel shows as one line that opens.
+
+Members:
+    running: property: The call that goes on now, the latest one when there are several.
+    failed: property: How many of the calls failed.
+```
+
+### ToolItem
+
+```text
+ToolItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', arguments: dict[str, Any] = <factory>, status: Literal['running', 'waiting', 'done', 'denied', 'failed'] = 'running', text: str = '') -> None
+
+A tool call of the agent, with its result in `data`.
+
+Members:
+    result: property: The parsed result, None before it arrives.
+```
+
+### WaitingMessage
+
+```text
+WaitingMessage(*, id: str, text: str, attachments: tuple[Attachment, ...] = ()) -> None
+
+A message that the user sent during a run. It goes out when the run ends.
 ```
 
 ## ag_ui_kit.client.scripted
@@ -920,7 +1023,7 @@ Members:
     render(card: Card) -> ui.card: Draw a card at the current place of the page, without passing clicks on.
     post(item: Item) -> _View: Add an item at the end of the list.
     update(ref: _View, item: Item) -> None: Draw an item again, if something visible changed.
-    stream(ref: _View, item: MessageItem | ReasoningItem, delta: str) -> None: Show the text of a message or of reasoning up to now.
+    stream(ref: _View, item: MessageItem | ReasoningItem, delta: str) -> None: Show the text of a message or of reasoning up to now, or a moment later.
     delete(ref: _View) -> None: Remove an item from the page.
     decode_interaction(payload: _Action) -> Interaction: Read a click or a choice on a card.
     set_status(status: Status, suggestions: list[str]) -> None: Pass the status on to the page around the list.
@@ -1086,13 +1189,14 @@ Raises:
 ### ChatApp
 
 ```text
-ChatApp(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
+ChatApp(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 
-A chat with one agent in the terminal.
+A chat in the terminal.
 
 Args:
-    agent (str | Agent): Address of an AG-UI agent, or an agent such as
-        `ScriptedAgent`.
+    agent (str | Agent | Agents): Address of an AG-UI agent, or an agent such as
+        `ScriptedAgent`. For several agents to choose from, a mapping of a name and
+        an agent, which starts with the first one.
     title (str | None): Title of the chat. Without it, the name the agent gives.
     cards (ComponentRegistry | None): Functions that turn a result, a state or an
         activity into a card.
@@ -1115,6 +1219,13 @@ Args:
         bad, with the session. Without it, no rating is asked for.
     on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
         card, for example to report it.
+    conversations (ConversationStore | None): Where to keep the conversation and the
+        earlier ones, which Ctrl+L lists. Without it, nothing is kept.
+    user (str): Whose conversations these are. The chat shows no others.
+    attachments (Attachments | None): Which files the user may send. Without it,
+        none.
+    commands (Iterable[Command]): What the user can start with a slash in the
+        message box.
     theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
         light theme that Ctrl+T switches between.
     parts (Parts | None): Functions of the session that return a Textual widget for a
@@ -1132,9 +1243,17 @@ Members:
     on_unmount() -> None: Stop the run and close the connection to the agent.
     check_action(action: str, parameters: tuple[object, Ellipsis]) -> bool | None: Offer an action in the footer only while it does something.
     ask(text: str) -> None: Send a message of the user. The chat shows the answer as it arrives.
+    action_scroll_chat(way: Literal['up', 'down']) -> None: Go one page through the chat.
+    action_focus_next() -> None: Go to the next control. The first one is in the question that waits.
+    action_help_quit() -> None: Say which key quits, because Ctrl+C does not.
+    action_quit() -> None: Close the chat, and save what a run has brought so far.
     action_retry() -> None: Start the run again that ended with an error.
     action_newest_message() -> None: Go to the end of the chat, and follow the answer again.
     action_to_answer() -> None: Go to the newest answer, or from an answer to the one before it.
+    action_to_own_message() -> None: Go to the newest message that the user can change, or to the one before it.
+    action_add_files() -> None: Open the line for the path of a file.
+    action_show_conversations() -> None: Show the conversations that the chat keeps.
+    action_show_agents() -> None: Show the agents to choose from.
     action_to_message() -> None: Go back to the message box.
     action_stop_run() -> None: Stop the agent's run.
     action_switch_theme() -> None: Change between the dark and the light theme.
@@ -1184,13 +1303,14 @@ Returns:
 ### run
 
 ```text
-run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
+run(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 
 Open a chat with an agent in the terminal, until the user quits.
 
 Args:
-    agent (str | Agent): Address of an AG-UI agent, or an agent such as
-        `ScriptedAgent`.
+    agent (str | Agent | Agents): Address of an AG-UI agent, or an agent such as
+        `ScriptedAgent`. For several agents to choose from, a mapping of a name and an
+        agent, which starts with the first one.
     title (str | None): Title of the chat. Without it, the name the agent gives.
     cards (ComponentRegistry | None): Functions that turn a result, a state or an
         activity into a card.
@@ -1213,6 +1333,12 @@ Args:
         with the session. Without it, no rating is asked for.
     on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
         card, for example to report it.
+    conversations (ConversationStore | None): Where to keep the conversation and the
+        earlier ones, which Ctrl+L lists. Without it, nothing is kept.
+    user (str): Whose conversations these are. The chat shows no others.
+    attachments (Attachments | None): Which files the user may send. Without it, none.
+    commands (Iterable[Command]): What the user can start with a slash in the message
+        box.
     theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
         theme that Ctrl+T switches between.
     parts (Parts | None): Functions of the session that return a Textual widget for a

@@ -31,6 +31,10 @@ The chat shows text, tool calls and approvals. Cards for results and state need 
 | Page Up, Page Down | scrolls the chat |
 | Ctrl+N | goes back to the newest message |
 | Ctrl+O | goes to the newest answer, and then to the ones before it |
+| Ctrl+B | goes to your newest message, and then to the ones before it, where Enter opens it for a change |
+| Ctrl+P | [adds a file](attachments.md) to the message, when the chat takes files |
+| Ctrl+L | shows [the conversations](conversations.md), when the chat keeps them |
+| Ctrl+G | shows [the agents](several-agents.md) to choose from, when there are several |
 | Escape | stops the agent, cancels an open question, or goes back to the message box |
 | Ctrl+R | starts a failed run again |
 | Ctrl+T | changes between the dark and the light theme |
@@ -46,6 +50,18 @@ On an answer, these keys work:
 | 1 to 9 | starts one of your `message_actions` |
 
 The last line of the window names the keys that work at the moment. A narrow window leaves out those that do not fit. A mouse works too, in a terminal that supports it.
+
+## Messages and Commands
+
+Ctrl+B and Enter open your last message for a change. The chat says that the messages below it are removed. They go once you press Enter, and the agent answers again from there. What a tool did in them is not undone. Escape leaves the message as it is.
+
+The message box stays open while the agent answers. A message sent then stands above the box, and goes out when the answer is complete. Until then, Ctrl+B goes to it. Enter puts it back into the box, and Delete removes it. After a run that failed or was stopped, the message is not sent and returns to the box.
+
+![In a terminal, the user sends a second question while the agent answers the first, it waits above the message box and is then sent, and the user then changes it](../assets/moving/messages-terminal.gif)
+
+A slash at the start of the message box lists the [commands of your application](web-channel.md#commands-and-suggestions), with the same keys as in the web page.
+
+![In a terminal, the user types a slash and picks the command that asks for the late orders, adds the name of a shop and sends it. A suggestion appears a moment after the answer](../assets/moving/commands-terminal.gif)
 
 ## Draw a Textual Widget
 
@@ -86,11 +102,13 @@ if __name__ == "__main__":
   The peak was at 3 pm.
 ```
 
+An error in the function is caught, and the card, or else the line of the tool call, takes the widget's place. An error in the `compose` or `render` of the widget itself ends the chat.
+
 A picture in a card appears as its description and its address, because many terminals cannot draw pictures.
 
 ## Your Own Style
 
-`theme` takes a [theme of Textual](https://textual.textualize.io/guide/design/), which is `Theme` in `textual.theme`, or a dark and a light one that Ctrl+T switches between. Only `primary` is needed, and the other colours come from ag-ui-kit. `labels` holds the words of the chat, and `parts` draws a part of it:
+`theme` takes a [theme of Textual](https://textual.textualize.io/guide/design/), which is `Theme` in `textual.theme`, or a dark and a light one that Ctrl+T switches between. Only `name` and `primary` are needed, and the other colours come from ag-ui-kit. `labels` holds the words of the chat, and `parts` draws a part of it:
 
 ```python title="docs/snippets/terminal-channel/own_style.py:style"
 themes = [
@@ -144,7 +162,7 @@ if __name__ == "__main__":
 
 ## Runnable Example
 
-[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/example.py) holds the chart, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_style.py) the chat of the shop. Run the first one and press the suggestion to see the output above:
+[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/example.py) holds the chart, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_style.py) the chat of the shop. [`docs/snippets/terminal-channel/own_app.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_app.py) holds the app with a key of its own. Run the first one and press the suggestion to see the output above:
 
 ```bash
 uv run --all-extras python docs/snippets/terminal-channel/example.py

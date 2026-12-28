@@ -15,6 +15,9 @@ SUBJECTS = {
     "approval": ["guides/approvals.md"],
     "front-end-tool": ["guides/front-end-tools.md"],
     "shared-state": ["guides/shared-state.md"],
+    "conversations": ["guides/conversations.md"],
+    "several-agents": ["guides/several-agents.md"],
+    "attachments": ["guides/attachments.md"],
     "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
     "shop-operations": ["examples/shop-operations.md"],
     "simulation-agent": ["examples/simulation-agent.md"],
@@ -25,15 +28,14 @@ PAGES = {
     for subject, pages in SUBJECTS.items()
     for channel in ("web", "terminal")
 } | {
-    "conversations-web": ["guides/conversations.md"],
     "messages-web": ["guides/web-channel.md"],
-    "several-agents-web": ["guides/several-agents.md"],
-    "attachments-web": ["guides/attachments.md"],
+    "messages-terminal": ["guides/terminal-channel.md"],
     "commands-web": ["guides/web-channel.md"],
     "agent-interfaces-web": ["guides/agent-interfaces.md"],
     "agent-pages-web": ["guides/agent-pages.md"],
     "voice-web": ["guides/web-channel.md"],
     "inspector-web": ["guides/inspector.md"],
+    "commands-terminal": ["guides/terminal-channel.md"],
 }
 
 

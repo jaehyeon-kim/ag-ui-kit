@@ -20,7 +20,11 @@ from rich.style import Style
 from rich.table import Table as RichTable
 from rich.text import Text as RichText
 from textual.app import App, ComposeResult
+from textual.await_complete import AwaitComplete
 from textual.containers import HorizontalGroup, VerticalGroup
+from textual.geometry import Offset, Size
+from textual.layout import ArrangeResult, Layout, WidgetPlacement
+from textual.layouts.horizontal import HorizontalLayout
 from textual.widget import Widget
 from textual.widgets import (
     Button,
@@ -149,11 +153,15 @@ def copy_text(app: App[Any], text: str, done: str) -> None:
         text (str): The text.
         done (str): What to say.
     """
+    # A control character in a pasted text could start a command in a shell
+    text = plain(text)
     app.copy_to_clipboard(text)
     # The Terminal of macOS does not take a text from a program, but the system does
     program = shutil.which("pbcopy")
     if program and "SSH_CONNECTION" not in os.environ and not app.is_headless:
-        subprocess.run([program], input=text.encode(), check=False)
+        # Without it, a shell that sets no language would damage other letters than a to z
+        language = {**os.environ, "LC_ALL": "en_US.UTF-8"}
+        subprocess.run([program], input=text.encode(), check=False, env=language)
     app.notify(plain(done), timeout=2, markup=False)
 
 
@@ -163,7 +171,7 @@ class SafeMarkdown(Markdown):
     DEFAULT_CSS = """
     SafeMarkdown {
         padding: 0;
-        & > MarkdownBlock:last-child { margin-bottom: 0; }
+        & > MarkdownBlock.-last { margin-bottom: 0; }
         MarkdownHeader {
             content-align: left middle;
             width: 1fr;
@@ -200,6 +208,42 @@ class SafeMarkdown(Markdown):
         """
         super().__init__(plain(text), open_links=False)
         self.labels = labels or Labels()
+        self._last: Widget | None = None
+
+    def update(self, markdown: str) -> AwaitComplete:
+        """
+        Show another text.
+
+        Args:
+            markdown (str): The Markdown source.
+
+        Returns:
+            AwaitComplete: Ends when the text is on the screen.
+        """
+        return AwaitComplete(self._mark_last(super().update(markdown)))
+
+    def append(self, markdown: str) -> AwaitComplete:
+        """
+        Add to the text.
+
+        Args:
+            markdown (str): The next part of the Markdown source.
+
+        Returns:
+            AwaitComplete: Ends when the text is on the screen.
+        """
+        return AwaitComplete(self._mark_last(super().append(markdown)))
+
+    async def _mark_last(self, change: AwaitComplete) -> None:
+        """Give the last part a class. With `:last-child`, each new part styles all again."""
+        await change
+        last = self.children[-1] if self.children else None
+        if last is not self._last:
+            if self._last is not None:
+                self._last.remove_class("-last")
+            if last is not None:
+                last.add_class("-last")
+            self._last = last
 
     def get_block_class(self, block_name: str) -> type[MarkdownBlock]:
         """
@@ -247,6 +291,7 @@ class CardGroup(VerticalGroup):
         Rule.-horizontal { margin: 1 0 0 0; color: $border-blurred 50%; }
         CardButton {
             min-width: 0;
+            max-width: 100%;
             margin-right: 1;
             padding: 0 1;
         }
@@ -264,12 +309,56 @@ class CardGroup(VerticalGroup):
         CardButton:ansi:focus { text-style: bold reverse underline; }
         SelectCurrent, Input { background: $panel; padding: 0 1; }
         Label { color: $text-muted; }
-        .card-control { width: 1fr; max-width: 60; }
+        .card-control { width: 1fr; min-width: 20; max-width: 60; }
         .card-actions .card-control { margin: 0 2 0 0; }
         TextArea { height: 5; background: transparent; border: round $border-blurred; }
         TextArea:focus { border: round $border; }
     }
     """
+
+
+class _LinesLayout(HorizontalLayout):
+    """From left to right, and on a next line what has no room."""
+
+    def arrange(
+        self, parent: Widget, children: list[Widget], size: Size, greedy: bool = True
+    ) -> ArrangeResult:
+        """Fill one line after the other, with an empty line between them."""
+        lines: list[list[Widget]] = [[]]
+        left = size.width
+        for child in children:
+            needed = self._needed(parent, child, size)
+            if needed > left and lines[-1]:
+                lines.append([])
+                left = size.width
+            lines[-1].append(child)
+            left -= needed + child.styles.margin.right
+        placed: ArrangeResult = []
+        top = 0
+        for line in lines:
+            row = super().arrange(parent, line, size, greedy)
+            placed += WidgetPlacement.translate(row, Offset(0, top))
+            top += max((p.region.bottom for p in row), default=0) + 1
+        return placed
+
+    def _needed(self, parent: Widget, child: Widget, size: Size) -> int:
+        """Return the least width that a button or a field takes."""
+        width, least = child.styles.width, child.styles.min_width
+        if width is not None and width.is_fraction:
+            return int(least.value) if least is not None else 1
+        (alone,) = super().arrange(parent, [child], size)
+        return alone.region.width
+
+
+class _Lines(HorizontalGroup):
+    """The buttons and fields of a row."""
+
+    _in_lines = _LinesLayout()
+
+    @property
+    def layout(self) -> Layout:
+        """Take a next line where one is too short. CSS knows only the layouts of Textual."""
+        return self._in_lines
 
 
 def draw_card(card: models.Card, labels: Labels | None = None) -> Widget:
@@ -541,7 +630,7 @@ def _input(widget: models.Input, labels: Labels) -> Widget:
 
 def _actions(widget: models.Actions, labels: Labels) -> Widget:
     drawn = [_DRAW[type(item)](item, labels) for item in widget.items]
-    return HorizontalGroup(*drawn, classes="card-actions")
+    return _Lines(*drawn, classes="card-actions")
 
 
 _DRAW: dict[type[Any], Callable[[Any, Labels], Widget]] = {

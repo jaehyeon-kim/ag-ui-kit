@@ -20,7 +20,7 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 ![The customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-web.gif)
 
-The chat uses its own widgets, so the form has the colours of your [`Theme`](web-channel.md#your-own-style).
+The chat uses its own widgets, so the form has the colours of your [`Theme`](your-own-style.md).
 
 ## Where an Interface Comes From
 

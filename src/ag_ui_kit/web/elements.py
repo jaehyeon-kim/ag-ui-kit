@@ -7,6 +7,13 @@ from typing import Any
 
 from nicegui import ui
 
+ON_ENTER = """(event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    emit();
+}"""
+"""Enter sends, unless it only picks a word of an input method, as for Korean or Japanese."""
+
 
 def icon_button(
     icon: str,
