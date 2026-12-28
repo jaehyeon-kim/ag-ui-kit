@@ -48,5 +48,50 @@ MAX_SUBAGENT_DEPTH = 4
 """Sub-agents that a chat shows one inside the other. A deeper one stands beside the last of
 them, because a narrow window has no room to indent it further."""
 
+MAX_SURFACES = 20
+"""Interfaces that an agent may draw in one place of the chat."""
+
+MAX_COMPONENTS = 1000
+"""Components that one interface of an agent may have. A long form has fewer than 100."""
+
+MAX_SURFACE_SIZE = 1024 * 1024
+"""Characters of JSON that describe the interfaces of one place, with all later changes."""
+
+MAX_SURFACE_DEPTH = 50
+"""Components inside each other, and the steps of a path into the data. It is the default of
+the A2UI specification for components."""
+
+MAX_EXPRESSION_DEPTH = 20
+"""Functions inside each other in one value of an interface. The specification allows 100,
+and Python would then come near its own limit."""
+
+MAX_DRAWN_PARTS = 500
+"""Texts, fields, buttons and rows that one place of the chat draws. A template repeats a
+component for each entry of a list, so a short description could fill the page."""
+
+MAX_SURFACE_WORK = 500_000
+"""Characters that the values of an interface may give in one drawing. A value of 1 MB that
+a thousand components name would otherwise fill the memory."""
+
+MAX_PATTERN_LENGTH = 256
+"""Signs of a pattern for a field of an interface, as the A2UI specification says."""
+
+MAX_PATTERN_VALUE = 4096
+"""Signs of a text that is checked with a pattern, as the A2UI specification says."""
+
+MAX_PATTERN_STEPS = 200_000
+"""Steps of all such checks in one click or in one drawing together, which take less than a
+tenth of a second. A step is a position in the text that a part of a pattern handles."""
+
+MAX_INSPECTED_RUNS = 20
+"""Runs that the inspector of a chat keeps."""
+
+MAX_INSPECTED_SIZE = 10 * 1024 * 1024
+"""Characters of all events that the inspector keeps. A long answer has below 1 MB."""
+
+MAX_INSPECTED_TEXT = 100_000
+"""Characters of one event, or of the state, that the inspector shows. The saved file has
+the whole event."""
+
 DEFAULT_TITLE = "Chat"
 """Title of a chat whose agent and options name none."""

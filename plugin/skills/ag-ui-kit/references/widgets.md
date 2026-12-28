@@ -260,6 +260,8 @@ A list from which the user picks one option.
 | `label` | `str` | required | Label of the list |
 | `options` | `list[Option]` | required | The options, in order |
 | `value` | `str or None` | `None` | Value of the option picked at first |
+| `multiple` | `bool` | `False` | Whether the user may pick several options, or none. They then stand below each other as check boxes, and a click carries a list of values |
+| `values` | `list[str]` | `None` | Values of the options picked at first, with `multiple` |
 
 ```python
 Select(
@@ -309,6 +311,7 @@ A box in which the user types text.
 | `value` | `str` | `""` | Text in the box at first |
 | `placeholder` | `str` | `""` | Grey text shown while the box is empty |
 | `multiline` | `bool` | `False` | Whether the box takes several lines |
+| `kind` | `str` | `"text"` | What the box takes. A browser then shows its own control, such as a calendar, and the value stays a text, such as 2026-12-29 or 14:30: `text`, `number`, `date`, `time`, `datetime`, `password` |
 
 ```python
 Input(
@@ -339,6 +342,7 @@ Rows of values under named columns.
 | `rows` | `list[list[str or int or float or bool or None]]` | required | The rows, each with one value for each column |
 | `caption` | `str or None` | `None` | A line that says what the table holds |
 | `badges` | `dict[str, str]` | `None` | Texts of cells to show as a badge, such as a status, each with the meaning of its colour: muted, success, warning or danger |
+| `chart` | `str or None` | `None` | Kind of chart to draw from the rows: the first column names each point, and each column of numbers is a series. A pie shows the first of them. A channel without charts, such as the terminal, shows the rows |
 
 ```python
 Table(

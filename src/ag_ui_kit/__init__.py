@@ -6,6 +6,7 @@ This module holds the core and loads no toolkit. The channels are in `ag_ui_kit.
 
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Interaction
 from ag_ui_kit.client import (
+    A2UI,
     Agent,
     AgentError,
     AgUiKitError,
@@ -49,6 +50,7 @@ from ag_ui_kit.models import (
 )
 
 __all__ = [
+    "A2UI",
     "Actions",
     "AgUiKitError",
     "Agent",

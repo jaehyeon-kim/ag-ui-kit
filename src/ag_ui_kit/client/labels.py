@@ -121,6 +121,30 @@ class Labels:
     no_rows: str = "No rows"
     """Stands in an empty table."""
 
+    # The inspector
+    inspector: str = "Inspector"
+    """The name of the panel, and of the button that opens it."""
+    close_inspector: str = "Close the inspector"
+    inspector_events: str = "Events"
+    inspector_tools: str = "Tools"
+    inspector_state: str = "State"
+    inspector_runs: str = "Inspector run"
+    """The name of the list of runs, for a screen reader."""
+    inspector_run: str = "Run {number}"
+    """The name of one run in it."""
+    inspector_save: str = "Save the events"
+    inspector_failed: str = "The run failed: {error}"
+    inspector_stopped: str = "The run was stopped."
+    inspector_left_out: str = (
+        "{count} more events are not kept, because the run is long."
+    )
+    inspector_not_shown: str = "{count} more lines are only in the saved file."
+    inspector_no_events: str = "No events yet. Send a message."
+    inspector_no_tools: str = "The agent has named and called no tool."
+    inspector_no_state: str = "The agent and the interface share no state."
+    inspector_frontend: str = "runs in the interface"
+    inspector_calls: str = "calls: {count}"
+
     # A sub-agent
     subagent: str = "Sub-agent"
     """Stands in place of a name that the agent did not give."""
@@ -153,6 +177,13 @@ class Labels:
     """Stands in a list without a choice."""
     value_missing: str = "{field} is missing"
     value_no_number: str = "{field} takes a number, not {value}"
+    value_invalid: str = "{field} is not valid"
+
+    # An interface that the agent draws
+    interface_building: str = "Drawing"
+    """Stands in the place of an interface until it is there."""
+    interface_failed: str = "The agent could not draw its interface."
+    interface_refused: str = "This interface of the agent is not shown: {reason}."
 
     # The conversations that the chat keeps
     conversations: str = "Conversations"

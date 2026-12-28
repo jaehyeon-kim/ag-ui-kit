@@ -81,6 +81,9 @@ class MessageItem(Item):
     """What the user thinks of the answer."""
     attachments: tuple[Attachment, ...] = ()
     """The files that the user sent with it."""
+    pressed: bool = False
+    """Whether the user pressed a button of an interface in place of writing. `text` is then
+    what the button says, and the message cannot be changed."""
 
 
 @dataclass(kw_only=True)

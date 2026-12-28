@@ -10,13 +10,12 @@ from collections.abc import Callable
 from typing import Any
 
 from nicegui import ui
-from nicegui.elements.mixins.value_element import ValueElement
 from nicegui.events import ValueChangeEventArguments
 
 from ag_ui_kit import models
 from ag_ui_kit.web.elements import style_menu
 from ag_ui_kit.web.markdown import draw_markdown
-from ag_ui_kit.web.theme import load_styles
+from ag_ui_kit.web.theme import chart_theme, load_styles
 
 OnAction = Callable[[models.Button | models.Select, Any, dict[str, Any]], Any]
 """Runs on a click or a choice, with the widget, its value and the values of the card. When
@@ -24,6 +23,9 @@ it returns False, the choice was refused."""
 
 _LONG_CELL = 32
 """A longer text in a table wraps, and a shorter one stays on its line."""
+
+_BOX_TYPES = {"datetime": "datetime-local"}
+"""The names that HTML has for a kind of box, where they differ."""
 
 # Vue writes a value in double braces as text, so a cell cannot hold HTML
 _BADGE_CELL = """
@@ -52,19 +54,21 @@ def draw_card(
     Returns:
         The NiceGUI element that holds the card.
     """
-    inputs: dict[str, ValueElement[Any]] = {}
+    inputs: dict[str, Callable[[], Any]] = {}
     has_button = any(isinstance(widget, models.Button) for widget in card.actions())
 
     def act(widget: models.Button | models.Select, value: Any) -> Any:
         if on_action is None:
             return None
-        return on_action(widget, value, {name: i.value for name, i in inputs.items()})
+        return on_action(widget, value, {name: read() for name, read in inputs.items()})
 
     def draw_action(widget: models.Button | models.Select | models.Input) -> None:
         if isinstance(widget, models.Button):
             _draw_button(widget, act)
         elif isinstance(widget, models.Select):
-            inputs[widget.id] = _draw_select(widget, None if has_button else act)
+            send = None if has_button else act
+            draw = _draw_boxes if widget.multiple else _draw_select
+            inputs[widget.id] = draw(widget, send)
         else:
             inputs[widget.id] = _draw_input(widget)
 
@@ -166,10 +170,69 @@ def _draw_table(widget: models.Table) -> None:
                 with_badge.add(n)
     if widget.caption:
         ui.label(widget.caption).classes("agk-small")
+    if widget.chart is not None and _draw_chart(widget):
+        return
     table = ui.table(columns=columns, rows=rows, row_key="key")
     table.classes("agk-table").props("flat dense")
     for n in with_badge:
         table.add_slot(f"body-cell-{n}", _BADGE_CELL.replace("NUMBER", str(n)))
+
+
+def _draw_chart(widget: models.Table) -> bool:
+    """Draw the rows as a chart, and return False when no column holds numbers."""
+    names = ["" if row[0] is None else str(row[0]) for row in widget.rows]
+    series = [n for n in range(len(widget.columns)) if widget.is_numeric(n)]
+    if not series:
+        return False
+    # As HTML, a name of the agent could change the page
+    options: dict[str, Any] = {
+        "tooltip": {"trigger": "axis", "renderMode": "richText", "confine": True},
+        "aria": {"enabled": True},
+        "animation": False,
+    }
+    if widget.chart == "pie":
+        first = series[0]
+        options["tooltip"]["trigger"] = "item"
+        # Names beside the ring would be cut on a phone
+        options["legend"] = {"top": 0, "type": "scroll"}
+        options["series"] = [
+            {
+                "type": "pie",
+                "radius": ["45%", "75%"],
+                "center": ["50%", "56%"],
+                "label": {"show": False},
+                "data": [
+                    {"name": name, "value": row[first]}
+                    for name, row in zip(names, widget.rows, strict=True)
+                ],
+            }
+        ]
+    else:
+        options["grid"] = {
+            "left": 8,
+            "right": 16,
+            "top": 40 if len(series) > 1 else 16,
+            "bottom": 8,
+            "containLabel": True,
+        }
+        options["xAxis"] = {"type": "category", "data": names}
+        options["yAxis"] = {"type": "value"}
+        if len(series) > 1:
+            options["legend"] = {"top": 0}
+        options["series"] = [
+            {
+                "type": widget.chart,
+                "name": widget.columns[n],
+                "data": [row[n] for row in widget.rows],
+                "barMaxWidth": 40,
+            }
+            for n in series
+        ]
+    chart = ui.echart(options, theme=chart_theme(), renderer="svg")
+    chart.classes("agk-chart")
+    chart.props["role"] = "img"
+    chart.props["aria-label"] = widget.caption or widget.columns[series[0]]
+    return True
 
 
 def _cell_class(widget: models.Table, column: int) -> str:
@@ -190,7 +253,36 @@ def _draw_button(widget: models.Button, act: Callable[..., Any]) -> None:
     button.classes(f"agk-button agk-button-{widget.style}").props("no-caps unelevated")
 
 
-def _draw_select(widget: models.Select, act: Callable[..., Any] | None) -> ui.select:
+def _draw_boxes(
+    widget: models.Select, act: Callable[..., Any] | None
+) -> Callable[[], Any]:
+    """Draw a check box for each option. With `act`, each change is sent at once."""
+
+    def read() -> list[str]:
+        return [value for value, box in boxes.items() if box.value]
+
+    def choose() -> Any:
+        return None if act is None else act(widget, read())
+
+    with ui.column().classes("agk-control agk-boxes") as place:
+        place.props["role"] = "group"
+        if widget.label:
+            place.props["aria-label"] = widget.label
+            ui.label(widget.label).classes("agk-label")
+        boxes = {
+            option.value: ui.checkbox(
+                option.label, value=option.value in widget.values, on_change=choose
+            )
+            .classes("agk-check")
+            .props("dense")
+            for option in widget.options
+        }
+    return read
+
+
+def _draw_select(
+    widget: models.Select, act: Callable[..., Any] | None
+) -> Callable[[], Any]:
     """Draw a list. With `act`, a choice is sent at once."""
     sent = widget.value
 
@@ -214,10 +306,10 @@ def _draw_select(widget: models.Select, act: Callable[..., Any] | None) -> ui.se
         )
     _connect(place, select)
     style_menu(select)
-    return select
+    return lambda: select.value
 
 
-def _draw_input(widget: models.Input) -> ui.input | ui.textarea:
+def _draw_input(widget: models.Input) -> Callable[[], Any]:
     """Draw a box for text."""
     kind = ui.textarea if widget.multiline else ui.input
     with _labelled(widget.label, wide=widget.multiline) as place:
@@ -225,7 +317,9 @@ def _draw_input(widget: models.Input) -> ui.input | ui.textarea:
     _connect(place, box)
     if widget.multiline:
         box.props("autogrow rows=2")
-    return box
+    elif widget.kind != "text":
+        box.props["type"] = _BOX_TYPES.get(widget.kind, widget.kind)
+    return lambda: "" if box.value is None else str(box.value)
 
 
 def _labelled(label: str, *, wide: bool = False) -> ui.column:

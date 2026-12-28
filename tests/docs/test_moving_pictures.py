@@ -30,6 +30,8 @@ PAGES = {
     "several-agents-web": ["guides/several-agents.md"],
     "attachments-web": ["guides/attachments.md"],
     "commands-web": ["guides/web-channel.md"],
+    "agent-interfaces-web": ["guides/agent-interfaces.md"],
+    "inspector-web": ["guides/inspector.md"],
 }
 
 

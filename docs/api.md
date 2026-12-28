@@ -20,6 +20,8 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.Attachment
 
+::: ag_ui_kit.A2UI
+
 ::: ag_ui_kit.Command
 
 ::: ag_ui_kit.Labels
@@ -31,6 +33,14 @@ A conversation with an agent, without a user interface.
 ::: ag_ui_kit.FrontendTool
 
 ::: ag_ui_kit.check_stream
+
+::: ag_ui_kit.client.inspector.Inspector
+
+::: ag_ui_kit.client.inspector.InspectedRun
+
+::: ag_ui_kit.client.inspector.InspectedEvent
+
+::: ag_ui_kit.client.inspector.InspectedTool
 
 ## Cards
 

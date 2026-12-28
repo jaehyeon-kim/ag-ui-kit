@@ -327,7 +327,7 @@ class WebChannel(Channel):
                 _draw_message(view, item, self._labels)
                 self._show_actions(view, item)
                 is_of_user = item.role == "user" and not item.subagent
-                if is_of_user and self._on_edit is not None:
+                if is_of_user and not item.pressed and self._on_edit is not None:
                     with ui.row().classes("agk-message-actions"):
                         icon_button(
                             "sym_r_edit",

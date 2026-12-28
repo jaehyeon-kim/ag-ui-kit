@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import logging
 import time
+from collections import Counter
 from collections.abc import (
     AsyncIterator,
     Awaitable,
@@ -15,7 +16,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,6 +57,7 @@ from ag_ui.core import (
     TextInputContent,
     TextMessageContentEvent,
     TextMessageEndEvent,
+    Tool,
     ToolCall,
     ToolCallEndEvent,
     ToolCallResultEvent,
@@ -64,6 +66,9 @@ from ag_ui.core import (
     UserMessage,
 )
 
+from ag_ui_kit.client import a2ui as interfaces
+from ag_ui_kit.client.a2ui import A2UI, Interfaces
+from ag_ui_kit.client.a2ui_values import InterfaceError
 from ag_ui_kit.client.agent import Agent, HttpAgent
 from ag_ui_kit.client.attachments import (
     Attachments,
@@ -83,6 +88,7 @@ from ag_ui_kit.client.errors import (
     StoreError,
     StreamError,
 )
+from ag_ui_kit.client.inspector import InspectedTool, Inspector, text_of
 from ag_ui_kit.client.interrupts import (
     APPROVE,
     CANCEL,
@@ -120,7 +126,7 @@ from ag_ui_kit.config import (
     MAX_TOOL_ROUNDS,
     PROTOCOL_VERSION,
 )
-from ag_ui_kit.models import Button, Card, Fields, Header
+from ag_ui_kit.models import Button, Card, Fields, Header, Text
 
 _log = logging.getLogger("ag_ui_kit.client")
 
@@ -168,6 +174,7 @@ class _Seat:
     title: str = DEFAULT_TITLE
     is_started: bool = False
     takes_tools: bool = True
+    tools: Sequence[Tool] = ()
     inputs: MultimodalInputCapabilities | None = None
     chat: SavedChat | None = None
     thread_id: str = ""
@@ -251,6 +258,8 @@ class ChatSession:
         user: str = "",
         attachments: Attachments | None = None,
         commands: Iterable[Command] = (),
+        a2ui: A2UI | None = None,
+        inspector: bool = False,
     ) -> None:
         """Prepare a conversation. Nothing is sent before the first message.
 
@@ -285,6 +294,10 @@ class ChatSession:
             user: Whose conversations these are. A session sees no others.
             attachments: Which files the user may send. Without it, none.
             commands: What the user can start with a slash in the message box.
+            a2ui: Lets the agent draw interfaces such as forms and tables. Without it, what
+                the agent sends for them is shown as any other activity or result.
+            inspector: Whether to keep the events of the last runs, and to show them with
+                the tools and the state. It is for the one who builds the agent.
 
         Raises:
             ValueError: `headers` is given without an address, two tools or two commands
@@ -318,6 +331,19 @@ class ChatSession:
             if tool.name in self._tools:
                 raise ValueError(f"two front-end tools are named {tool.name!r}")
             self._tools[tool.name] = tool
+        self.a2ui = a2ui
+        """What the agent may draw, or None for nothing."""
+        if a2ui is not None and a2ui.tool:
+            if interfaces.TOOL_NAME in self._tools:
+                raise ValueError(
+                    f"two front-end tools are named {interfaces.TOOL_NAME!r}"
+                )
+            self._tools[interfaces.TOOL_NAME] = self._drawing_tool()
+        # The interfaces by the item that shows them, and those of the present turn
+        self._interfaces: dict[str, Interfaces] = {}
+        self._painted: list[str] = []
+        self.inspector = Inspector() if inspector else None
+        """The events of the last runs, or None when nobody asked for them."""
         self._commands = by_name(commands)
         self.attachments = attachments
         """Which files the user may send, or None for no files."""
@@ -436,6 +462,7 @@ class ChatSession:
             if not self._has_title and identity and identity.name:
                 seat.title = identity.name
             tools = capabilities.tools
+            seat.tools = (tools.items if tools else None) or ()
             if self._tools and tools and tools.client_provided is False:
                 _log.warning(
                     "the agent takes no front-end tools, so %s are not sent",
@@ -690,6 +717,7 @@ class ChatSession:
             isinstance(item, MessageItem)
             and item.role == "user"
             and not item.subagent
+            and not item.pressed
             and self.status == "idle"
         )
 
@@ -736,13 +764,14 @@ class ChatSession:
         text: str,
         files: tuple[Attachment, ...],
         waiting: WaitingMessage | None = None,
+        pressed: interfaces.UserAction | None = None,
     ) -> None:
         """Send a message, which leaves `waiting` once it is in the chat."""
         async with self._turn():
             await self.start()
             await self._end_retries()
             await self._close_calls("The user went on before this call had a result.")
-            content: Any = text
+            content: Any = pressed.content if pressed else text
             if files:
                 parts = await asyncio.to_thread(lambda: [to_part(f) for f in files])
                 written = [TextInputContent(text=text)] if text.strip() else []
@@ -750,7 +779,13 @@ class ChatSession:
             message = UserMessage(id=str(uuid4()), content=content)
             self.messages.append(message)
             await self._add(
-                MessageItem(id=message.id, role="user", text=text, attachments=files)
+                MessageItem(
+                    id=message.id,
+                    role="user",
+                    text=text,
+                    attachments=files,
+                    pressed=pressed is not None,
+                )
             )
             if waiting in self.waiting:
                 self.waiting.remove(waiting)
@@ -940,6 +975,10 @@ class ChatSession:
                 await self._continue()
             return
         self._check_idle()
+        if item is not None and item.id in self._interfaces:
+            # Before the actions of the application, whose names an agent must not reach
+            await self._use_interface(item, interaction)
+            return
         handler = self._actions.get(interaction.widget_id)
         if handler is not None:
             await _call(handler, interaction, self)
@@ -1118,6 +1157,7 @@ class ChatSession:
     async def _work(self, resume: list[ResumeEntry]) -> None:
         """Follow the runs in a task of their own, which `stop` can cancel."""
         await self._save(is_running=True)
+        self._painted.clear()
         await self._set_status("running")
         self._task = asyncio.create_task(self._follow(resume))
         try:
@@ -1126,6 +1166,7 @@ class ChatSession:
             self._task.cancel()
             self.status = "idle"
             raise
+        await self._end_drawing()
         if self._task.cancelled():
             await self._end_open_items()
             await self._notify("info", self.labels.stopped)
@@ -1221,20 +1262,73 @@ class ChatSession:
         self._suspended.clear()
         self._is_refused = False
         pending: list[str] | None = []
-        async for event in self.agent.run(run_input):
-            self._run_state.apply(event, _log.warning)
-            await self._show(event)
-            if isinstance(event, RunStartedEvent):
-                pending = []
-            elif isinstance(event, RunErrorEvent):
-                pending = None
-                self._is_refused = len(self.messages) <= self._sent
-            elif isinstance(event, RunFinishedEvent):
-                if isinstance(event.outcome, RunFinishedCancelledOutcome):
+        with self._inspected() as inspect_event:
+            async for event in self.agent.run(run_input):
+                inspect_event(event)
+                self._run_state.apply(event, _log.warning)
+                await self._show(event)
+                if isinstance(event, RunStartedEvent):
+                    pending = []
+                elif isinstance(event, RunErrorEvent):
                     pending = None
-                elif isinstance(event.outcome, RunFinishedSuccessOutcome):
-                    pending = list(event.outcome.pending_tool_call_ids or [])
+                    self._is_refused = len(self.messages) <= self._sent
+                elif isinstance(event, RunFinishedEvent):
+                    if isinstance(event.outcome, RunFinishedCancelledOutcome):
+                        pending = None
+                    elif isinstance(event.outcome, RunFinishedSuccessOutcome):
+                        pending = list(event.outcome.pending_tool_call_ids or [])
         return pending
+
+    @contextmanager
+    def _inspected(self) -> Iterator[Callable[[BaseEvent], None]]:
+        """Let the inspector see a run, and yield a function that takes each of its events."""
+        inspector = self.inspector
+        if inspector is None:
+            yield lambda _: None
+            return
+        with inspector.run(self.agent_name) as run:
+            has_texts: bool | None = None
+
+            def take(event: BaseEvent) -> None:
+                nonlocal has_texts
+                if has_texts is None:
+                    has_texts = bool(run.events or run.left_out)
+                if not has_texts:
+                    # An agent of the application, which reads no text
+                    inspector.add(run, text_of(event))
+                if isinstance(event, RunErrorEvent):
+                    run.error = event.message
+
+            yield take
+
+    def inspected_tools(self) -> list[InspectedTool]:
+        """List the tools of the interface, those the agent names, and those it has called.
+
+        Returns:
+            The tools, in this order.
+        """
+        calls = Counter(item.name for item in self.items if isinstance(item, ToolItem))
+        named = [
+            (definition, name in self._tools)
+            for name, tool in self._offered_tools().items()
+            for definition in [tool.definition()]
+        ]
+        named += [(entry, False) for entry in self._seats[self.agent_name].tools]
+        found: dict[str, InspectedTool] = {}
+        for entry, is_frontend in named:
+            found.setdefault(
+                entry.name,
+                InspectedTool(
+                    name=entry.name,
+                    description=entry.description or "",
+                    parameters=entry.parameters or {},
+                    is_frontend=is_frontend,
+                    calls=calls[entry.name],
+                ),
+            )
+        for name, count in calls.items():
+            found.setdefault(name, InspectedTool(name=name, calls=count))
+        return list(found.values())
 
     # Front-end tools and approvals
 
@@ -1279,6 +1373,8 @@ class ChatSession:
         try:
             result = await tool.run(parse_arguments(call.function.arguments))
             text = as_text(result)
+            if call.function.name == interfaces.TOOL_NAME and self.a2ui is not None:
+                await self._hide_drawing_call(call.id)
         except Exception as error:  # noqa: BLE001
             # The agent can correct its arguments when it learns what was wrong
             _log.warning("the front-end tool %s failed", tool.name, exc_info=True)
@@ -1615,6 +1711,9 @@ class ChatSession:
             return
         if isinstance(item, ToolItem) and item.status != "done":
             return
+        if isinstance(item, ActivityItem) and self._is_interface(item):
+            self._read_interface(item, item.data, is_saved=True)
+            return
         try:
             item.card = self._draw(item)
         except Exception:  # noqa: BLE001
@@ -1919,6 +2018,8 @@ class ChatSession:
             item.status = "done"
             await self._set_card(item)
         await self._change(item)
+        if self.a2ui is not None and item.status == "done":
+            await self._show_result_interface(item)
 
     async def _show_state(self) -> None:
         """Show each registered part of the state whose value changed."""
@@ -1951,10 +2052,210 @@ class ChatSession:
             owner = await self._owner(message.subagent_run_id)
             item = ActivityItem(id=message_id, subagent=owner)
         item.name, item.data = message.activity_type, message.content
+        if self._is_interface(item):
+            self._read_interface(item, message.content)
+            await self._show_interface(item)
+            return
         await self._set_card(item)
         if item.card is None:
             item.card = _activity_card(item)
         await (self._add(item) if new else self._change(item))
+
+    # Interfaces that the agent draws
+
+    def _is_interface(self, item: ActivityItem) -> bool:
+        """Tell whether the kit draws an activity, and not a function of the application."""
+        return (
+            self.a2ui is not None
+            and item.name == interfaces.ACTIVITY
+            and self.cards.find("activity", item.name) is None
+            and self.components.find("activity", item.name) is None
+        )
+
+    def _read_interface(
+        self, item: ActivityItem, content: Any, *, is_saved: bool = False
+    ) -> None:
+        """Build the interfaces of an item from the content of its activity."""
+        assert self.a2ui is not None
+        self._interfaces.pop(item.id, None)
+        operations = interfaces.operations_in(content)
+        if operations is None:
+            values = content if isinstance(content, dict) else {}
+            failed = values.get("status") in ("failed", "refused")
+            text = (
+                self.labels.interface_failed
+                if failed
+                else self.labels.interface_building
+            )
+            item.card = Card(
+                widgets=[Text(text=text, style="danger" if failed else "muted")]
+            )
+            return
+        shown = self._interfaces[item.id] = Interfaces(self.a2ui, self.labels)
+        self._change_interface(item, shown, operations, is_saved=is_saved)
+
+    def _change_interface(
+        self,
+        item: Item,
+        shown: Interfaces,
+        operations: list[dict[str, Any]],
+        *,
+        is_saved: bool = False,
+    ) -> str:
+        """Take changes of the agent, and draw the card of the item again.
+
+        Returns:
+            Why the interface is not shown, or an empty text.
+        """
+        try:
+            shown.apply(operations, is_saved=is_saved)
+            item.card = shown.draw()
+        except InterfaceError as error:
+            _log.warning("an interface of the agent is refused: %s", error)
+            self._interfaces.pop(item.id, None)
+            reason = fill(self.labels.interface_refused, reason=str(error))
+            item.data = {"status": "refused"}
+            item.card = Card(widgets=[Text(text=reason, style="danger")])
+            return str(error)
+        item.data = {interfaces.OPERATIONS: shown.operations()}
+        return ""
+
+    async def _show_interface(self, item: ActivityItem) -> None:
+        """Add an interface to the chat, change it, or take it away once it is empty."""
+        if item.id not in self._painted:
+            self._painted.append(item.id)
+        if item in self.items:
+            if item.card is not None:
+                await self._change(item)
+            else:
+                shown = self._interfaces.get(item.id)
+                await self._remove(item)
+                if shown is not None:
+                    self._interfaces[item.id] = shown
+        elif item.card is not None:
+            await self._add(item)
+
+    async def _end_drawing(self) -> None:
+        """Say of each interface that a run began and did not draw that it has failed."""
+        for item in self.items.copy():
+            if (
+                isinstance(item, ActivityItem)
+                and item.id in self._painted
+                and item.id not in self._interfaces
+                and self._is_interface(item)
+                and item.data.get("status") not in ("failed", "refused")
+            ):
+                item.data = {"status": "failed"}
+                self._read_interface(item, item.data)
+                await self._change(item)
+
+    async def _show_result_interface(self, tool: ToolItem) -> None:
+        """Draw the interface in the result of a tool, unless an activity drew it already."""
+        name = f"{interfaces.ACTIVITY}-{tool.id}"
+        if not self._is_interface(ActivityItem(id=name, name=interfaces.ACTIVITY)):
+            return
+        own = self._find(ActivityItem, name)
+        if interfaces.has_failed(tool.data):
+            item = own or self._new_interface(name, tool)
+            item.data = {"status": "failed"}
+            self._read_interface(item, item.data)
+            await self._show_interface(item)
+            return
+        operations = interfaces.operations_in(tool.data)
+        if operations is None and tool.name == interfaces.TOOL_NAME:
+            # The agent has the tool itself, and its result only says that it was called
+            operations = interfaces.drawn_by_call(tool.arguments)
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for operation in operations or []:
+            groups.setdefault(interfaces.surface_of(operation), []).append(operation)
+        new: list[dict[str, Any]] = []
+        for surface_id, operations in groups.items():
+            is_new = any("createSurface" in operation for operation in operations)
+            owner = self._interface_with(surface_id, in_this_turn=is_new)
+            if owner is not None:
+                self._change_interface(owner, self._interfaces[owner.id], operations)
+                await self._show_interface(owner)
+            elif is_new:
+                new += operations
+        if new:
+            await self._paint(own or self._new_interface(name, tool), new)
+
+    def _new_interface(self, wanted: str, tool: ToolItem | None = None) -> ActivityItem:
+        """Return an item for an interface that has no activity of the agent."""
+        return ActivityItem(
+            id=self._free_id(wanted),
+            name=interfaces.ACTIVITY,
+            subagent=tool.subagent if tool else "",
+        )
+
+    async def _paint(self, item: ActivityItem, operations: list[dict[str, Any]]) -> str:
+        """Draw new interfaces into an item, and return why they are not shown."""
+        assert self.a2ui is not None
+        shown = self._interfaces[item.id] = Interfaces(self.a2ui, self.labels)
+        reason = self._change_interface(item, shown, operations)
+        await self._show_interface(item)
+        return reason
+
+    def _interface_with(
+        self, surface_id: str, *, in_this_turn: bool
+    ) -> ActivityItem | None:
+        """Return the newest item that shows an interface with this id."""
+        for item in reversed(self.items):
+            shown = self._interfaces.get(item.id)
+            if (
+                isinstance(item, ActivityItem)
+                and shown is not None
+                and surface_id in shown
+                and (item.id in self._painted or not in_this_turn)
+            ):
+                return item
+        return None
+
+    def _drawing_tool(self) -> FrontendTool:
+        """Make the tool with which any agent can draw."""
+
+        async def render_a2ui(
+            surfaceId: str,
+            components: list[dict[str, Any]],
+            data: dict[str, Any] | None = None,
+        ) -> dict[str, str]:
+            operations = interfaces.new_surface(surfaceId, components, data or {})
+            owner = self._interface_with(surfaceId, in_this_turn=True)
+            item = owner or self._new_interface(f"{interfaces.ACTIVITY}-{uuid4()}")
+            reason = await self._paint(item, operations)
+            if reason:
+                # The agent hears of it and tries again
+                await self._remove(item)
+                raise InterfaceError(reason)
+            return {"status": "rendered"}
+
+        return FrontendTool(render_a2ui, description=interfaces.TOOL_DESCRIPTION)
+
+    async def _hide_drawing_call(self, call_id: str) -> None:
+        """Take away the line of a call whose whole result the chat shows below it."""
+        item = self._find(ToolItem, call_id)
+        if item is not None:
+            await self._remove(item)
+
+    async def _use_interface(self, item: Item, interaction: Interaction) -> None:
+        """Take what the user typed and pressed in an interface of the agent."""
+        shown = self._interfaces[item.id]
+        try:
+            action = shown.act(interaction.widget_id, interaction.values)
+        except InterfaceError as error:
+            await self._notify(
+                "error", fill(self.labels.interface_refused, reason=str(error))
+            )
+            return
+        if action is not None:
+            shown.forget_secrets()
+        self._change_interface(item, shown, [])
+        await self._change(item)
+        if action is None:
+            await self._save_small_change()
+            return
+        await self._post(action.text, (), pressed=action)
+        await self._send_waiting()
 
     async def _show_messages(self) -> None:
         """Bring the items in line with messages the agent restated as a whole."""
@@ -1994,6 +2295,7 @@ class ChatSession:
                         text=text,
                         subagent=owner,
                         attachments=files,
+                        pressed=_is_pressed(message),
                     )
                 )
         for item in gone:
@@ -2068,6 +2370,7 @@ class ChatSession:
     async def _remove(self, item: Item) -> None:
         """Take an item away and tell the listeners."""
         self.items.remove(item)
+        self._interfaces.pop(item.id, None)
         self._subagents = {
             key: shown for key, shown in self._subagents.items() if shown is not item
         }
@@ -2258,11 +2561,22 @@ def _arguments_or_empty(call: ToolCall) -> dict[str, Any]:
 
 
 def _text_of(message: UserMessage | AssistantMessage) -> str:
-    """Return the text of a message."""
+    """Return the text of a message, and what the button says for a pressed one."""
     if isinstance(message.content, str):
+        if isinstance(message, UserMessage):
+            return interfaces.shown_text(message.content) or message.content
         return message.content
     parts = message.content or []
     return "\n".join(part.text for part in parts if part.type == "text")
+
+
+def _is_pressed(message: Message | None) -> bool:
+    """Tell whether a message is about a pressed button of an interface."""
+    return (
+        isinstance(message, UserMessage)
+        and isinstance(message.content, str)
+        and interfaces.shown_text(message.content) is not None
+    )
 
 
 def _has_files(message: UserMessage | AssistantMessage) -> bool:

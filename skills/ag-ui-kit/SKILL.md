@@ -75,6 +75,12 @@ Rules:
 
 A click on a `Button` runs the function in `actions={"button_id": function}`, which takes the interaction and the session. Without one, the click sends the button's value or label to the agent as the user's message. `interaction.values` holds what the user typed and picked in the card.
 
+## Interfaces Made by the Agent
+
+With `a2ui=A2UI()`, the chat draws what a tool of the agent returns under the key `a2ui_operations`, in A2UI 1.0 or 0.9. Write the form in the tool, so that the model only chooses when to show it. Bind each input with `{"@path": "/name"}`, and name the same paths in the `context` of the button. The agent gets a pressed button as a message of the user that starts with `A2UI user action:` and holds the values as JSON. Check them again there. `A2UI(tool=True)` offers the model a tool with which it writes the whole interface. `A2UI(picture_hosts=["images.example.com"])` names the servers whose pictures are loaded.
+
+A card of the application stays the better choice for data that the application knows how to show.
+
 ## Options of the Chat
 
 `web.run`, `web.chat`, `terminal.run` and `terminal.ChatApp` take the same options:
@@ -86,6 +92,8 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 | `suggestions` | messages to offer as buttons, or a function of the session that returns them; an async one does not hold up the chat |
 | `commands` | `Command("late", "Ask for the late orders", function)`, listed after a slash; `function(argument, session)` returns the text to send, or None |
 | `attachments` | `Attachments(types=["image/*"], max_size=2_000_000, max_count=3)`, which lets the user send files; without it, none |
+| `a2ui` | `A2UI()`, which draws the interfaces that the agent describes; without it, none |
+| `inspector` | `True` for a panel with the events, the tools and the state of the agent, while you build it; its file passes to `ag-ui-kit check` |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
 | `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process |
 | `actions` | functions for the clicks, by the id of the button |

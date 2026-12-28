@@ -11,6 +11,8 @@ from docs_helpers import FENCE, REPO, pages
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
 
+from ag_ui_kit import A2UI, ChatSession, Interaction, check_stream
+from ag_ui_kit.client.items import ActivityItem
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
 
@@ -67,6 +69,8 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/conversations/example.py",
         "docs/snippets/conversations/users.py",
         "docs/snippets/attachments/example.py",
+        "docs/snippets/agent-interfaces/example.py",
+        "docs/snippets/inspector/example.py",
         "docs/snippets/several-agents/example.py",
         "docs/snippets/several-agents/headers.py",
         "docs/snippets/terminal-channel/example.py",
@@ -108,6 +112,47 @@ async def test_connect_an_agent(token):
     (output,) = await screens(app, [LATE])
     name = "connect-answer" if token else "connect-refused"
     assert_on_page("guides/connect-an-agent.md", name, output)
+
+
+async def test_an_interface_made_by_the_agent():
+    """The scripted agent and the one with Pydantic AI show and take the same form."""
+    for agent in (
+        example("agent-interfaces").agent,
+        served(example("agent-interfaces", "agent")),
+    ):
+        session = ChatSession(agent, a2ui=A2UI())
+        await session.send("I want to return order 1042.")
+        (form,) = (item for item in session.items if isinstance(item, ActivityItem))
+        kinds = [widget.type for widget in form.card.widgets]
+        assert kinds == ["header", "select", "input", "input", "button"]
+        note, send = form.card.widgets[3].id, form.card.widgets[4].id
+        await session.interact(Interaction(item_id=form.id, widget_id=send))
+        assert "Write a few words." in form.card.model_dump_json()
+        values = {note: "The box is wet"}
+        await session.interact(
+            Interaction(item_id=form.id, widget_id=send, values=values)
+        )
+        assert session.items[-1].text.startswith("Thank you.")
+
+
+def test_the_inspector_saves_the_events(tmp_path):
+    command = [sys.executable, str(SNIPPETS / "inspector" / "save.py")]
+    done = subprocess.run(
+        command, cwd=tmp_path, capture_output=True, text=True, timeout=120, check=True
+    )
+    assert "events, finished" in done.stdout
+    (file,) = tmp_path.glob("events-*.sse")
+    assert check_stream(file.read_text(encoding="utf-8")).valid
+
+
+async def test_the_second_answer_of_the_inspector_breaks_a_rule():
+    session = ChatSession(example("inspector").agent, inspector=True)
+    for _ in range(2):
+        await session.send("Go")
+    run = session.inspector.runs[-1]
+    (_, problem) = check_stream(run.as_stream()).errors
+    assert run.end == "failed"
+    assert problem.message.startswith("the stream ended")
 
 
 def test_the_agent_as_an_object():

@@ -15,6 +15,7 @@ from nicegui import app, background_tasks, core, ui
 
 from ag_ui_kit.channels import Delivery, Interaction
 from ag_ui_kit.client import (
+    A2UI,
     Agent,
     Attachment,
     AttachmentError,
@@ -43,6 +44,7 @@ from ag_ui_kit.web.commands import CommandList
 from ag_ui_kit.web.elements import focus, icon_button, style_menu, switch
 from ag_ui_kit.web.files import Files
 from ag_ui_kit.web.history import History
+from ag_ui_kit.web.inspector import InspectorPanel
 from ag_ui_kit.web.theme import Theme, load_styles
 from ag_ui_kit.web.waiting import Waiting
 
@@ -80,6 +82,8 @@ def run(
     user: Callable[[], Any] | None = None,
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
+    a2ui: A2UI | None = None,
+    inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
     parts: Parts | None = None,
@@ -130,6 +134,10 @@ def run(
         attachments: Which files the user may send, by a button, by dropping or by pasting.
             Without it, none.
         commands: What the user can start with a slash in the message box.
+        a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
+            cannot.
+        inspector: Whether to show a button that opens the events, the tools and the
+            state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
@@ -162,6 +170,8 @@ def run(
         "on_error": on_error,
         "attachments": attachments,
         "commands": tuple(commands),
+        "a2ui": a2ui,
+        "inspector": inspector,
     }
 
     look, signs = theme or Theme(), brand or Brand()
@@ -218,6 +228,8 @@ def chat(
     user: str = "",
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
+    a2ui: A2UI | None = None,
+    inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
     parts: Parts | None = None,
@@ -267,6 +279,10 @@ def chat(
         attachments: Which files the user may send, by a button, by dropping or by pasting.
             Without it, none.
         commands: What the user can start with a slash in the message box.
+        a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
+            cannot.
+        inspector: Whether to show a button that opens the events, the tools and the
+            state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
@@ -306,6 +322,8 @@ def chat(
         user=user,
         attachments=attachments,
         commands=commands,
+        a2ui=a2ui,
+        inspector=inspector,
     )
     if layout not in ("inline", "sidebar", "popup"):
         raise ValueError(f"layout is {layout!r}. Use inline, sidebar or popup")
@@ -368,6 +386,10 @@ class _Chat:
                 self._draw_part("title", self._draw_title)
                 if len(session.agent_names) > 1:
                     self._draw_agents()
+                panel = None
+                if session.inspector is not None:
+                    panel = InspectorPanel(session, session.inspector)
+                    panel.draw_opener()
                 if on_close is not None:
                     icon_button("sym_r_close", self._labels.close_chat, on_close)
             with ui.column().classes("agk-welcome"):
@@ -389,6 +411,8 @@ class _Chat:
                 if "footer" in parts:
                     with ui.column().classes("agk-footer agk-small"):
                         self._draw_part("footer", lambda: None)
+            if panel is not None:
+                panel.draw(self._root)
         client = ui.context.client
         client.on_delete(self._delivery.stop)
         # NiceGUI runs a script without pages once before it starts, and again for each visit

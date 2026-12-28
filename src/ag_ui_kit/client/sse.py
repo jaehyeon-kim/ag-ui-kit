@@ -10,6 +10,7 @@ import httpx
 from httpx_sse import EventSource, SSEError
 
 from ag_ui_kit.client.errors import StreamError
+from ag_ui_kit.client.inspector import seen
 from ag_ui_kit.client.json_text import is_too_deep, load_json
 from ag_ui_kit.config import MAX_EVENT_SIZE, MAX_JSON_DEPTH
 
@@ -42,6 +43,7 @@ async def read_events(
     try:
         async for event in source.aiter_sse():
             if event.data:
+                seen(event.data)
                 yield parse_data(event.data)
     except SSEError as error:
         raise StreamError(

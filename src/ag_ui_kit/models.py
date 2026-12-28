@@ -248,15 +248,30 @@ class Select(_Model):
     value: str | None = PydanticField(
         default=None, description="Value of the option picked at first"
     )
+    multiple: bool = PydanticField(
+        default=False,
+        description="Whether the user may pick several options, or none. They then stand "
+        "below each other as check boxes, and a click carries a list of values",
+    )
+    values: list[str] = PydanticField(
+        default_factory=list,
+        description="Values of the options picked at first, with `multiple`",
+    )
 
     @model_validator(mode="after")
     def _value_is_an_option(self) -> Self:
         """Check the first choice against the options, so a card never shows an unknown one."""
         values = [option.value for option in self.options]
-        if self.value is not None and self.value not in values:
-            raise ValueError(
-                f"value {self.value!r} is none of the options {', '.join(values)}"
-            )
+        first = [*self.values, *([] if self.value is None else [self.value])]
+        for value in first:
+            if value not in values:
+                raise ValueError(
+                    f"value {value!r} is none of the options {', '.join(values)}"
+                )
+        if self.multiple and self.value is not None:
+            raise ValueError("a select with `multiple` takes `values`, not `value`")
+        if self.values and not self.multiple:
+            raise ValueError("a select takes `values` only with `multiple`")
         return self
 
 
@@ -283,6 +298,20 @@ class Input(_Model):
     multiline: bool = PydanticField(
         default=False, description="Whether the box takes several lines"
     )
+    kind: Literal["text", "number", "date", "time", "datetime", "password"] = (
+        PydanticField(
+            default="text",
+            description="What the box takes. A browser then shows its own control, such as "
+            "a calendar, and the value stays a text, such as 2026-12-29 or 14:30",
+        )
+    )
+
+    @model_validator(mode="after")
+    def _lines_hold_text(self) -> Self:
+        """Check that a box with several lines takes plain text."""
+        if self.multiline and self.kind != "text":
+            raise ValueError(f"a box for a {self.kind} has one line")
+        return self
 
 
 Action = Annotated[Button | Select | Input, PydanticField(discriminator="type")]
@@ -338,6 +367,12 @@ class Table(_Model):
         default_factory=dict,
         description="Texts of cells to show as a badge, such as a status, each with the "
         "meaning of its colour: muted, success, warning or danger",
+    )
+    chart: Literal["bar", "line", "pie"] | None = PydanticField(
+        default=None,
+        description="Kind of chart to draw from the rows: the first column names each "
+        "point, and each column of numbers is a series. A pie shows the first of them. A "
+        "channel without charts, such as the terminal, shows the rows",
     )
 
     @model_validator(mode="after")

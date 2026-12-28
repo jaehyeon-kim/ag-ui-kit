@@ -11,6 +11,8 @@
 | `conversations` | `None` | the file that keeps the conversations, as [Conversations](conversations.md) shows |
 | `user` | `None` | a function that names the user, who then sees only their own conversations |
 | `attachments` | `None` | the files that a message may have, as [Attachments](attachments.md) shows |
+| `a2ui` | `None` | interfaces that the agent draws, as [Interfaces Made by the Agent](agent-interfaces.md) shows |
+| `inspector` | `False` | a panel with the events of the agent, as [Inspector](inspector.md) shows |
 | `commands` | `()` | commands after a slash, as [Commands and Suggestions](#commands-and-suggestions) shows |
 | `theme` | `None` | colours, fonts and corners, as [Your Own Style](#your-own-style) shows |
 | `brand` | `None` | logo, icon of the browser tab and pictures of the speakers |

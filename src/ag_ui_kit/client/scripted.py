@@ -46,6 +46,7 @@ from pydantic import ValidationError
 
 from ag_ui_kit.client.agent import process_events
 from ag_ui_kit.client.errors import AgentError
+from ag_ui_kit.client.inspector import seen, text_of
 from ag_ui_kit.client.run_state import RunState
 from ag_ui_kit.client.tools import as_text
 from ag_ui_kit.config import PROTOCOL_VERSION
@@ -377,7 +378,9 @@ class ScriptedAgent:
         async def values() -> AsyncIterator[Any]:
             for event in self._next_events(run_input):
                 await asyncio.sleep(self._delay)
-                yield json.loads(event.model_dump_json(by_alias=True))
+                data = text_of(event)
+                seen(data)
+                yield json.loads(data)
 
         warnings: list[str] = []
         async for event in process_events(values(), warnings.append):

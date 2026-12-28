@@ -129,12 +129,14 @@ nav:
       - Cards and Widgets: guides/cards-and-widgets.md
       - Shared State: guides/shared-state.md
       - Approvals: guides/approvals.md
+      - Agent Interfaces: guides/agent-interfaces.md
       - Front-End Tools: guides/front-end-tools.md
       - Conversations: guides/conversations.md
       - Several Agents: guides/several-agents.md
       - Attachments: guides/attachments.md
       - Web Channel: guides/web-channel.md
       - Terminal Channel: guides/terminal-channel.md
+      - Inspector: guides/inspector.md
       - Test an Interface: guides/test-an-interface.md
   - Examples:
       - examples/index.md

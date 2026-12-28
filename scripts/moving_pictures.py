@@ -145,6 +145,14 @@ class Typed:
 
 
 @dataclass(frozen=True)
+class Filled:
+    """A text that the user types into a box of a card."""
+
+    label: str
+    text: str
+
+
+@dataclass(frozen=True)
 class Dropped:
     """A file that the user drops on the message box."""
 
@@ -158,7 +166,7 @@ class WebScene:
     chat: Callable[[], tuple[Any, dict[str, Any]]]
     # A text is the button to press. After `during`, the next step does not wait for the
     # answer.
-    presses: tuple[str | Typed | Dropped, ...]
+    presses: tuple[str | Typed | Filled | Dropped, ...]
     height: int
     width: int = WIDTH
     during: str = ""
@@ -257,6 +265,29 @@ def _several_agents() -> tuple[Any, dict[str, Any]]:
     agents = example("several-agents").agents
     agents["Operations"]._delay = 0.05
     return agents, {"suggestions": ["Which orders are late?", "Why is the shop slow?"]}
+
+
+def _agent_interfaces() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    module = example("agent-interfaces")
+    options = {
+        "title": "Shop Assistant",
+        "suggestions": ["I want to return order 1042."],
+        "a2ui": module.interfaces,
+    }
+    return module.agent, options
+
+
+def _inspector() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    options = {
+        "title": "Shop Assistant",
+        "suggestions": ["Which orders are late?", "Cancel order 1042."],
+        "inspector": True,
+    }
+    return example("inspector").agent, options
 
 
 def _snippet(topic: str, name: str, *options: str) -> Callable[[], Any]:
@@ -359,6 +390,21 @@ WEB = {
             Typed("My parcel arrived like this."),
         ),
         540,
+    ),
+    "agent-interfaces": WebScene(
+        _agent_interfaces,
+        (
+            "I want to return order 1042.",
+            Filled("What happened?", "The box is wet"),
+            "Send the return",
+        ),
+        760,
+    ),
+    "inspector": WebScene(
+        _inspector,
+        ("Which orders are late?", "Inspector", "Cancel order 1042."),
+        560,
+        width=1100,
     ),
     "commands": WebScene(
         _snippet("web-channel", "commands", "commands=commands", "suggestions=suggest"),
@@ -631,6 +677,17 @@ async def _type(page: Browser, text: str) -> None:
     await page.call("Input.dispatchKeyEvent", type="keyUp", **enter)
 
 
+async def _fill(page: Browser, label: str, text: str) -> None:
+    """Type a text into a box of a card."""
+    script = f"""document.getElementById([...document.querySelectorAll(
+        ".agk-card label")].find((l) => l.innerText === {json.dumps(label)})?.htmlFor)"""
+    await page.until(f"Boolean({script})")
+    await page.run(f"{script}.focus()")
+    for letter in text:
+        await page.call("Input.insertText", text=letter)
+        await asyncio.sleep(0.05)
+
+
 async def _drop(page: Browser, file: Path) -> None:
     """Hold a file over the message box, and let it go."""
     data = base64.b64encode(file.read_bytes()).decode()
@@ -676,6 +733,8 @@ async def record_web(subject: str) -> list[Frame]:
                 await asyncio.sleep(1.3 if is_done else 0)
                 if isinstance(step, Typed):
                     await _type(page, step.text)
+                elif isinstance(step, Filled):
+                    await _fill(page, step.label, step.text)
                 elif isinstance(step, Dropped):
                     await _drop(page, step.file)
                 else:

@@ -99,6 +99,10 @@ The answer of an agent passes through one module after the other. Each module do
   store            ConversationStore, the SQLite file with the conversations of each user
   saved            the content of one conversation as JSON, written and read again
   attachments      the files of a message: the limits, and the way into AG-UI and back
+  inspector        the events of the last runs as text, before `sse` parses them, and their file
+  a2ui             A2UI, and an interface of the agent as a card, with the limits on its size
+  a2ui_values      the values in such an interface: paths into its data, functions and templates
+  patterns         the patterns in such an interface, matched in a time that has a limit
   commands         Command, and which ones a text in the message box may mean
   labels           every text that a chat shows of its own, for another language
   json_text        JSON that an agent wrote, for `sse` and `tools`, with the limit on its depth
@@ -118,7 +122,7 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `src/ag_ui_kit/config.py` | settings that more than one module uses, such as the size limit of an event |
 | `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
-| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold, `history.py` with the list of conversations, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `elements.py` with the button that two or more of them draw, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
+| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold, `history.py` with the list of conversations, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `inspector.py` with the panel of events, `elements.py` with the button that two or more of them draw, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
 | `src/ag_ui_kit/terminal/` | the same three files for Textual, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
 | `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
 | `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |
