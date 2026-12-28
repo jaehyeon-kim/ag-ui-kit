@@ -114,7 +114,7 @@ MAX_INSPECTED_RUNS = 20
 """Runs that the inspector of a chat keeps."""
 
 MAX_INSPECTED_SIZE = 10 * 1024 * 1024
-"""Characters of all events that the inspector keeps. A long answer has below 1 MB."""
+"""Bytes in memory of all events that the inspector keeps."""
 
 MAX_INSPECTED_TEXT = 100_000
 """Characters of one event, or of the state, that the inspector shows. The saved file has
