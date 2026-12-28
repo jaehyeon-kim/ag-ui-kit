@@ -4,7 +4,7 @@ from typing import Any
 
 from ag_ui_kit import Card, Channel, ChannelCapabilities, ChatSession, ScriptedAgent
 from ag_ui_kit.channels import Delivery, Interaction
-from ag_ui_kit.client.items import Item, MessageItem, ToolItem
+from ag_ui_kit.client.items import Item, MessageItem, ReasoningItem, ToolItem
 from ag_ui_kit.client.scripted import call_tool, say
 
 
@@ -32,7 +32,9 @@ class _Recorder(Channel):
         assert ref == item.id
         self.seen.append(f"update {_text(item)}")
 
-    async def stream(self, ref: str, item: MessageItem, delta: str) -> None:
+    async def stream(
+        self, ref: str, item: MessageItem | ReasoningItem, delta: str
+    ) -> None:
         assert ref == item.id
         self.seen.append(f"stream {delta}")
 

@@ -183,3 +183,15 @@ async def test_own_styles_come_after_those_of_the_chat(
     added.clear()
     await _root(theme=web.Theme(css=".agk-card { border: 0 }"))
     assert added == [CSS, ".agk-card { border: 0 }"]
+
+
+def test_the_names_on_the_page_are_those_of_the_styles() -> None:
+    """Every class and variable that the guide promises is in use."""
+    guide = Path(__file__).parents[2] / "docs" / "guides" / "web-channel.md"
+    section = guide.read_text(encoding="utf-8").split("### Your Own Stylesheet")[1]
+    table = section.split("###")[0]
+    names = re.findall(r"`(\.agk-[a-z-]+|--agk-[a-z-]+)`", table)
+    assert len(names) > 10
+    for name in names:
+        pattern = re.escape(name) + r"(?![a-z-])"
+        assert re.search(pattern, CSS), name

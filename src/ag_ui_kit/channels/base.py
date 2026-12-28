@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
-from ag_ui_kit.client.items import Interaction, Item, MessageItem
+from ag_ui_kit.client.items import Interaction, Item, MessageItem, ReasoningItem
 from ag_ui_kit.client.session import Status
 from ag_ui_kit.models import Card
 
@@ -75,12 +75,14 @@ class Channel(ABC):
         """
 
     @abstractmethod
-    async def stream(self, ref: Any, item: MessageItem, delta: str) -> None:
-        """Add a piece of text to a message.
+    async def stream(
+        self, ref: Any, item: MessageItem | ReasoningItem, delta: str
+    ) -> None:
+        """Add a piece of text to a message or to reasoning.
 
         Args:
             ref: What `post` returned for it.
-            item: The message, whose text holds the piece already.
+            item: The message or the reasoning, whose text holds the piece already.
             delta: The piece.
         """
 

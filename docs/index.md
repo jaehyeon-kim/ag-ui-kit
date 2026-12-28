@@ -6,7 +6,7 @@
 
 The Shop Assistant is an agent that lists the orders of a shop and cancels one after approval. This is its chat in a web page:
 
-![The Shop Assistant in a web page: a table of late orders, and a card with the buttons Approve and Deny](assets/images/shop-assistant-web.png)
+![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](assets/moving/shop-assistant-web.gif)
 
 The same agent with the same cards, in a terminal:
 
@@ -37,7 +37,11 @@ def orders(rows: list[dict[str, Any]]) -> Card:
     return Card(
         widgets=[
             Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(rows, columns=columns),
+            Table.from_records(
+                rows,
+                columns=columns,
+                badges={"late": "warning", "cancelled": "muted"},
+            ),
         ]
     )
 ```

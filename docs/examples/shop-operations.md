@@ -2,6 +2,8 @@
 
 Three agents that work together. A coordinator talks to the user. It asks a services agent whether Kafka runs, and a simulation agent to send an hour of orders to it. It joins the [Simulation Agent](simulation-agent.md) and the [Local Services Agent](local-services-agent.md).
 
+![The coordinator finds that Kafka is not running, starts it after the user approves, and shows the containers and the simulated hour as tables](../assets/moving/shop-operations-web.gif)
+
 ## Before the First Run
 
 It needs Docker, odctl and desflow:
@@ -214,40 +216,46 @@ uv run --all-extras python -m examples.shop_operations.terminal
 The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka if it is not running." and approves the start. This output is from the test of the example, which replays the answers of odctl and runs desflow without Kafka:
 
 ```text
- Send an hour of orders with 3 packers to Kafka, and start Kafka if it
- is not running.
+┃ Send an hour of orders with 3 packers to Kafka, and start Kafka if it
+┃ is not running.
 
-ask_services: done
-No container is running.
+✓ Ask services
 
-start_services: done
+    No container is running.
 
-█ Start these services?
-█ Profiles  kafka-lite
-█ Approved
+✓ Start services ▸
 
-ask_services: done
-Containers
-┏━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━┓
-┃ Name     ┃ State   ┃ Health  ┃ Port ┃
-┡━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━┩
-│ connect  │ running │         │ 8083 │
-│ kafka    │ running │         │ 9092 │
-│ kafka-ui │ running │         │ 8086 │
-│ karapace │ running │ healthy │ 8081 │
-└──────────┴─────────┴─────────┴──────┘
+  ┃
+  ┃  Start these services?
+  ┃
+  ┃  Profiles   kafka-lite
+  ┃
+  ┃  Approved
+  ┃
 
-ask_simulation: done
-An hour of the shop
-┏━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
-┃ Packers ┃ Orders packed ┃ Mean wait (s) ┃ Utilisation (%) ┃
-┡━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
-│       3 │          2086 │          0.95 │            59.0 │
-└─────────┴───────────────┴───────────────┴─────────────────┘
-Orders in Kafka
-Read them in Kafka UI at http://127.0.0.1:8086, topic sim-events.
+✓ Ask services
 
-The events of 2086 orders are in the topic sim-events.
+    Containers
+
+    Name       State     Health    Port
+    ───────────────────────────────────
+    connect    running             8083
+    kafka      running             9092
+    kafka-ui   running             8086
+    karapace   running   healthy   8081
+
+✓ Ask simulation
+
+    An hour of the shop
+
+    Packers   Orders packed   Mean wait (s)   Utilisation (%)
+    ─────────────────────────────────────────────────────────
+    3                  2086            0.95              59.0
+
+    Orders in Kafka
+    Read them in Kafka UI at http://127.0.0.1:8086, topic sim-events.
+
+  The events of 2086 orders are in the topic sim-events.
 ```
 
 Kafka UI at `http://127.0.0.1:8086` shows the orders in the topic `sim-events`. `odctl down kafka-lite`, in the example's folder, stops Kafka again.

@@ -64,7 +64,7 @@ Members:
     render(card: Card) -> Any: Draw a card.
     post(item: Item) -> Any: Show a new item at the end.
     update(ref: Any, item: Item) -> None: Show an item that changed.
-    stream(ref: Any, item: MessageItem, delta: str) -> None: Add a piece of text to a message.
+    stream(ref: Any, item: MessageItem | ReasoningItem, delta: str) -> None: Add a piece of text to a message or to reasoning.
     delete(ref: Any) -> None: Remove an item.
     decode_interaction(payload: Any) -> Interaction: Read what the user did from an event of the channel's toolkit.
     set_status(status: Status, suggestions: list[str]) -> None: Show whether the chat takes a message. A channel without a place for it does nothing.
@@ -89,7 +89,7 @@ A message or an answer came while a run was going or an approval was open.
 ### ChatSession
 
 ```text
-ChatSession(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None) -> None
+ChatSession(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None) -> None
 
 One conversation with an agent.
 
@@ -119,6 +119,13 @@ Args:
         as the user's message.
     state: The shared state the conversation starts from.
     headers: Headers for every request to an address, such as an authorization.
+    labels: The texts of the interface, for another language.
+    message_actions: Functions of an answer and the session, by the label of the
+        button that each answer shows for them.
+    on_rating: Takes an answer that the user rated good or bad, with the session.
+        Without it, no rating is asked for.
+    on_error: Takes each error of a run, a front-end tool or a card, for example to
+        report it.
 
 Raises:
     ValueError: `headers` is given with an agent that is not an address, or two tools
@@ -131,6 +138,12 @@ Members:
     remove_listener(listener: SessionListener) -> None: Stop telling a listener.
     start() -> None: Ask the agent for its capabilities and work out the first suggestions.
     send(text: str) -> None: Send a message of the user and follow the run until it ends or asks something.
+    can_act_on(item: Item) -> bool: Tell whether an item is an answer that the user can copy, rate or ask for again.
+    tool_groups() -> list[ToolGroup]: List the tool calls that a channel shows as one line.
+    regenerate(message_id: str | None = None) -> None: Ask for an answer again. The old one and all that followed it are taken away.
+    retry() -> None: Start the run again that ended with an error.
+    rate(message_id: str, rating: Literal['up', 'down'] | None) -> None: Keep what the user thinks of an answer, and tell the application.
+    run_message_action(label: str, message_id: str) -> None: Run a function of the application for an answer.
     stop() -> None: Stop the run that is going, or cancel the approvals that are open.
     interact(interaction: Interaction) -> None: Take what the user did with a widget.
     set_state(state: Any) -> None: Replace the shared state, which the agent receives with the next run.
@@ -237,6 +250,33 @@ Members:
 Interaction(*, item_id: str, widget_id: str, value: Any = None, values: dict[str, Any] = <factory>) -> None
 
 What the user did with a widget of a card.
+```
+
+### Labels
+
+```text
+Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
+
+Every text that a chat shows of its own, English unless you give another one.
+
+A name in braces, such as `{key}`, is filled in by the chat. The messages of errors are
+not here, because they help the one who runs the agent.
+
+Example:
+    ```python
+    labels = Labels(
+        welcome="Womit kann ich helfen?",
+        placeholder="Nachricht schreiben",
+        tools={"list_orders": "Bestellungen"},
+    )
+    web.run("http://127.0.0.1:8000/", labels=labels)
+    ```
+
+Members:
+    tool(name: str) -> str: Return the words for a tool.
+    reasoning(item: ReasoningItem) -> str: Return the line for what the agent thinks.
+    tool_group(group: ToolGroup) -> str: Return the line for several calls in a row.
+    tool_status: property: The word for each status of a tool call.
 ```
 
 ### MissingExtraError
@@ -506,6 +546,20 @@ Returns:
     The step.
 ```
 
+### think
+
+```text
+think(text: str = '') -> Step
+
+Think before the answer, word by word.
+
+Args:
+    text: The thoughts. Without them, the agent only says that it thinks.
+
+Returns:
+    The step.
+```
+
 ## ag_ui_kit.channels
 
 ### Delivery
@@ -524,17 +578,70 @@ Members:
     stop() -> None: Stop following the session, and stop the channel.
     item_added(item: Item) -> None: Post a new item, or wait until it is complete on a channel without edits.
     item_changed(item: Item) -> None: Update an item, or post it now that it is complete.
-    text_added(item: MessageItem, delta: str) -> None: Pass a piece of text on. Without streaming, the text goes out when it is complete.
+    text_added(item: MessageItem | ReasoningItem, delta: str) -> None: Pass a piece of text on. Without streaming, the text goes out when it is complete.
     item_removed(item: Item) -> None: Remove an item that was posted.
     status_changed(status: Status, suggestions: list[str]) -> None: Pass the status and the suggestions on.
 ```
 
 ## ag_ui_kit.web
 
+### Brand
+
+```text
+Brand(*, logo: str | Path | None = None, logo_dark: str | Path | None = None, icon: str | Path | None = None, assistant: str | Path | None = None, user: str | Path | None = None) -> None
+
+The logo of an application and the pictures of the speakers. Every value is optional.
+
+A picture is the path of a file on the server, or an address that starts with https://,
+http:// or data:image/. Only the named file is served, never its folder.
+
+Example:
+    ```python
+    brand = web.Brand(logo="logo.svg", assistant="SA")
+    web.run("http://127.0.0.1:8000/", title="Shop Assistant", brand=brand)
+    ```
+
+Members:
+    variables() -> dict[str, str]: Write the pictures of the speakers as CSS variables for the element of a chat.
+    classes() -> str: Return the CSS classes that make room for the pictures of the speakers.
+```
+
+### Colors
+
+```text
+Colors(*, primary: str | None = None, page: str | None = None, surface: str | None = None, quiet: str | None = None, text: str | None = None, muted: str | None = None, border: str | None = None, control: str | None = None, success: str | None = None, warning: str | None = None, danger: str | None = None) -> None
+
+The colours of a chat by their role, each as `#rrggbb`. One left out keeps its default.
+
+Members:
+    given() -> dict[str, str]: Return the colours that are set, by role.
+```
+
+### Theme
+
+```text
+Theme(*, light: Colors = <factory>, dark: Colors = <factory>, mode: Literal['light', 'dark', 'system'] = 'system', font: str | None = None, mono_font: str | None = None, radius: int | None = None, css: str | Path | None = None) -> None
+
+The colours, fonts and corners of a chat. Every value is optional.
+
+A theme changes the chat only, and not the page around it.
+
+Example:
+    ```python
+    theme = web.Theme(light=web.Colors(primary="#0f766e"), radius=4)
+    web.run("http://127.0.0.1:8000/", theme=theme)
+    ```
+
+Members:
+    colors(mode: _Mode) -> dict[str, str]: Return every colour of a mode, as the page shows it.
+    variables() -> dict[str, str]: Write the theme as CSS variables for the element around a chat.
+    classes() -> str: Return the CSS classes of the element around a chat.
+```
+
 ### WebChannel
 
 ```text
-WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None) -> None
+WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None, labels: Labels | None = None, draw_actions: Callable[[MessageItem], None] | None = None, on_retry: Callable[[], Any] | None = None, tool_groups: Callable[[], list[ToolGroup]] | None = None) -> None
 
 Draws the items of a chat into the current place of a NiceGUI page.
 
@@ -543,6 +650,10 @@ Args:
     on_interaction: Called with each click and choice of the user. When it returns
         False, a list goes back to the choice it had before.
     on_status: Called with the status of the chat and the messages to offer.
+    labels: The texts of the interface.
+    draw_actions: Draws the buttons below a complete answer.
+    on_retry: Called when the user wants a broken run to start again.
+    tool_groups: Returns the tool calls that are shown as one line.
 
 Members:
     start() -> None: Draw the empty list of items at the current place of the page.
@@ -550,7 +661,7 @@ Members:
     render(card: Card) -> ui.card: Draw a card at the current place of the page, without passing clicks on.
     post(item: Item) -> _View: Add an item at the end of the list.
     update(ref: _View, item: Item) -> None: Draw an item again, if something visible changed.
-    stream(ref: _View, item: MessageItem, delta: str) -> None: Show the text of a message up to now.
+    stream(ref: _View, item: MessageItem | ReasoningItem, delta: str) -> None: Show the text of a message or of reasoning up to now.
     delete(ref: _View) -> None: Remove an item from the page.
     decode_interaction(payload: _Action) -> Interaction: Read a click or a choice on a card.
     set_status(status: Status, suggestions: list[str]) -> None: Pass the status on to the page around the list.
@@ -559,7 +670,7 @@ Members:
 ### chat
 
 ```text
-chat(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None) -> ChatSession
+chat(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
 
 Put a chat with an agent into the current place of a NiceGUI page.
 
@@ -588,6 +699,21 @@ Args:
         starts them.
     state: The shared state the conversation starts from.
     headers: Headers for every request to an address, such as an authorization.
+    labels: The texts of the interface, for another language.
+    message_actions: Functions of an answer and the session, by the label of the button
+        that each answer shows for them.
+    on_rating: Takes an answer that the user rated good or bad, with the session.
+        Without it, no rating is asked for.
+    on_error: Takes each error of a run, a front-end tool or a card, for example to
+        report it.
+    theme: Colours, fonts and corners of the chat.
+    brand: Logo and pictures of the speakers.
+    parts: Functions of the session that draw a part of the chat with NiceGUI elements:
+        `title`, `welcome` or `footer`.
+    layout: `inline` for the current place, `sidebar` for a panel at the side of the
+        window, or `popup` for a window above a button in the corner. The button opens
+        both, and they cover the page without a change to it.
+    is_open: Whether a sidebar or a popup is open from the start.
 
 Returns:
     The conversation, for example to send a message from another part of the page.
@@ -596,7 +722,7 @@ Returns:
 ### draw_card
 
 ```text
-draw_card(card: models.Card, on_action: OnAction | None = None) -> ui.card
+draw_card(card: models.Card, on_action: OnAction | None = None, *, no_rows: str = 'No rows') -> ui.card
 
 Draw a card at the current place of the page.
 
@@ -604,6 +730,7 @@ Args:
     card: The card.
     on_action: Called when the user clicks a button, or picks an option in a card
         without a button.
+    no_rows: What an empty table says.
 
 Returns:
     The NiceGUI element that holds the card.
@@ -612,7 +739,7 @@ Returns:
 ### run
 
 ```text
-run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
+run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
 
 Serve a chat with an agent as a web app, until the program is stopped.
 
@@ -639,6 +766,17 @@ Args:
         starts them.
     state: The shared state the conversation starts from.
     headers: Headers for every request to an address, such as an authorization.
+    labels: The texts of the interface, for another language.
+    message_actions: Functions of an answer and the session, by the label of the button
+        that each answer shows for them.
+    on_rating: Takes an answer that the user rated good or bad, with the session.
+        Without it, no rating is asked for.
+    on_error: Takes each error of a run, a front-end tool or a card, for example to
+        report it.
+    theme: Colours, fonts and corners of the chat.
+    brand: Logo and pictures of the speakers.
+    parts: Functions of the session that draw a part of the chat with NiceGUI elements:
+        `title`, `welcome` or `footer`.
     host: Address to listen on. The default is reached from this computer only.
     port: Port to listen on.
     show: Whether to open the chat in a browser.
@@ -649,7 +787,7 @@ Args:
 ### ChatApp
 
 ```text
-ChatApp(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None) -> None
+ChatApp(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 
 A chat with one agent in the terminal.
 
@@ -671,19 +809,42 @@ Args:
     state (Any): The shared state the conversation starts from.
     headers (Mapping[str, str] | None): Headers for every request to an address, such
         as an authorization.
+    labels (Labels | None): The texts of the interface, for another language.
+    message_actions (Mapping[str, MessageHandler] | None): Functions of an answer and
+        the session, by their label in the footer. The keys 1 to 9 start them.
+    on_rating (MessageHandler | None): Takes an answer that the user rated good or
+        bad, with the session. Without it, no rating is asked for.
+    on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
+        card, for example to report it.
+    theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
+        light theme that Ctrl+T switches between.
+    parts (Parts | None): Functions of the session that return a Textual widget for a
+        part of the chat: `title`, `welcome` or `footer`.
+
+Raises:
+    TypeError: `theme` is not a theme.
+    ValueError: `theme` holds a value that is not a colour, or two themes that are
+        not a dark and a light one. `parts` has an unknown name, or there are more
+        than nine `message_actions`.
 
 Members:
     compose() -> Iterable[Widget]: Lay out the screen.
     on_mount() -> None: Start to draw the chat.
     on_unmount() -> None: Stop the run and close the connection to the agent.
+    check_action(action: str, parameters: tuple[object, Ellipsis]) -> bool | None: Offer an action in the footer only while it does something.
     ask(text: str) -> None: Send a message of the user. The chat shows the answer as it arrives.
+    action_retry() -> None: Start the run again that ended with an error.
+    action_newest_message() -> None: Go to the end of the chat, and follow the answer again.
+    action_to_answer() -> None: Go to the newest answer, or from an answer to the one before it.
+    action_to_message() -> None: Go back to the message box.
     action_stop_run() -> None: Stop the agent's run.
+    action_switch_theme() -> None: Change between the dark and the light theme.
 ```
 
 ### TerminalChannel
 
 ```text
-TerminalChannel(session: ChatSession, components: ComponentRegistry | None = None) -> None
+TerminalChannel(session: ChatSession, components: ComponentRegistry | None = None, *, welcome: Callable[[], Widget] | None = None) -> None
 
 Draws a chat in a Textual app. The app mounts `view` and passes its clicks on.
 
@@ -691,6 +852,8 @@ Args:
     session (ChatSession): The chat to draw.
     components (ComponentRegistry | None): Functions that return a Textual widget
         in place of a card.
+    welcome (Callable[[], Widget] | None): Draws what an empty chat shows, in
+        place of the greeting.
 
 Members:
     start() -> None: Keep the newest item in sight. The view must be mounted.
@@ -698,7 +861,7 @@ Members:
     render(card: Card) -> Widget: Draw a card.
     post(item: Item) -> ItemView: Add an item at the end of the chat.
     update(ref: ItemView, item: Item) -> None: Draw a changed item in its place.
-    stream(ref: ItemView, item: MessageItem, delta: str) -> None: Add streamed text to a message.
+    stream(ref: ItemView, item: MessageItem | ReasoningItem, delta: str) -> None: Add streamed text to a message or to reasoning.
     delete(ref: ItemView) -> None: Remove an item.
     decode_interaction(payload: Pressed | Changed) -> Interaction: Turn a click on a card's button, or a choice in its list, into an interaction.
     set_status(status: Literal['idle', 'running', 'waiting'], suggestions: Sequence[str]) -> None: Tell the app what the chat does now.
@@ -707,12 +870,13 @@ Members:
 ### draw_card
 
 ```text
-draw_card(card: Card) -> Widget
+draw_card(card: Card, labels: Labels | None = None) -> Widget
 
 Draw a card.
 
 Args:
     card (models.Card): The card.
+    labels (Labels | None): The texts of the interface, for another language.
 
 Returns:
     Widget: One widget that holds the drawn card.
@@ -721,7 +885,7 @@ Returns:
 ### run
 
 ```text
-run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None) -> None
+run(agent: str | Agent, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 
 Open a chat with an agent in the terminal, until the user quits.
 
@@ -743,4 +907,21 @@ Args:
     state (Any): The shared state the conversation starts from.
     headers (Mapping[str, str] | None): Headers for every request to an address, such
         as an authorization.
+    labels (Labels | None): The texts of the interface, for another language.
+    message_actions (Mapping[str, MessageHandler] | None): Functions of an answer and the
+        session, by their label in the footer. The keys 1 to 9 start them.
+    on_rating (MessageHandler | None): Takes an answer that the user rated good or bad,
+        with the session. Without it, no rating is asked for.
+    on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
+        card, for example to report it.
+    theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
+        theme that Ctrl+T switches between.
+    parts (Parts | None): Functions of the session that return a Textual widget for a
+        part of the chat: `title`, `welcome` or `footer`.
+
+Raises:
+    TypeError: `theme` is not a theme.
+    ValueError: `theme` holds a value that is not a colour, or two themes that are not
+        a dark and a light one. `parts` has an unknown name, or there are more than nine
+        `message_actions`.
 ```

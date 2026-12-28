@@ -71,6 +71,8 @@ class RunState:
         self.repeated_calls: set[str] = set()
         """Ids of calls that already had a result when this run started them again. AG-UI
         gives each call its own id, so what the run says about them is left out."""
+        # Calls without a result that a run started again, until their arguments arrive
+        self._restarted: set[str] = set()
 
     def apply(self, event: BaseEvent, warn: Warn) -> None:
         """Take one event into the messages, the state or the interrupts.
@@ -179,6 +181,7 @@ class RunState:
         """Forget the last run's interrupts, and take messages the agent restates."""
         self.interrupts = []
         self.repeated_calls = set()
+        self._restarted = set()
         known = {message.id for message in self.messages}
         for message in event.input.messages if event.input else []:
             if message.id not in known:
@@ -237,7 +240,13 @@ class RunState:
             )
             parent = self._parent_of(event)
             parent.tool_calls = [*(parent.tool_calls or []), call]
+        elif isinstance(event, ToolCallStartEvent):
+            # LangGraph states a call again when it goes on after an approval
+            self._restarted.add(event.tool_call_id)
         elif isinstance(event, ToolCallArgsEvent) and call is not None:
+            if event.tool_call_id in self._restarted:
+                self._restarted.discard(event.tool_call_id)
+                call.function.arguments = ""
             call.function.arguments = _joined(
                 call.function.arguments, event.delta, "the arguments of a tool call"
             )

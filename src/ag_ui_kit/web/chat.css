@@ -199,7 +199,7 @@
   }
   .agk-foot {
     gap: 10px;
-    padding-bottom: 16px;
+    padding-block: 8px 16px;
   }
 
   .agk-footer {
@@ -334,7 +334,7 @@
   .agk-busy .agk-message-actions {
     visibility: hidden;
   }
-  .agk-item:has(+ :is(.agk-tool, .agk-approval, .agk-activity, .agk-assistant))
+  .agk-item:has(+ :is(.agk-tool, .agk-group, .agk-reasoning, .agk-approval, .agk-activity, .agk-assistant))
     .agk-message-actions {
     display: none;
   }
@@ -465,6 +465,70 @@
     white-space: pre-wrap;
   }
 
+  /* Several calls in a row are one line, which opens to them */
+  .agk-button.agk-group-line {
+    min-height: 28px;
+    padding: 4px 6px 4px 0;
+    color: var(--agk-muted);
+    font-size: 13px;
+  }
+  .agk-group-line::before {
+    display: none;
+  }
+  .agk-group-line:hover {
+    color: var(--agk-text);
+  }
+  .agk-group-line .q-btn__content {
+    flex-wrap: nowrap;
+    gap: 6px;
+    text-align: left;
+  }
+  .agk-group-arrow {
+    font-size: 18px;
+    transition: transform 0.2s;
+  }
+  .agk-group-line[aria-expanded="true"] .agk-group-arrow {
+    transform: rotate(180deg);
+  }
+  .agk-item.agk-folded {
+    display: none;
+  }
+  .agk-item.agk-tool.agk-grouped {
+    margin-top: -16px;
+  }
+  .agk-group + .agk-item.agk-tool.agk-grouped {
+    margin-top: -12px;
+  }
+  .agk-grouped > .agk-call {
+    box-sizing: border-box;
+    width: calc(100% - 8px);
+    margin-left: 8px;
+    padding-left: 15px;
+    border-left: 1px solid var(--agk-border);
+  }
+
+  /* What the agent thinks: a line like a tool call, whose text is quieter than an answer */
+  .agk-reasoning + .agk-item:not(.agk-user) {
+    margin-top: -8px;
+  }
+  .agk-thinks .agk-call-icon {
+    animation: agk-pulse 1.6s ease-in-out infinite;
+  }
+  .agk-reasoning .q-item.disabled,
+  .agk-reasoning .q-item.disabled * {
+    opacity: 1 !important;
+    cursor: default !important;
+  }
+  .agk-reasoning .disabled .q-expansion-item__toggle-icon {
+    display: none;
+  }
+  .agk-reasoning .agk-markdown {
+    max-height: 20rem;
+    overflow-y: auto;
+    color: var(--agk-muted);
+    font-size: 14px;
+  }
+
   /* Cards, and the frame around a component that has no card of its own */
   .agk-card,
   .agk-component:not(:has(> .q-card)) {
@@ -526,6 +590,7 @@
     font-weight: 500;
   }
   .agk-fields {
+    width: 100%;
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
     gap: 4px 24px;
   }
@@ -563,6 +628,11 @@
     color: var(--agk-muted);
     font-size: 13px;
     font-weight: 500;
+  }
+  .agk-table th:focus-visible {
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 2px var(--agk-accent);
+    color: var(--agk-text);
   }
   .agk-table td {
     height: 40px;
@@ -822,6 +892,10 @@
     gap: 5px;
     padding: 6px 0;
   }
+  /* The line "Thinking" says it already */
+  .agk-list:has(> .agk-thinks:last-child) + .agk-working {
+    display: none;
+  }
   .agk-with-assistant .agk-working {
     margin-left: 40px;
   }
@@ -1017,6 +1091,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .agk-working span,
+    .agk-thinks .agk-call-icon,
     .agk-call-running .agk-call-icon {
       animation: none;
     }

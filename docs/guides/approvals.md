@@ -59,28 +59,38 @@ def cancel_order(arguments):
 The buttons are added below what the function returns. After "Cancel order 1042.", the chat waits:
 
 ```text
- Cancel order 1042.
+┃ Cancel order 1042.
 
-cancel_order: waiting for you
+? Cancel order · waiting for you
 
-█ Cancel this order?
-█ Order  1042
-█     Approve             Deny
+  ┃
+  ┃  Cancel this order?
+  ┃
+  ┃  Order   1042
+  ┃
+  ┃    Approve     Deny
+  ┃
 ```
 
 Approve starts the next run, in which the agent runs the tool:
 
 ```text
- Cancel order 1042.
+┃ Cancel order 1042.
 
-cancel_order: done
+✓ Cancel order ▸
 
-█ Cancel this order?
-█ Order  1042
-█ Approved
+  ┃
+  ┃  Cancel this order?
+  ┃
+  ┃  Order   1042
+  ┃
+  ┃  Approved
+  ┃
 
-Order 1042 is cancelled.
+  Order 1042 is cancelled.
 ```
+
+![The chat asks whether to cancel order 1042, the user presses Approve, and the agent says that the order is cancelled](../assets/moving/approval-web.gif)
 
 After Deny, the agent learns that the call was denied, and the tool does not run. The message box is locked until the user has answered. Escape in the terminal cancels the question, and so does the stop button in the web page.
 

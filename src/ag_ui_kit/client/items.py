@@ -1,4 +1,4 @@
-"""What a chat shows, from top to bottom: messages, tool calls, state, activities, approvals.
+"""What a chat shows, from top to bottom: messages, reasoning, tool calls, state and more.
 
 A `ChatSession` creates the items and changes them in place, and a channel draws them.
 """
@@ -16,7 +16,7 @@ class Item:
     """One entry of a chat."""
 
     kind: ClassVar[str]
-    """What the item is: message, tool, state, activity, approval or notice."""
+    """What the item is: message, reasoning, tool, state, activity, approval or notice."""
     id: str
     """Identifies the item in its chat."""
     name: str = ""
@@ -43,6 +43,20 @@ class MessageItem(Item):
 
 
 @dataclass(kw_only=True)
+class ReasoningItem(Item):
+    """What the agent thinks before it answers."""
+
+    kind = "reasoning"
+    text: str = ""
+    """The thoughts so far, with Markdown formatting. Some agents keep them to themselves,
+    and the text stays empty."""
+    done: bool = False
+    """Whether the agent has finished to think."""
+    seconds: float = 0.0
+    """How long the agent thought, once it is done."""
+
+
+@dataclass(kw_only=True)
 class ToolItem(Item):
     """A tool call of the agent, with its result in `data`."""
 
@@ -58,6 +72,24 @@ class ToolItem(Item):
     def result(self) -> Any:
         """The parsed result, None before it arrives."""
         return self.data
+
+
+@dataclass(frozen=True, kw_only=True)
+class ToolGroup:
+    """Two or more tool calls in a row, which a channel shows as one line that opens."""
+
+    items: list[ToolItem]
+    """The calls, from the first to the last."""
+
+    @property
+    def running(self) -> ToolItem | None:
+        """The call that goes on now, the latest one when there are several."""
+        return next((i for i in reversed(self.items) if i.status == "running"), None)
+
+    @property
+    def failed(self) -> int:
+        """How many of the calls failed."""
+        return sum(item.status == "failed" for item in self.items)
 
 
 @dataclass(kw_only=True)

@@ -9,10 +9,15 @@ import httpx
 import pytest
 from ag_ui.core import (
     AgentCapabilities,
+    AssistantMessage,
     BaseEvent,
     IdentityCapabilities,
     Interrupt,
     RunAgentInput,
+    ToolCallArgsEvent,
+    ToolCallEndEvent,
+    ToolCallResultEvent,
+    ToolCallStartEvent,
     ToolMessage,
     ToolsCapabilities,
 )
@@ -37,6 +42,7 @@ from ag_ui_kit.client.items import (
     Item,
     MessageItem,
     NoticeItem,
+    ReasoningItem,
     StateItem,
     ToolItem,
 )
@@ -130,7 +136,9 @@ async def test_listeners_hear_every_change_in_order() -> None:
         async def item_changed(self, item: Item) -> None:
             heard.append(f"changed {item.kind}")
 
-        async def text_added(self, item: MessageItem, delta: str) -> None:
+        async def text_added(
+            self, item: MessageItem | ReasoningItem, delta: str
+        ) -> None:
             heard.append(f"text {delta}")
 
         async def item_removed(self, item: Item) -> None:
@@ -629,7 +637,9 @@ async def test_an_item_that_cannot_be_drawn_does_not_lock_the_chat() -> None:
         async def stop(self) -> None: ...
         def render(self, card: Card) -> Any: ...
         async def update(self, ref: Any, item: Item) -> None: ...
-        async def stream(self, ref: Any, item: MessageItem, delta: str) -> None: ...
+        async def stream(
+            self, ref: Any, item: MessageItem | ReasoningItem, delta: str
+        ) -> None: ...
         async def delete(self, ref: Any) -> None: ...
         def decode_interaction(self, payload: Any) -> Any: ...
 
@@ -817,3 +827,71 @@ async def test_wrong_options_are_refused() -> None:
         registry.tool("a")(lambda result: None)
     with pytest.raises(ValueError, match="must start with a slash: /orders"):
         registry.state("orders")
+
+
+def _call_events(call_id: str, name: str, arguments: str) -> list[BaseEvent]:
+    """Return the events of one tool call."""
+    return [
+        ToolCallStartEvent(tool_call_id=call_id, tool_call_name=name),
+        ToolCallArgsEvent(tool_call_id=call_id, delta=arguments),
+        ToolCallEndEvent(tool_call_id=call_id),
+    ]
+
+
+async def test_a_call_that_is_stated_again_after_the_approval_keeps_its_arguments() -> (
+    None
+):
+    """LangGraph starts the approved call again, with the same id, before its result."""
+    call = _call_events("call-1", "cancel_order", '{"order_id": 1042}')
+    result = ToolCallResultEvent(
+        message_id="m-1", tool_call_id="call-1", content="cancelled"
+    )
+    question = Interrupt(
+        id="int-1", reason="langgraph:interrupt", tool_call_id="call-1"
+    )
+    agent = ScriptedAgent(
+        [Step(lambda _: [*call, question]), Step(lambda _: [*call, result])]
+    )
+    session = ChatSession(agent)
+    await session.send("Cancel order 1042")
+    await session.interact(_click(_last(session, ApprovalItem), "approve"))
+    tool = _last(session, ToolItem)
+    assert (tool.arguments, tool.status) == ({"order_id": 1042}, "done")
+    message = session.messages[1]
+    assert isinstance(message, AssistantMessage) and message.tool_calls
+    assert message.tool_calls[0].function.arguments == '{"order_id": 1042}'
+
+
+@pytest.mark.parametrize(
+    ("button", "status"), [("approve", "done"), ("deny", "denied")]
+)
+async def test_google_adk_asks_about_the_call_that_waits(
+    button: str, status: str
+) -> None:
+    """Google ADK asks with a call of its own, which names the other in the metadata."""
+    asked = {"id": "call-1", "name": "cancel_order", "args": {"order_id": 1042}}
+    question = Interrupt(
+        id="ask-1",
+        reason="confirmation",
+        tool_call_id="ask-1",
+        metadata={"adk": {"originalFunctionCall": asked}},
+    )
+    waits = ToolCallResultEvent(
+        message_id="m-1", tool_call_id="call-1", content='{"error": "confirm first"}'
+    )
+    result = ToolCallResultEvent(message_id="m-2", tool_call_id="call-1", content="ok")
+    first: list[BaseEvent | Interrupt] = [
+        *_call_events("call-1", "cancel_order", '{"order_id": 1042}'),
+        *_call_events("ask-1", "adk_request_confirmation", "{}"),
+        waits,
+        question,
+    ]
+    agent = ScriptedAgent([Step(lambda _: first), Step(lambda _: [result])])
+    session = ChatSession(agent)
+    await session.send("Cancel order 1042")
+    approval, tool = _last(session, ApprovalItem), _last(session, ToolItem)
+    assert (approval.name, approval.arguments) == ("cancel_order", {"order_id": 1042})
+    assert (tool.name, tool.status, tool.text) == ("cancel_order", "waiting", "")
+    assert _kinds(session).count("tool") == 1
+    await session.interact(_click(approval, button))
+    assert (tool.status, tool.text) == (status, "ok")

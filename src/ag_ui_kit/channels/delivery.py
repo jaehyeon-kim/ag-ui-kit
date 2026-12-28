@@ -5,7 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from ag_ui_kit.channels.base import Channel
-from ag_ui_kit.client.items import ApprovalItem, Item, MessageItem, ToolItem
+from ag_ui_kit.client.items import (
+    ApprovalItem,
+    Item,
+    MessageItem,
+    ReasoningItem,
+    ToolItem,
+)
 from ag_ui_kit.client.session import ChatSession, Status
 
 
@@ -59,11 +65,11 @@ class Delivery:
         elif id(item) not in self._refs and _is_final(item):
             self._refs[id(item)] = await self.channel.post(item)
 
-    async def text_added(self, item: MessageItem, delta: str) -> None:
+    async def text_added(self, item: MessageItem | ReasoningItem, delta: str) -> None:
         """Pass a piece of text on. Without streaming, the text goes out when it is complete.
 
         Args:
-            item: The message.
+            item: The message or the reasoning.
             delta: The piece.
         """
         if self.channel.capabilities.streams and id(item) in self._refs:
@@ -90,7 +96,7 @@ class Delivery:
 
 def _is_final(item: Item) -> bool:
     """Tell whether an item is worth posting on a channel that cannot change it later."""
-    if isinstance(item, MessageItem):
+    if isinstance(item, MessageItem | ReasoningItem):
         return item.done
     if isinstance(item, ToolItem):
         return item.status in ("done", "denied", "failed")

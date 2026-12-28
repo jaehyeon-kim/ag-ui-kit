@@ -20,6 +20,7 @@ from ag_ui_kit import (
     ComponentRegistry,
     Input,
     Interaction,
+    Labels,
     Option,
     ScriptedAgent,
     Select,
@@ -35,6 +36,7 @@ from ag_ui_kit.client.scripted import (
     patch_state,
     say,
     set_state,
+    think,
 )
 from ag_ui_kit.models import list_widgets, widget_example
 
@@ -365,6 +367,118 @@ async def test_a_reload_keeps_the_conversation(tmp_path: Path) -> None:
         await user.should_not_see("Hello.")
 
 
+async def test_an_answer_is_rated_and_asked_for_again() -> None:
+    """The buttons of an answer reach the application and the agent."""
+    seen: list[Any] = []
+    agent = ScriptedAgent([say("First."), say("Second.")])
+    options = {
+        "on_rating": lambda item, session: seen.append(item.rating),
+        "message_actions": {"Keep": lambda item, session: seen.append(item.text)},
+        "labels": Labels(good_answer="Gut", regenerate="Neu"),
+    }
+    async with _chat(agent, **options) as user:
+        _send(user, "Hi")
+        await user.should_see("First.")
+        await user.should_see("Keep")
+        _click(user, "Gut")
+        await asyncio.sleep(0.05)
+        _click(user, "Gut")
+        await asyncio.sleep(0.05)
+        user.find(kind=ui.button, content="Keep").click()
+        await asyncio.sleep(0.05)
+        assert seen == ["up", None, "First."]
+        _click(user, "Neu")
+        await user.should_see("Second.")
+        await user.should_not_see("First.")
+
+
+async def test_the_rating_is_off_by_default() -> None:
+    """Without a function that takes it, an answer has no rating."""
+    async with _chat(ScriptedAgent([say("Hello.")])) as user:
+        _send(user, "Hi")
+        await user.should_see("Hello.")
+        names = [e.props.get("aria-label") for e in _elements(user, ui.button)]
+        assert "Answer again" in names
+        assert "Good answer" not in names
+
+
+async def test_a_failed_run_is_tried_again() -> None:
+    """The error has a button that starts the run again, and then it is gone."""
+    errors: list[Exception] = []
+    agent = ScriptedAgent([fail("no model"), say("Hello.")])
+    async with _chat(agent, on_error=errors.append) as user:
+        _send(user, "Hi")
+        await user.should_see("no model")
+        user.find(kind=ui.button, content="Try again").click()
+        await user.should_see("Hello.")
+        await user.should_not_see("no model")
+        assert len(errors) == 1
+
+
+async def test_the_texts_are_those_of_the_application() -> None:
+    """The box, the greeting and the tool calls take their texts from the labels."""
+    labels = Labels(
+        welcome="Womit kann ich helfen?",
+        placeholder="Nachricht schreiben",
+        message="Nachricht",
+        tools={"list_orders": "Bestellungen"},
+        tool_done="fertig",
+    )
+    agent = ScriptedAgent([call_tool("list_orders", result=1)])
+    async with _chat(agent, labels=labels) as user:
+        await user.should_see("Womit kann ich helfen?")
+        (box,) = _elements(user, ui.textarea)
+        assert box.props["placeholder"] == "Nachricht schreiben"
+        assert box.props["aria-label"] == "Nachricht"
+        _send(user, "Hallo")
+        await user.should_see("Bestellungen")
+        assert _elements(user, ui.expansion)[0].text == "Bestellungen: fertig"
+
+
+async def test_reasoning_is_folded_under_one_line() -> None:
+    """The line says how long the agent thought, and the thoughts are Markdown."""
+    script = [think("An order is **late**."), think(), say("Order 1042.")]
+    async with _chat(ScriptedAgent([script])) as user:
+        _send(user, "Hi")
+        await user.should_see("Order 1042.")
+        first, second = _elements(user, ui.expansion)
+        assert not first.value
+        assert first.props["label"] == "Thought for a moment"
+        assert not first.props["disable"]
+        await user.should_see(kind=ui.markdown, content="An order is **late**.")
+        # An agent that keeps its thoughts to itself has nothing to open
+        assert second.props["disable"]
+
+
+async def test_calls_in_a_row_are_one_line() -> None:
+    """Two calls fold into one line, which opens to them, and a card stands on its own."""
+    cards = ComponentRegistry()
+    cards.tool("chart")(lambda result: Card(widgets=[Button(id="b", label="Chart")]))
+    script = [
+        call_tool("find_customer", result=1),
+        call_tool("list_parcels", result=2),
+        call_tool("chart", result=3),
+        call_tool("read_weather", result=4),
+        say("Done."),
+    ]
+    async with _chat(ScriptedAgent([script]), cards=cards) as user:
+        _send(user, "Go")
+        await user.should_see("Done.")
+        await user.should_see("Used 2 tools")
+
+        def folded() -> list[bool]:
+            views = [e for e in _elements(user, ui.column) if "agk-tool" in e.classes]
+            return ["agk-folded" in view.classes for view in views]
+
+        assert folded() == [True, True, False, False]
+        (line,) = [
+            e for e in _elements(user, ui.button) if "agk-group-line" in e.classes
+        ]
+        _press(line)
+        assert folded() == [False] * 4
+        assert line.props["aria-expanded"] == "true"
+
+
 def _is_open(user: User) -> bool:
     """Tell whether the panel is open."""
     (panel,) = [e for e in _elements(user, ui.element) if "agk-panel" in e.classes]
@@ -376,6 +490,11 @@ def _click(user: User, name: str) -> None:
     (button,) = [
         e for e in _elements(user, ui.button) if e.props.get("aria-label") == name
     ]
+    _press(button)
+
+
+def _press(button: ui.button) -> None:
+    """Click a button."""
     for listener in button._event_listeners.values():
         if listener.type == "click":
             button._handle_event({"listener_id": listener.id, "args": {}})
@@ -440,7 +559,8 @@ def test_every_entry_point_has_the_same_options() -> None:
     look = {"theme": None, "brand": None, "parts": None}
     place = {"layout": "inline", "is_open": False}
     assert options(web.chat) == {**expected, **look, **place}
-    assert options(terminal.ChatApp.__init__) == {**expected, "theme": None}
-    assert options(terminal.run) == {**expected, "theme": None}
+    own = {"theme": None, "parts": None}
+    assert options(terminal.ChatApp.__init__) == {**expected, **own}
+    assert options(terminal.run) == {**expected, **own}
     server = {"host": "127.0.0.1", "port": 8080, "show": True}
     assert options(web.run) == {**expected, **look, **server}

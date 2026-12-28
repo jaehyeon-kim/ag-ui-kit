@@ -4,10 +4,14 @@ The text of a card can come from an agent, so it is never read as Textual markup
 string becomes a `Content` or a Rich `Text` as it is, without its control characters.
 """
 
+import os
+import shutil
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from markdown_it.token import Token
 from pydantic import JsonValue
 from rich import box
 from rich.cells import cell_len
@@ -15,7 +19,7 @@ from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.style import Style
 from rich.table import Table as RichTable
 from rich.text import Text as RichText
-from textual.app import ComposeResult
+from textual.app import App, ComposeResult
 from textual.containers import HorizontalGroup, VerticalGroup
 from textual.widget import Widget
 from textual.widgets import (
@@ -28,11 +32,12 @@ from textual.widgets import (
     Static,
     TextArea,
 )
-from textual.widgets._markdown import MarkdownTable
+from textual.widgets._markdown import MarkdownFence, MarkdownTable
 from textual.widgets.button import ButtonVariant
 from textual.widgets.markdown import MarkdownBlock
 
 from ag_ui_kit import models
+from ag_ui_kit.client.labels import Labels
 from ag_ui_kit.terminal.text import content, plain
 
 _BUTTON_VARIANTS: dict[str, ButtonVariant] = {
@@ -62,16 +67,17 @@ class CardButton(Button):
 class CardSelect(Select[str]):
     """A list of a card. `sent` is the choice that the agent or the card already knows."""
 
-    def __init__(self, select: models.Select) -> None:
+    def __init__(self, select: models.Select, labels: Labels) -> None:
         """
         Draw a list.
 
         Args:
             select (models.Select): The select of the card.
+            labels (Labels): The texts of the interface.
         """
         super().__init__(
             [(content(option.label), option.value) for option in select.options],
-            prompt="Choose",
+            prompt=plain(labels.choose),
             value=Select.NULL if select.value is None else select.value,
             name=select.id,
             classes="card-field",
@@ -112,6 +118,45 @@ def _number(text: str) -> models.Cell:
     return number if str(number) == text else text
 
 
+class CodeBlock(MarkdownFence, can_focus=True):
+    """Code in an answer, with a key that copies it."""
+
+    def __init__(self, markdown: Markdown, token: Token, code: str) -> None:
+        """
+        Draw the code in the colours of its language.
+
+        Args:
+            markdown (Markdown): The text that holds the code.
+            token (Token): What the Markdown parser found.
+            code (str): The code.
+        """
+        super().__init__(markdown, token, code)
+        labels = markdown.labels if isinstance(markdown, SafeMarkdown) else Labels()
+        self._copied = labels.copied
+        self._bindings.bind("c", "copy_code", labels.copy_code)
+
+    def action_copy_code(self) -> None:
+        """Copy the code."""
+        copy_text(self.app, self.code, self._copied)
+
+
+def copy_text(app: App[Any], text: str, done: str) -> None:
+    """
+    Put a text on the clipboard of the user, and say so.
+
+    Args:
+        app (App[Any]): The app, whose terminal gets the text.
+        text (str): The text.
+        done (str): What to say.
+    """
+    app.copy_to_clipboard(text)
+    # The Terminal of macOS does not take a text from a program, but the system does
+    program = shutil.which("pbcopy")
+    if program and "SSH_CONNECTION" not in os.environ and not app.is_headless:
+        subprocess.run([program], input=text.encode(), check=False)
+    app.notify(plain(done), timeout=2, markup=False)
+
+
 class SafeMarkdown(Markdown):
     """Markdown that opens web and mail addresses only, and no other link."""
 
@@ -131,6 +176,9 @@ class SafeMarkdown(Markdown):
         MarkdownBullet { color: $text-muted; }
         MarkdownFence, MarkdownFence:light { background: $panel; color: $foreground; }
         MarkdownFence > Label { width: 1fr; padding: 0 1; }
+        MarkdownFence:ansi { margin: 1 0; }
+        MarkdownFence:ansi > Label { padding: 0 1; }
+        CodeBlock:focus > Label { border-left: heavy $border; padding: 0 1 0 0; }
         MarkdownBlock:dark > .code_inline { background: $panel; color: $foreground; }
         MarkdownBlock:light > .code_inline { background: $panel; color: $foreground; }
         MarkdownTable, MarkdownTable:light { background: transparent; }
@@ -142,18 +190,20 @@ class SafeMarkdown(Markdown):
     }
     """
 
-    def __init__(self, text: str = "") -> None:
+    def __init__(self, text: str = "", labels: Labels | None = None) -> None:
         """
         Draw a text.
 
         Args:
             text (str): The Markdown source.
+            labels (Labels | None): The texts of the interface.
         """
         super().__init__(plain(text), open_links=False)
+        self.labels = labels or Labels()
 
     def get_block_class(self, block_name: str) -> type[MarkdownBlock]:
         """
-        Draw a table as in a card, and every other part as Textual does.
+        Draw a table as in a card, let code be copied, and draw the rest as Textual does.
 
         Args:
             block_name (str): The kind of the part, as the Markdown parser names it.
@@ -163,6 +213,8 @@ class SafeMarkdown(Markdown):
         """
         if block_name == "table_open":
             return _MarkdownRows
+        if block_name in ("fence", "code_block"):
+            return CodeBlock
         return super().get_block_class(block_name)
 
     def on_markdown_link_clicked(self, event: Markdown.LinkClicked) -> None:
@@ -219,17 +271,19 @@ class CardGroup(VerticalGroup):
     """
 
 
-def draw_card(card: models.Card) -> Widget:
+def draw_card(card: models.Card, labels: Labels | None = None) -> Widget:
     """
     Draw a card.
 
     Args:
         card (models.Card): The card.
+        labels (Labels | None): The texts of the interface, for another language.
 
     Returns:
         Widget: One widget that holds the drawn card.
     """
-    drawn = [_DRAW[type(widget)](widget) for widget in card.widgets]
+    labels = labels or Labels()
+    drawn = [_DRAW[type(widget)](widget, labels) for widget in card.widgets]
     return CardGroup(*drawn, classes="card")
 
 
@@ -406,35 +460,35 @@ def _rich(text: str) -> RichText:
     return RichText(plain(text))
 
 
-def _text(widget: models.Text) -> Widget:
+def _text(widget: models.Text, labels: Labels) -> Widget:
     return Static(content(widget.text), classes=f"card-text -{widget.style}")
 
 
-def _markdown(widget: models.Markdown) -> Widget:
-    return SafeMarkdown(widget.text)
+def _markdown(widget: models.Markdown, labels: Labels) -> Widget:
+    return SafeMarkdown(widget.text, labels)
 
 
-def _header(widget: models.Header) -> Widget:
+def _header(widget: models.Header, labels: Labels) -> Widget:
     lines: list[Widget] = [Static(content(widget.text), classes="card-title")]
     if widget.subtitle:
         lines.append(Static(content(widget.subtitle), classes="card-text -muted"))
     return VerticalGroup(*lines)
 
 
-def _section(widget: models.Section) -> Widget:
+def _section(widget: models.Section, labels: Labels) -> Widget:
     lines: list[Widget] = [Static(content(widget.title), classes="card-section")]
     if widget.text:
         lines.append(Static(content(widget.text)))
     return VerticalGroup(*lines)
 
 
-def _fields(widget: models.Fields) -> Widget:
+def _fields(widget: models.Fields, labels: Labels) -> Widget:
     return CardTable(widget)
 
 
-def _image(widget: models.Image) -> Widget:
+def _image(widget: models.Image, labels: Labels) -> Widget:
     # A terminal cannot be relied on to draw a picture, so it says what the picture shows
-    lines = [f"[Image] {widget.alt}"]
+    lines = [f"[{labels.image}] {widget.alt}"]
     if widget.caption:
         lines.append(widget.caption)
     if not widget.url.lower().startswith("data:"):
@@ -442,27 +496,29 @@ def _image(widget: models.Image) -> Widget:
     return Static(content("\n".join(lines)), classes="card-text -muted")
 
 
-def _divider(widget: models.Divider) -> Widget:
+def _divider(widget: models.Divider, labels: Labels) -> Widget:
     return Rule()
 
 
-def _table(widget: models.Table) -> Widget:
+def _table(widget: models.Table, labels: Labels) -> Widget:
     lines: list[Widget] = [CardTable(widget)]
+    if not widget.rows:
+        lines.append(Static(content(labels.no_rows), classes="card-text -muted"))
     if widget.caption:
         lines.append(Static(content(widget.caption), classes="card-text -muted"))
     return VerticalGroup(*lines)
 
 
-def _button(widget: models.Button) -> Widget:
+def _button(widget: models.Button, labels: Labels) -> Widget:
     return CardButton(widget)
 
 
-def _select(widget: models.Select) -> Widget:
-    select = CardSelect(widget)
+def _select(widget: models.Select, labels: Labels) -> Widget:
+    select = CardSelect(widget, labels)
     return VerticalGroup(Label(content(widget.label)), select, classes="card-control")
 
 
-def _input(widget: models.Input) -> Widget:
+def _input(widget: models.Input, labels: Labels) -> Widget:
     box: Widget
     if widget.multiline:
         box = TextArea(
@@ -482,12 +538,12 @@ def _input(widget: models.Input) -> Widget:
     return VerticalGroup(Label(content(widget.label)), box, classes="card-control")
 
 
-def _actions(widget: models.Actions) -> Widget:
-    drawn = [_DRAW[type(item)](item) for item in widget.items]
+def _actions(widget: models.Actions, labels: Labels) -> Widget:
+    drawn = [_DRAW[type(item)](item, labels) for item in widget.items]
     return HorizontalGroup(*drawn, classes="card-actions")
 
 
-_DRAW: dict[type[Any], Callable[[Any], Widget]] = {
+_DRAW: dict[type[Any], Callable[[Any, Labels], Widget]] = {
     models.Text: _text,
     models.Markdown: _markdown,
     models.Header: _header,

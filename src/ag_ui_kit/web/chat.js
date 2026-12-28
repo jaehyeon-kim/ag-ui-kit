@@ -1,11 +1,13 @@
 // What the page of a chat does without the server: copying, and the button of a code block.
 window.agk ??= {
   async copy(text) {
-    if (navigator.clipboard && window.isSecureContext) {
+    try {
       await navigator.clipboard.writeText(text);
       return;
+    } catch {
+      // A page over http:// has no clipboard, and a browser may refuse it to a frame. Then
+      // the text is copied from a box that nobody sees.
     }
-    // A page over http:// has no clipboard, so the text is copied from a hidden box
     const box = document.createElement("textarea");
     box.value = text;
     box.style.position = "fixed";
@@ -55,9 +57,9 @@ window.agk ??= {
     add();
   },
 
-  // Goes to the newest message, which is at 0 in a reversed column
+  // Goes to the newest message, which is at 0 in a reversed column. At once, because a slow
+  // movement would end where the message was when it started.
   end(area) {
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    area.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+    area.scrollTop = 0;
   },
 };

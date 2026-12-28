@@ -6,6 +6,10 @@ The user types "Which orders are late? Cancel order 1042.":
 
 ![The chat in a terminal: a table of three late orders, and a card that asks whether to cancel order 1042](../assets/images/shop-assistant-terminal.svg)
 
+In a web page, up to the answer after the approval:
+
+![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](../assets/moving/shop-assistant-web.gif)
+
 ## State
 
 The agent and the chat share the orders on the screen:
@@ -71,7 +75,11 @@ def orders(rows: list[dict[str, Any]]) -> Card:
     return Card(
         widgets=[
             Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(rows, columns=columns),
+            Table.from_records(
+                rows,
+                columns=columns,
+                badges={"late": "warning", "cancelled": "muted"},
+            ),
         ]
     )
 ```
@@ -178,25 +186,28 @@ uv run --all-extras python -m examples.shop_assistant.terminal
 After Approve, the conversation ends with these lines:
 
 ```text
- Which orders are late? Cancel order 1042.
+┃ Which orders are late? Cancel order 1042.
 
-list_orders: done
+✓ List orders ▸
 
-Orders
-2 late
-┏━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━┓
-┃ Order ┃ Customer     ┃ Item        ┃ Days late ┃ Status    ┃
-┡━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━┩
-│  1041 │ Oskar Lind   │ Rain jacket │         3 │ late      │
-│  1042 │ Ana Souza    │ Wool scarf  │         5 │ cancelled │
-│  1044 │ Lena Fischer │ Denim cap   │         2 │ late      │
-└───────┴──────────────┴─────────────┴───────────┴───────────┘
+    Orders
+    2 late
 
-cancel_order: done
+    Order   Customer       Item          Days late   Status
+    ──────────────────────────────────────────────────────────
+    1041    Oskar Lind     Rain jacket           3   late
+    1042    Ana Souza      Wool scarf            5   cancelled
+    1044    Lena Fischer   Denim cap             2   late
 
-█ Cancel this order?
-█ Order  1042
-█ Approved
+✓ Cancel order ▸
 
-Order 1042 is cancelled.
+  ┃
+  ┃  Cancel this order?
+  ┃
+  ┃  Order   1042
+  ┃
+  ┃  Approved
+  ┃
+
+  Order 1042 is cancelled.
 ```

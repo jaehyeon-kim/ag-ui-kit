@@ -2,6 +2,8 @@
 
 An agent that answers "Is Kafka running? Start it if not." It uses the tools of [odctl](https://jaehyeon.me/odctl/), which runs data services in Docker, through its MCP server. It asks before it starts anything.
 
+![The agent finds no container, asks before it starts Kafka, and shows the running containers in a table](../assets/moving/local-services-agent-web.gif)
+
 ## Before the First Run
 
 It needs Docker and odctl. `odctl init` creates the folder with the settings of the services:
@@ -149,29 +151,34 @@ uv run --all-extras python -m examples.local_services_agent.terminal
 With Kafka stopped, the chat asks first. After Approve it shows the containers. This output is from the test of the example, which replays the answers of odctl:
 
 ```text
- Is Kafka running? Start it if not.
+┃ Is Kafka running? Start it if not.
 
-ps: done
-No container is running.
+✓ Ps
 
-up: done
+    No container is running.
 
-█ Start these services?
-█ Profiles  kafka-lite
-█ Approved
+✓ Up ▸
 
-ps: done
-Containers
-┏━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━┓
-┃ Name     ┃ State   ┃ Health  ┃ Port ┃
-┡━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━┩
-│ connect  │ running │         │ 8083 │
-│ kafka    │ running │         │ 9092 │
-│ kafka-ui │ running │         │ 8086 │
-│ karapace │ running │ healthy │ 8081 │
-└──────────┴─────────┴─────────┴──────┘
+  ┃
+  ┃  Start these services?
+  ┃
+  ┃  Profiles   kafka-lite
+  ┃
+  ┃  Approved
+  ┃
 
-Kafka is running at 127.0.0.1:9092.
+✓ Ps
+
+    Containers
+
+    Name       State     Health    Port
+    ───────────────────────────────────
+    connect    running             8083
+    kafka      running             9092
+    kafka-ui   running             8086
+    karapace   running   healthy   8081
+
+  Kafka is running at 127.0.0.1:9092.
 ```
 
 The first start downloads the images, which takes minutes. `odctl down kafka-lite`, in the example's folder, stops Kafka again.

@@ -12,7 +12,7 @@ cd ag-ui-kit
 uv sync --all-extras
 ```
 
-A plain `uv sync` removes the extras, and the tests of the channels then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`. No test needs Docker, a browser, a model or the network.
+A plain `uv sync` removes the extras, and the tests of the channels then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`. No test needs Docker, a browser, a model or the network. `tests/docs/test_frameworks.py` installs each agent framework in an environment of its own, so its first run downloads packages.
 
 ## Tests
 

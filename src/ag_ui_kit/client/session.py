@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import time
 from collections.abc import (
     AsyncIterator,
     Awaitable,
@@ -29,7 +30,12 @@ from ag_ui.core import (
     Interrupt,
     Message,
     MessagesSnapshotEvent,
+    ReasoningEndEvent,
     ReasoningMessage,
+    ReasoningMessageContentEvent,
+    ReasoningMessageEndEvent,
+    ReasoningMessageStartEvent,
+    ReasoningStartEvent,
     ResumeEntry,
     RunAgentInput,
     RunErrorEvent,
@@ -68,7 +74,9 @@ from ag_ui_kit.client.items import (
     Item,
     MessageItem,
     NoticeItem,
+    ReasoningItem,
     StateItem,
+    ToolGroup,
     ToolItem,
 )
 from ag_ui_kit.client.labels import Labels
@@ -102,6 +110,13 @@ _ANSWERS: dict[str, Literal["approved", "denied", "answered", "cancelled"]] = {
     CANCEL: "cancelled",
 }
 _MISSING = object()
+_REASONING_EVENTS = (
+    ReasoningStartEvent,
+    ReasoningMessageStartEvent,
+    ReasoningMessageContentEvent,
+    ReasoningMessageEndEvent,
+    ReasoningEndEvent,
+)
 
 ItemT = TypeVar("ItemT", bound=Item)
 
@@ -123,11 +138,11 @@ class SessionListener(Protocol):
             item: The item as it is now.
         """
 
-    async def text_added(self, item: MessageItem, delta: str) -> None:
-        """Take a piece of text that was added to a message.
+    async def text_added(self, item: MessageItem | ReasoningItem, delta: str) -> None:
+        """Take a piece of text that was added to a message or to reasoning.
 
         Args:
-            item: The message, with the new text.
+            item: The message or the reasoning, with the new text.
             delta: The piece that was added.
         """
 
@@ -253,6 +268,11 @@ class ChatSession:
         self._answers: dict[str, ResumeEntry] = {}
         # The answers that the last run took, which a retry of it sends again
         self._resume: list[ResumeEntry] = []
+        self._sent = 0
+        # The reasoning that each span and message belongs to, and when it started
+        self._thoughts: dict[str, ReasoningItem] = {}
+        self._thought_since: dict[str, float] = {}
+        self._open_spans: set[str] = set()
 
     @property
     def state(self) -> Any:
@@ -343,6 +363,28 @@ class ChatSession:
             and self.status == "idle"
         )
 
+    def tool_groups(self) -> list[ToolGroup]:
+        """List the tool calls that a channel shows as one line.
+
+        A group is two or more calls in a row. A call with a card or a component of the
+        application, and one that waits for the user or was denied, stands on its own.
+
+        Returns:
+            The groups, from top to bottom.
+        """
+        groups: list[list[ToolItem]] = [[]]
+        for item in self.items:
+            if (
+                isinstance(item, ToolItem)
+                and item.status not in ("waiting", "denied")
+                and self.cards.find("tool", item.name) is None
+                and self.components.find("tool", item.name) is None
+            ):
+                groups[-1].append(item)
+            else:
+                groups.append([])
+        return [ToolGroup(items=group) for group in groups if len(group) > 1]
+
     async def regenerate(self, message_id: str | None = None) -> None:
         """Ask for an answer again. The old one and all that followed it are taken away.
 
@@ -375,21 +417,28 @@ class ChatSession:
 
         Raises:
             ChatBusyError: A run is going or an approval is open.
+            ValueError: The last run did not end with an error.
         """
         self._check_idle()
+        broken = [i for i in self.items if isinstance(i, NoticeItem) and i.retry]
+        if not broken:
+            raise ValueError("the last run did not end with an error")
         self.status = "running"
         async with self._idle_after_error():
-            for item in list(self.items):
-                if isinstance(item, NoticeItem) and item.retry:
-                    await self._remove(item)
+            for notice in broken:
+                await self._remove(notice)
             # A model takes an answer at the end for its own, and would not answer again
             while self.messages and _is_answer(self.messages[-1]):
-                shown = self._find(MessageItem, self.messages.pop().id)
-                if shown is not None:
+                message_id = self.messages.pop().id
+                shown: Item | None = self._thoughts.pop(message_id, None)
+                shown = shown or self._find(MessageItem, message_id)
+                if shown is not None and shown in self.items:
                     await self._remove(shown)
-            if not self._resume:
+            # The agent took the answers when it went on, and must not get them twice
+            resume = self._resume if len(self.messages) <= self._sent else []
+            if not resume:
                 await self._close_calls(self.labels.run_ended)
-            await self._work(self._resume)
+            await self._work(resume)
 
     async def rate(self, message_id: str, rating: Literal["up", "down"] | None) -> None:
         """Keep what the user thinks of an answer, and tell the application.
@@ -570,6 +619,7 @@ class ChatSession:
             forwarded_props={},
             resume=resume or None,
         ).model_copy(deep=True)
+        self._sent = len(self.messages)
         pending: list[str] | None = []
         async for event in self.agent.run(run_input):
             self._run_state.apply(event, _log.warning)
@@ -653,11 +703,10 @@ class ChatSession:
 
     async def _ask(self, interrupt: Interrupt) -> None:
         """Show an interrupt of the agent as a question."""
-        call = (
-            self._run_state.find_call(interrupt.tool_call_id)
-            if interrupt.tool_call_id
-            else None
-        )
+        call_id = _call_asked_about(interrupt)
+        call = self._run_state.find_call(call_id) if call_id else None
+        if call_id != interrupt.tool_call_id:
+            await self._hide_question_call(interrupt.tool_call_id, call_id)
         item = ApprovalItem(
             id=self._free_id(interrupt.id),
             name=call.function.name if call else "",
@@ -665,7 +714,16 @@ class ChatSession:
             arguments=_arguments_or_empty(call) if call else {},
         )
         self._interrupts[item.id] = interrupt
-        await self._add_approval(item, interrupt.tool_call_id)
+        await self._add_approval(item, call_id)
+
+    async def _hide_question_call(self, asking: str | None, asked: str | None) -> None:
+        """Take away the call that only asks, and what the call it is about has answered."""
+        question = self._find(ToolItem, asking) if asking else None
+        if question is not None:
+            await self._remove(question)
+        item = self._find(ToolItem, asked) if asked else None
+        if item is not None:
+            item.data, item.text, item.card = None, "", None
 
     async def _add_approval(self, item: ApprovalItem, call_id: str | None) -> None:
         """Add a question, and mark the call it is about as waiting."""
@@ -704,7 +762,7 @@ class ChatSession:
                 return
             going_on = item.status in ("approved", "answered")
             await self._set_call_status(
-                interrupt.tool_call_id, "running" if going_on else "denied"
+                _call_asked_about(interrupt), "running" if going_on else "denied"
             )
         await self._build_approval(item)
         await self._change(item)
@@ -740,7 +798,9 @@ class ChatSession:
 
     async def _show(self, event: BaseEvent) -> None:
         """Show what one event changed."""
-        if isinstance(event, TextMessageContentEvent):
+        if isinstance(event, _REASONING_EVENTS):
+            await self._show_reasoning(event)
+        elif isinstance(event, TextMessageContentEvent):
             await self._add_text(event.message_id, event.delta)
         elif isinstance(event, TextMessageEndEvent):
             message = self._find(MessageItem, event.message_id)
@@ -809,6 +869,50 @@ class ChatSession:
         item.done = False
         for listener in self._listeners:
             await listener.text_added(item, delta)
+
+    async def _show_reasoning(self, event: BaseEvent) -> None:
+        """Show that the agent thinks, what it thinks, and how long it did."""
+        if isinstance(event, ReasoningStartEvent):
+            item = await self._think(event.message_id)
+            self._open_spans.add(item.id)
+        elif isinstance(event, ReasoningMessageStartEvent):
+            # One span can hold several messages, and a message can come without a span
+            span = next((i for i in self._thoughts.values() if not i.done), None)
+            if span is None:
+                await self._think(event.message_id)
+                return
+            self._thoughts[event.message_id] = span
+            if span.text:
+                await self._add_thought(span, "\n\n")
+        elif isinstance(event, ReasoningMessageContentEvent):
+            await self._add_thought(self._thoughts[event.message_id], event.delta)
+        elif isinstance(event, ReasoningMessageEndEvent | ReasoningEndEvent):
+            item = self._thoughts[event.message_id]
+            # The end of a message inside a span leaves the span open
+            if isinstance(event, ReasoningEndEvent) or item.id not in self._open_spans:
+                await self._end_thought(item)
+
+    async def _think(self, message_id: str) -> ReasoningItem:
+        """Add reasoning that starts now."""
+        item = ReasoningItem(id=self._free_id(f"reasoning-{message_id}"))
+        self._thoughts[message_id] = item
+        self._thought_since[item.id] = time.monotonic()
+        await self._add(item)
+        return item
+
+    async def _add_thought(self, item: ReasoningItem, delta: str) -> None:
+        """Add a piece of text to reasoning."""
+        item.text += delta
+        for listener in self._listeners:
+            await listener.text_added(item, delta)
+
+    async def _end_thought(self, item: ReasoningItem) -> None:
+        """Note how long the agent thought."""
+        if not item.done:
+            self._open_spans.discard(item.id)
+            item.done = True
+            item.seconds = time.monotonic() - self._thought_since.pop(item.id)
+            await self._change(item)
 
     async def _show_result(self, call_id: str, content: Any) -> None:
         """Show the result of a call on its item."""
@@ -890,6 +994,8 @@ class ChatSession:
             if isinstance(item, MessageItem) and not item.done:
                 item.done = True
                 await self._change(item)
+            elif isinstance(item, ReasoningItem):
+                await self._end_thought(item)
             elif isinstance(item, ToolItem) and item.status == "running":
                 item.status, item.text = "failed", self.labels.run_ended
                 await self._change(item)
@@ -1045,6 +1151,18 @@ def _is_answer(message: Message) -> bool:
     if isinstance(message, AssistantMessage):
         return not message.tool_calls
     return isinstance(message, ReasoningMessage)
+
+
+def _call_asked_about(interrupt: Interrupt) -> str | None:
+    """Return the id of the call an interrupt is about.
+
+    Google ADK asks with a call of its own, `adk_request_confirmation`, and its
+    integration names the call that waits only in the metadata.
+    """
+    match interrupt.metadata:
+        case {"adk": {"originalFunctionCall": {"id": str(call_id)}}}:
+            return call_id
+    return interrupt.tool_call_id
 
 
 def _arguments_or_empty(call: ToolCall) -> dict[str, Any]:

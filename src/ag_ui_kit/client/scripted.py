@@ -15,6 +15,11 @@ from ag_ui.core import (
     AgentCapabilities,
     BaseEvent,
     Interrupt,
+    ReasoningEndEvent,
+    ReasoningMessageContentEvent,
+    ReasoningMessageEndEvent,
+    ReasoningMessageStartEvent,
+    ReasoningStartEvent,
     RunAgentInput,
     RunErrorEvent,
     RunFinishedEvent,
@@ -52,6 +57,7 @@ __all__ = [
     "say",
     "set_state",
     "show_activity",
+    "think",
 ]
 
 
@@ -84,6 +90,35 @@ def say(text: str) -> Step:
             TextMessageStartEvent(message_id=message_id, role="assistant"),
             *[TextMessageContentEvent(message_id=message_id, delta=w) for w in words],
             TextMessageEndEvent(message_id=message_id),
+        ]
+
+    return Step(events)
+
+
+def think(text: str = "") -> Step:
+    """Think before the answer, word by word.
+
+    Args:
+        text: The thoughts. Without them, the agent only says that it thinks.
+
+    Returns:
+        The step.
+    """
+
+    def events(_: RunAgentInput) -> list[BaseEvent | Interrupt]:
+        message_id = str(uuid4())
+        message: list[BaseEvent | Interrupt] = [
+            ReasoningMessageStartEvent(message_id=message_id, role="reasoning"),
+            *[
+                ReasoningMessageContentEvent(message_id=message_id, delta=word)
+                for word in re.findall(r"\s*\S+|\s+$", text)
+            ],
+            ReasoningMessageEndEvent(message_id=message_id),
+        ]
+        return [
+            ReasoningStartEvent(message_id=message_id),
+            *(message if text else []),
+            ReasoningEndEvent(message_id=message_id),
         ]
 
     return Step(events)

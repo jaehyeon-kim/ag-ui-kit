@@ -12,6 +12,8 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.HttpAgent
 
+::: ag_ui_kit.Labels
+
 ::: ag_ui_kit.ComponentRegistry
 
 ::: ag_ui_kit.frontend_tool
@@ -76,6 +78,12 @@ Needs the extra `web`.
 
 ::: ag_ui_kit.web.chat
 
+::: ag_ui_kit.web.Theme
+
+::: ag_ui_kit.web.Colors
+
+::: ag_ui_kit.web.Brand
+
 ::: ag_ui_kit.web.WebChannel
 
 ::: ag_ui_kit.web.draw_card
@@ -99,6 +107,8 @@ The steps of a `ScriptedAgent`, for tests.
 ::: ag_ui_kit.ScriptedAgent
 
 ::: ag_ui_kit.client.scripted.say
+
+::: ag_ui_kit.client.scripted.think
 
 ::: ag_ui_kit.client.scripted.call_tool
 

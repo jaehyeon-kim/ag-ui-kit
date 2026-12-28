@@ -338,6 +338,7 @@ Rows of values under named columns.
 | `columns` | `list[str]` | required | Names of the columns, in order |
 | `rows` | `list[list[str or int or float or bool or None]]` | required | The rows, each with one value for each column |
 | `caption` | `str or None` | `None` | A line that says what the table holds |
+| `badges` | `dict[str, str]` | `None` | Texts of cells to show as a badge, such as a status, each with the meaning of its colour: muted, success, warning or danger |
 
 ```python
 Table(

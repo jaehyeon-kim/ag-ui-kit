@@ -30,7 +30,11 @@ def orders(rows: list[dict[str, Any]]) -> Card:
     return Card(
         widgets=[
             Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(rows, columns=columns),
+            Table.from_records(
+                rows,
+                columns=columns,
+                badges={"late": "warning", "cancelled": "muted"},
+            ),
         ]
     )
 

@@ -74,27 +74,27 @@ terminal.run(agent, **options)
 The question "Which orders are late?" now shows the table:
 
 ```text
- Which orders are late?
+┃ Which orders are late?
 
-list_orders: done
-Late orders
-┏━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━┓
-┃ Order ┃ Customer     ┃ Days late ┃
-┡━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━┩
-│  1041 │ Oskar Lind   │         3 │
-│  1042 │ Ana Souza    │         5 │
-│  1044 │ Lena Fischer │         2 │
-└───────┴──────────────┴───────────┘
- Which has waited longest?
+✓ List orders
 
-3 are late.
+    Late orders
+
+    Order   Customer       Days late
+    ────────────────────────────────
+    1041    Oskar Lind             3
+    1042    Ana Souza              5
+    1044    Lena Fischer           2
+      Which has waited longest?
+
+  3 are late.
 ```
-
-![The table of late orders in a web page](../assets/images/cards-and-widgets-web.png)
 
 ## What a Button Does
 
 A click sends the button's `value` as the user's next message. Without a value, it sends the label.
+
+![The result of the tool becomes a table with a button, and a click on the button asks the agent which order has waited longest](../assets/moving/tool-card-web.gif)
 
 A button can call a function of yours instead. Give the chat `actions`, a dictionary from the button's id to a function of the interaction and the session:
 

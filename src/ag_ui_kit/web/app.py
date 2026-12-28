@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping
+from functools import partial
 from typing import Any, Literal, get_args
 
 from nicegui import app, background_tasks, ui
@@ -12,8 +13,8 @@ from nicegui import app, background_tasks, ui
 from ag_ui_kit.channels import Delivery, Interaction
 from ag_ui_kit.client import Agent, ChatSession, ComponentRegistry, FrontendTool
 from ag_ui_kit.client.errors import AgUiKitError
-from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.items import MessageItem
+from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.session import (
     ActionHandler,
     ErrorHandler,
@@ -267,6 +268,7 @@ class _Chat:
             labels=self._labels,
             draw_actions=self._draw_actions,
             on_retry=lambda: self._do(session.retry()),
+            tool_groups=session.tool_groups,
         )
         self._delivery = Delivery(session, channel)
         self._title: ui.label | None = None
@@ -324,17 +326,18 @@ class _Chat:
         texts = json.dumps([item.text, labels.copied])
         copy.on("click", js_handler=f"(event) => agk.press(event, ...{texts})")
         if session.on_rating is not None:
-            for rating, icon, label in (
+            ratings: tuple[tuple[Literal["up", "down"], str, str], ...] = (
                 ("up", "sym_r_thumb_up", labels.good_answer),
                 ("down", "sym_r_thumb_down", labels.bad_answer),
-            ):
+            )
+            for rating, icon, label in ratings:
                 is_set = item.rating == rating
                 # A second click takes the rating back
                 value = None if is_set else rating
                 button = _icon_button(
                     icon,
                     label,
-                    lambda value=value: self._do(session.rate(item.id, value)),
+                    partial(self._rate, item.id, value),
                 )
                 button.props["aria-pressed"] = str(is_set).lower()
         _icon_button(
@@ -352,6 +355,10 @@ class _Chat:
             )
             button.classes("agk-button agk-button-quiet agk-message-action")
             button.props("no-caps unelevated")
+
+    def _rate(self, message_id: str, rating: Literal["up", "down"] | None) -> None:
+        """Keep a rating, or take it back."""
+        self._do(self._session.rate(message_id, rating))
 
     def focus(self) -> None:
         """Put the cursor into the message box."""
@@ -495,7 +502,10 @@ class _Panel:
         if is_open:
             self._chat.focus()
         else:
-            self._button.run_method("$el.focus")
+            # Once the button is visible again, because a hidden one takes no focus
+            self._button.client.run_javascript(
+                f"requestAnimationFrame(() => getHtmlElement({self._button.id}).focus())"
+            )
 
 
 def _icon_button(

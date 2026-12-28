@@ -52,15 +52,15 @@ if __name__ == "__main__":
 ```
 
 ```text
- How many orders came today?
+┃ How many orders came today?
 
-orders_today: done
+✓ Orders today
                          ▁▁▁▁▁█████
            ▂▂▂▂          ██████████
      ▁▁▁▁▁▁████▅▅▅▅▅     ███████████████
 ▁▁▁▁▁███████████████▄▄▄▄▄███████████████
 
-The peak was at 3 pm.
+  The peak was at 3 pm.
 ```
 
 A picture in a card appears as its description and its address, because many terminals cannot draw pictures.

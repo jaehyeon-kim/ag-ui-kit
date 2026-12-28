@@ -35,26 +35,36 @@ Pass the functions as `tools`, in `web.run` or `terminal.run`. A framework that 
 3. A new run takes the result to the agent, which goes on.
 
 ```text
- Print the label of order 1042.
+┃ Print the label of order 1042.
 
-print_label: waiting for you
+? Print label · waiting for you
 
-█ Approve print_label?
-█ order_id  1042
-█     Approve             Deny
+  ┃
+  ┃  Print label?
+  ┃
+  ┃  Order id   1042
+  ┃
+  ┃    Approve     Deny
+  ┃
 ```
 
 ```text
- Print the label of order 1042.
+┃ Print the label of order 1042.
 
-print_label: done
+✓ Print label ▸
 
-█ Approve print_label?
-█ order_id  1042
-█ Approved
+  ┃
+  ┃  Print label?
+  ┃
+  ┃  Order id   1042
+  ┃
+  ┃  Approved
+  ┃
 
-The tool answered: Labels at the printer for order 1042: 1
+  The tool answered: Labels at the printer for order 1042: 1
 ```
+
+![The chat asks before it prints the label, the user presses Approve, and the agent repeats the result of the function](../assets/moving/front-end-tool-web.gif)
 
 When the function raises an error, or an argument has a wrong type, the agent receives the message of the error and can call the tool again.
 

@@ -46,9 +46,21 @@ def pages() -> list[Path]:
     return [p for p in sorted(docs.rglob("*.md")) if "snippets" not in p.parts]
 
 
+def _outside_tabs(text: str) -> str:
+    """The text of a page with the content of its tabs at the left edge."""
+    lines, inside = [], False
+    for line in text.splitlines():
+        if line.startswith('=== "'):
+            inside = True
+        elif line and not line.startswith("    "):
+            inside = False
+        lines.append(line.removeprefix("    ") if inside else line)
+    return "\n".join(lines) + "\n"
+
+
 def titled_blocks() -> Iterator[tuple[Path, str, str]]:
     """Each code block with a title, as (page, title, body)."""
     for page in pages():
-        for _, info, body in FENCE.findall(page.read_text()):
+        for _, info, body in FENCE.findall(_outside_tabs(page.read_text())):
             if title := TITLE.search(info):
                 yield page, title.group(1), body

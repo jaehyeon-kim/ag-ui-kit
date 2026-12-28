@@ -1,16 +1,25 @@
 # Web Channel
 
-`ag_ui_kit.web` shows a chat in a [NiceGUI](https://nicegui.io/) page. This guide puts the Shop Assistant inside a page of the shop, and draws the orders of the day as a chart. It needs the extra `web`.
+`ag_ui_kit.web` shows a chat in a [NiceGUI](https://nicegui.io/) page. This guide puts the Shop Assistant inside a page of the shop, draws the orders of the day as a chart, and gives the chat the colours and the logo of the shop. It needs the extra `web`.
 
 ## Open a Chat
 
-`web.run` serves a page with the chat and opens it in the browser, as [Getting Started](../getting-started.md#open-it-in-the-browser) shows. Its own settings are the address of the page and whether the browser opens:
+`web.run` serves a page with the chat and opens it in the browser, as [Getting Started](../getting-started.md#open-it-in-the-browser) shows. Its own settings are the look of the chat, the address of the page and whether the browser opens:
 
 | Option | Default | What it does |
 |---|---|---|
+| `theme` | `None` | colours, fonts and corners, as [Your Own Style](#your-own-style) shows |
+| `brand` | `None` | logo, icon of the browser tab and pictures of the speakers |
+| `parts` | `None` | functions that draw the title bar, the welcome or a footer |
+| `labels` | `None` | the texts of the chat, as [Answers and Texts](#answers-and-texts) shows |
+| `message_actions` | `None` | buttons of your own under each answer |
+| `on_rating` | `None` | a function that takes the rating of an answer |
+| `on_error` | `None` | a function that takes each error |
 | `host` | `"127.0.0.1"` | the address the page listens on; `"0.0.0.0"` lets other computers open it |
 | `port` | `8080` | the port of the page |
 | `show` | `True` | opens the page in the browser |
+
+![The user presses a question, and a list of three late orders arrives word by word](../assets/moving/streaming-web.gif)
 
 The page has no login. Put it behind one before other computers can open it, because every visitor can use the agent.
 
@@ -28,6 +37,8 @@ def orders_today(result):
     hours = [f"{hour}:00" for hour in range(9, 9 + len(result))]
     ui.echart(
         {
+            "title": {"text": "Orders of today"},
+            "grid": {"top": 40},
             "xAxis": {"type": "category", "data": hours},
             "yAxis": {"type": "value"},
             "series": [{"type": "bar", "data": result}],
@@ -35,7 +46,7 @@ def orders_today(result):
     )
 ```
 
-The function draws where the card would be. It returns nothing.
+The function draws where the card would be. It returns nothing. A chart takes the colours of the chat, unless you give it a `theme` of its own.
 
 ## Put the Chat in Your Own Page
 
@@ -46,7 +57,8 @@ The function draws where the card would be. It returns nothing.
 def page():
     """Put the chat below a heading of the application."""
     ui.label("Main Street Shop").classes("text-2xl")
-    with ui.column().classes("w-full h-[600px]"):
+    frame = "border border-gray-300 rounded-xl overflow-hidden"
+    with ui.column().classes(f"w-full h-[680px] {frame}"):
         web.chat(
             agent,
             title="Shop Assistant",
@@ -59,11 +71,149 @@ if __name__ in {"__main__", "__mp_main__"}:
     ui.run(host="127.0.0.1", port=8080, title="Main Street Shop")
 ```
 
-It takes the same options as `web.run`, without the three of the table. The element around it needs a height, which the chat fills. `web.chat` returns the session, so another part of the page can send a message with `session.send`.
+It takes the same options as `web.run`, without `host`, `port` and `show`. The element around it needs a height, which the chat fills. `web.chat` returns the session, so another part of the page can send a message with `session.send`.
 
 With `web.run`, a browser tab keeps its conversation when the page is loaded again. With `web.chat`, the conversation ends with the page.
 
 ![A page of the shop with the chat, and a bar chart of the orders of each hour](../assets/images/web-channel.png)
+
+### As a Panel
+
+With `layout`, the chat needs no place on the page. A button in the corner opens it, and Escape or the cross closes it:
+
+| `layout` | Where the chat opens |
+|---|---|
+| `"inline"` | in its place on the page, which is the default |
+| `"sidebar"` | at the right side of the window, over its full height |
+| `"popup"` | above the button, and over the whole window on a phone |
+
+A panel covers the page and does not move it. `is_open=True` opens it from the start.
+
+## Answers and Texts
+
+Under each answer stand the buttons Copy and Answer again. Answer again takes the old answer away and starts a new run. More buttons and other texts are options, which `terminal.run` takes too:
+
+```python title="docs/snippets/web-channel/answers.py:answers"
+labels = Labels(
+    welcome="Womit kann ich helfen?",
+    placeholder="Nachricht schreiben",
+    good_answer="Gute Antwort",
+    bad_answer="Schlechte Antwort",
+    thought_briefly="Kurz nachgedacht",
+    tools_used="{count} Werkzeuge benutzt",
+    tools={"list_orders": "Bestellungen lesen"},
+)
+
+
+def forward(message, session):
+    """Send an answer on. Here it only appears as a note on the page."""
+    ui.notify("An das Team gesendet")
+
+
+def rated(message, session):
+    """Keep what the user thinks of an answer: up, down or None."""
+    print(message.rating, message.text)
+
+
+def report(error):
+    """Tell the operators of the page about an error."""
+    print(f"error: {error}")
+
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(
+        agent,
+        title="Shop",
+        labels=labels,
+        message_actions={"Weiterleiten": forward},
+        on_rating=rated,
+        on_error=report,
+        suggestions=["Welche Bestellungen sind verspätet?"],
+    )
+```
+
+- **`labels`** holds every text of the chat, and what you leave out stays English. `tools` names a tool in your words. [`Labels`](../api.md#ag_ui_kit.Labels) lists all texts.
+- **`message_actions`** adds a button for each function, which gets the answer and the session.
+- **`on_rating`** adds the two buttons that rate an answer. Without it, there are none.
+- **`on_error`** gets each error of a run, a front-end tool or a card. The chat shows the error too, and after a failed run the button Try again.
+
+What the agent thinks before it answers is one line, "Thought for 4 seconds". Two or more tool calls in a row, with no card between them, are also one line, "Used 2 tools". A click opens either.
+
+## Your Own Style
+
+The chat takes the colours, the logo and the words of your application. Here it gets those of the shop:
+
+```python title="docs/snippets/web-channel/own_style.py:style"
+theme = web.Theme(
+    light=web.Colors(primary="#0f766e", page="#faf8f3", quiet="#efebe1"),
+    font="Georgia, serif",
+    radius=6,
+    css=HERE / "shop.css",
+)
+brand = web.Brand(logo=HERE / "logo.svg", icon=HERE / "logo.svg", assistant="SA")
+labels = Labels(welcome="What can we do for you?", hint="Ask about an order.")
+
+
+def footer(session):
+    """Say below the message box who answers."""
+    ui.label("An assistant answers, and it can be wrong.")
+
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(
+        agent,
+        title="Main Street Shop",
+        theme=theme,
+        brand=brand,
+        labels=labels,
+        parts={"footer": footer},
+        suggestions=["Cancel order 1042."],
+    )
+```
+
+![The chat of the shop in light and dark mode, in green with the logo of the shop, above the same chat in the default style](../assets/images/web-own-style.png)
+
+`web.Theme` sets the look:
+
+- **`light` and `dark`** hold a `web.Colors` each, with the colours by their role. `dark` takes over the primary, success, warning and danger colours of `light`.
+- **`mode`** is `"light"`, `"dark"` or `"system"`, which follows the user's system.
+- **`font` and `mono_font`** are written as in CSS. The page has to load a font that the user's system does not have.
+- **`radius`** is the radius of a card's corners in pixels, and the other corners follow it.
+- **`css`** is the path of a stylesheet, or its text.
+
+| Role | Where it is used |
+|---|---|
+| `primary` | the main button, links and the ring around the element with the focus |
+| `page` | the ground of the page of `web.run` |
+| `surface` | the ground of cards and of the message box |
+| `quiet` | the ground of the user's messages and of code |
+| `text`, `muted` | the text, and secondary text such as tool calls |
+| `border`, `control` | the lines of cards and tables, and the border of buttons and boxes |
+| `success`, `warning`, `danger` | an approval, something that waits for the user, and an error |
+
+A link in a colour that would be hard to read is shown in a darker or lighter shade. `web.Theme` refuses a `text` or `muted` colour with too little contrast, and says which one.
+
+`web.Brand` takes the logo as `logo`, with `logo_dark` for dark mode, and the icon of the browser tab as `icon`. `assistant` and `user` are a picture or up to three letters beside the messages. A picture is the path of a file or an address. Only that file is served, never its folder.
+
+### Your Own Stylesheet
+
+Your styles are stronger than those of the chat, without `!important`. These names stay the same from version to version:
+
+| Name | What it is |
+|---|---|
+| `.agk-chat` | the whole chat |
+| `.agk-title`, `.agk-welcome` | the title bar, and the greeting of an empty chat |
+| `.agk-bubble`, `.agk-markdown` | a message of the user, and an answer |
+| `.agk-call`, `.agk-card`, `.agk-table` | a tool call, a card, and a table in it |
+| `.agk-button`, `.agk-suggestion` | a button, and a suggestion |
+| `.agk-composer` | the message box with its button |
+| `.agk-panel` | the panel of `layout` |
+| `--agk-primary` | a colour, with the name of any role in place of `primary` |
+| `--agk-panel-width`, `--agk-panel-height` | the size of the panel |
+
+### Your Own Parts
+
+A function in `parts` draws a part with NiceGUI. It gets the session. `title` takes the place of the logo and the title, `welcome` that of the greeting, and `footer` stands below the message box. The words of the chat are not parts: `labels` takes them, in any language.
 
 ## Runnable Example
 
@@ -72,3 +222,5 @@ With `web.run`, a browser tab keeps its conversation when the page is loaded aga
 ```bash
 uv run --all-extras python docs/snippets/web-channel/example.py
 ```
+
+[`docs/snippets/web-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/own_style.py) holds the chat with the style of the shop. [`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/answers.py) holds the one with the buttons and the German texts. The stylesheet of the shop is [`docs/snippets/web-channel/shop.css`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/shop.css), and its logo [`docs/snippets/web-channel/logo.svg`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/logo.svg).

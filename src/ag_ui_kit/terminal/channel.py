@@ -2,10 +2,12 @@
 
 import copy
 import logging
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Any, ClassVar, Literal
 
+from textual import on
 from textual.app import ComposeResult
+from textual.binding import Binding, BindingType
 from textual.containers import VerticalGroup, VerticalScroll
 from textual.content import Content
 from textual.message import Message
@@ -20,17 +22,21 @@ from ag_ui_kit.client.items import (
     Item,
     MessageItem,
     NoticeItem,
+    ReasoningItem,
+    ToolGroup,
     ToolItem,
 )
-from ag_ui_kit.client.labels import TOOL_STATUS, tool_label
+from ag_ui_kit.client.labels import Labels
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
-from ag_ui_kit.models import Card
+from ag_ui_kit.client.tools import as_text
+from ag_ui_kit.models import Card, Fields
 from ag_ui_kit.terminal.cards import (
     CardButton,
     CardSelect,
     SafeMarkdown,
     card_values,
+    copy_text,
     draw_card,
 )
 from ag_ui_kit.terminal.text import content, plain
@@ -45,6 +51,8 @@ _TOOL_SIGNS = {
     "denied": ("⊘", "$text-muted"),
     "failed": ("!", "$text-error bold"),
 }
+_LONGEST_DETAIL = 2000
+"""How many characters of the arguments or the result an open tool call shows."""
 
 
 class Conversation(VerticalScroll):
@@ -70,76 +78,158 @@ class Conversation(VerticalScroll):
             self.status = status
             self.suggestions = list(suggestions)
 
-    def __init__(self, *, id: str | None = None) -> None:
+    class Asked(Message):
+        """The user asked for something that the session does."""
+
+        def __init__(self, work: Callable[[], Awaitable[None]]) -> None:
+            """
+            Hold what to do.
+
+            Args:
+                work (Callable[[], Awaitable[None]]): Calls the session.
+            """
+            super().__init__()
+            self.work = work
+
+    def __init__(self, welcome: Callable[[], Widget], *, id: str | None = None) -> None:
         """
         Prepare the place of the items.
 
         Args:
+            welcome (Callable[[], Widget]): Draws what an empty chat shows.
             id (str | None): The id of the widget, for CSS.
         """
         super().__init__(id=id)
-        self.items = VerticalGroup(
-            Static("How can I help?", classes="empty"), classes="items"
-        )
+        self.items = VerticalGroup(classes="items")
+        self._welcome = welcome
+        self._was_behind = False
 
     def compose(self) -> ComposeResult:
         """
-        Hold the items, and a line that the first item hides.
+        Hold the items, and the greeting that the first item hides.
 
         Yields:
             Widget: The group of the items.
         """
-        yield self.items
+        with self.items, VerticalGroup(classes="empty"):
+            yield self._welcome()
+
+    @property
+    def is_behind(self) -> bool:
+        """Whether newer lines stand below what the user sees."""
+        return self.max_scroll_y - self.scroll_y > 1
+
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        """
+        Offer the way to the newest message once the user scrolled away from it.
+
+        Args:
+            old_value (float): The first line before.
+            new_value (float): The first line now.
+        """
+        super().watch_scroll_y(old_value, new_value)
+        if self.is_behind != self._was_behind:
+            self._was_behind = self.is_behind
+            self.app.refresh_bindings()
+
+
+class FoldLine(Static, can_focus=True):
+    """One line that opens and closes what belongs to it."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("enter,space", "fold", show=False)]
+
+    class Toggled(Message):
+        """The user opened or closed the line."""
+
+    def __init__(self, *, classes: str = "item-line") -> None:
+        """
+        Prepare the line. `write` gives it a text.
+
+        Args:
+            classes (str): The classes of the widget, for CSS.
+        """
+        super().__init__(classes=classes)
+        self.is_open = False
+        self._text = Content("")
+
+    def write(self, text: Content, *, opens: bool = True) -> None:
+        """
+        Show a text.
+
+        Args:
+            text (Content): The text.
+            opens (bool): Whether there is something to open.
+        """
+        self._text = text
+        self.can_focus = opens
+        sign = (" ▾" if self.is_open else " ▸") if opens else ""
+        self.update(text + Content(sign))
+
+    def on_click(self) -> None:
+        """Open or close with the mouse."""
+        self.action_fold()
+
+    def action_fold(self) -> None:
+        """Open what is closed, and close what is open."""
+        if self.can_focus:
+            self.is_open = not self.is_open
+            self.write(self._text)
+            self.post_message(self.Toggled())
+
+
+class RetryButton(Button):
+    """Starts a broken run again."""
 
 
 class ItemView(VerticalGroup):
     """One item of the chat on the screen."""
 
-    def __init__(self, item: Item, components: ComponentRegistry | None) -> None:
+    def __init__(
+        self, item: Item, session: ChatSession, components: ComponentRegistry
+    ) -> None:
         """
         Prepare the place of an item. `show` draws it.
 
         Args:
             item (Item): The item of the chat.
-            components (ComponentRegistry | None): The Textual widgets to draw in place
-                of cards.
+            session (ChatSession): The chat, with its texts.
+            components (ComponentRegistry): The Textual widgets to draw in place of cards.
         """
         super().__init__(classes=f"item {item.kind}")
-        self.item_id = item.id
+        self.item = item
+        self.session = session
+        self.labels = session.labels
         self._components = components
         self._drawn: Any = None
         self._stream: MarkdownStream | None = None
+        self._line: FoldLine | None = None
 
-    async def show(self, item: Item) -> None:
+    async def show(self) -> None:
         """
         Draw the item, or draw it again after a change.
 
         A redraw replaces the widgets, so it is left out when nothing visible changed.
         The text in a box of a card then stays as the user typed it.
-
-        Args:
-            item (Item): The item as it is now.
         """
         await self.end_stream()
-        native = self._components and self._components.find(item.kind, item.name)
+        item = self.item
+        native = self._components.find(item.kind, item.name)
         # The chat changes the data of an item in place, so a component compares a copy
         data = copy.deepcopy(item.data) if native else None
-        look = (_line(item), item.card, data)
+        look = (_look(item), item.card, data)
         if self._drawn == look:
             return
         self._drawn = look
         self.set_class(getattr(item, "status", "") == "open", "-open")
         self.set_class(getattr(item, "level", "") == "error", "-error")
-        if isinstance(item, MessageItem) and self._shows(item.text):
-            return
-        widgets = self._widgets(item)
+        widgets = self._widgets()
         async with self.batch():
             await self.remove_children()
             await self.mount_all(widgets)
 
     async def add_text(self, delta: str) -> None:
         """
-        Add streamed text to a message.
+        Add streamed text.
 
         Args:
             delta (str): The new text.
@@ -158,35 +248,35 @@ class ItemView(VerticalGroup):
             await stream.stop()
 
     def _shows(self, text: str) -> bool:
-        """Whether the stream has already written this whole text."""
+        """Whether this whole text is on the screen already."""
         return any(m.source == plain(text) for m in self.query(SafeMarkdown))
 
-    def _widgets(self, item: Item) -> list[Widget]:
-        if isinstance(item, MessageItem):
-            if item.role == "user":
-                return [Static(content(item.text), classes="said")]
-            return [SafeMarkdown(item.text)]
+    def _widgets(self) -> list[Widget]:
+        item, labels = self.item, self.labels
         widgets: list[Widget] = []
-        if isinstance(item, ToolItem):
-            widgets.append(Static(_tool_line(item), classes="item-line"))
+        native = self._native()
+        if isinstance(item, MessageItem):
+            widgets.append(Static(content(item.text), classes="said"))
+        elif isinstance(item, ToolItem):
+            widgets.append(Static(_tool_line(item, labels), classes="item-line"))
             if item.status == "failed" and item.text:
                 widgets.append(Static(content(item.text), classes="reason"))
         elif isinstance(item, NoticeItem):
             sign = "! " if item.level == "error" else ""
             widgets.append(Static(content(f"{sign}{item.text}")))
-        native = self._native(item)
+            if item.retry:
+                widgets.append(RetryButton(content(labels.try_again), compact=True))
         if native is not None:
             widgets.append(native)
             if isinstance(item, ApprovalItem):
-                widgets.append(draw_card(item.controls))
+                widgets.append(draw_card(item.controls, labels))
         elif item.card is not None:
-            widgets.append(draw_card(item.card))
+            widgets.append(draw_card(item.card, labels))
         return widgets
 
-    def _native(self, item: Item) -> Widget | None:
+    def _native(self) -> Widget | None:
         """Draw an item with the application's own function, if it has one."""
-        if self._components is None:
-            return None
+        item = self.item
         try:
             widget = self._components.draw(item)
             if widget is not None and not isinstance(widget, Widget):
@@ -199,13 +289,217 @@ class ItemView(VerticalGroup):
         return widget
 
 
+class AnswerView(ItemView, can_focus=True):
+    """An answer of the agent, with a key for each thing that the user can do with it."""
+
+    item: MessageItem
+
+    def __init__(
+        self, item: MessageItem, session: ChatSession, components: ComponentRegistry
+    ) -> None:
+        """
+        Prepare the place of an answer, and its keys.
+
+        Args:
+            item (MessageItem): The answer.
+            session (ChatSession): The chat, with its texts and actions.
+            components (ComponentRegistry): Not used, because an answer is a text.
+        """
+        super().__init__(item, session, components)
+        labels, bind = session.labels, self._bindings.bind
+        bind("c", "copy_answer", labels.copy)
+        bind("r", "answer_again", labels.regenerate)
+        bind("plus", "rate('up')", labels.good_answer, key_display="+")
+        bind("minus", "rate('down')", labels.bad_answer, key_display="-")
+        for number, label in enumerate(session.message_actions, start=1):
+            bind(str(number), f"run_own({number - 1})", label)
+
+    async def show(self) -> None:
+        """Draw the text, unless the stream has written it, and the rating below it."""
+        await self.end_stream()
+        if not self._shows(self.item.text):
+            await self.remove_children(SafeMarkdown)
+            await self.mount(SafeMarkdown(self.item.text, self.labels), before=0)
+        await self.remove_children(".rating")
+        if self.item.rating is not None:
+            good = self.item.rating == "up"
+            text = self.labels.good_answer if good else self.labels.bad_answer
+            await self.mount(Static(content(text), classes="rating"))
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """
+        Offer an action only while it does something.
+
+        Args:
+            action (str): The name of the action.
+            parameters (tuple[object, ...]): Its parameters.
+
+        Returns:
+            bool | None: Whether the action can run now.
+        """
+        if action == "copy_answer":
+            return self.item.done
+        if action == "rate" and self.session.on_rating is None:
+            return False
+        if action in ("answer_again", "rate", "run_own"):
+            return self.session.can_act_on(self.item)
+        return True
+
+    def action_copy_answer(self) -> None:
+        """Copy the answer as Markdown."""
+        copy_text(self.app, self.item.text, self.labels.copied)
+
+    def action_answer_again(self) -> None:
+        """Ask the agent for another answer."""
+        self.post_message(
+            Conversation.Asked(lambda: self.session.regenerate(self.item.id))
+        )
+
+    def action_rate(self, rating: Literal["up", "down"]) -> None:
+        """
+        Rate the answer, or take the same rating back.
+
+        Args:
+            rating (Literal["up", "down"]): What the user thinks of it.
+        """
+        new = None if self.item.rating == rating else rating
+        self.post_message(
+            Conversation.Asked(lambda: self.session.rate(self.item.id, new))
+        )
+
+    def action_run_own(self, number: int) -> None:
+        """
+        Run an action of the application.
+
+        Args:
+            number (int): Its place in `message_actions`.
+        """
+        label = list(self.session.message_actions)[number]
+        self.post_message(
+            Conversation.Asked(
+                lambda: self.session.run_message_action(label, self.item.id)
+            )
+        )
+
+
+class FoldView(ItemView):
+    """A tool call without a card, or reasoning: one line that opens."""
+
+    async def show(self) -> None:
+        """Draw the line, and what it holds when it is open."""
+        await self.end_stream()
+        if self._line is None:
+            self._line = FoldLine()
+            await self.mount(self._line)
+        self._write_line(self._line)
+        look = (_look(self.item), self._line.is_open)
+        if self._drawn == look:
+            return
+        self._drawn = look
+        body = self._body() if self._line.is_open else []
+        if isinstance(self.item, ToolItem) and self.item.status == "failed":
+            body.insert(0, Static(content(self.item.text), classes="reason"))
+        async with self.batch():
+            await self.remove_children(".reason, .fold-body")
+            await self.mount_all(body)
+
+    async def add_text(self, delta: str) -> None:
+        """
+        Add streamed text of reasoning, which only an open line shows.
+
+        Args:
+            delta (str): The new text.
+        """
+        if self.query(SafeMarkdown):
+            await super().add_text(delta)
+        elif self._line is not None and not self._line.can_focus:
+            self._write_line(self._line)
+
+    @on(FoldLine.Toggled)
+    async def _toggle(self, event: FoldLine.Toggled) -> None:
+        event.stop()
+        await self.show()
+
+    def _write_line(self, line: FoldLine) -> None:
+        item = self.item
+        if isinstance(item, ToolItem):
+            # The question about a call that waits shows the arguments already
+            opens = item.status in ("done", "denied", "failed")
+            line.write(_tool_line(item, self.labels), opens=opens)
+        elif isinstance(item, ReasoningItem):
+            text = Content(f"• {plain(self.labels.reasoning(item))}")
+            line.write(text, opens=bool(item.text.strip()))
+
+    def _body(self) -> list[Widget]:
+        item, labels = self.item, self.labels
+        if isinstance(item, ReasoningItem):
+            return [SafeMarkdown(item.text, labels).add_class("fold-body")]
+        assert isinstance(item, ToolItem)
+        details = {labels.tool_function: item.name}
+        if item.arguments:
+            details[labels.tool_arguments] = _shortened(as_text(item.arguments))
+        if item.status != "failed" and item.text:
+            details[labels.tool_result] = _shortened(item.text)
+        card = Card(widgets=[Fields.from_mapping(details)])
+        return [draw_card(card, labels).add_class("fold-body")]
+
+
+class GroupLine(FoldLine):
+    """The line above two or more tool calls in a row, which hides them until it opens."""
+
+    def __init__(self) -> None:
+        """Prepare the line. `hold` gives it its calls."""
+        super().__init__(classes="item item-line tool-group")
+        self._members: list[ItemView] = []
+
+    def hold(self, group: ToolGroup, members: list[ItemView], labels: Labels) -> None:
+        """
+        Show how many calls there are, and take them under the line.
+
+        Args:
+            group (ToolGroup): The calls.
+            members (list[ItemView]): Their places on the screen.
+            labels (Labels): The texts of the interface.
+        """
+        for view in self._members:
+            if view not in members:
+                _release(view)
+        self._members = members
+        status = "running" if group.running else "failed" if group.failed else "done"
+        word = labels.tool_status[status] if status == "running" else ""
+        self.write(_status_line(status, labels.tool_group(group), word))
+        self._place()
+
+    def action_fold(self) -> None:
+        """Show or hide the calls."""
+        super().action_fold()
+        self._place()
+
+    def _place(self) -> None:
+        self.set_class(self.is_open, "-open")
+        for view in self._members:
+            view.display = self.is_open
+            view.add_class("-grouped")
+            view.set_class(view is self._members[-1], "-last")
+
+    async def dissolve(self) -> None:
+        """Remove the line, and show its calls on their own."""
+        for view in self._members:
+            _release(view)
+        await self.remove()
+
+
 class TerminalChannel(Channel):
     """Draws a chat in a Textual app. The app mounts `view` and passes its clicks on."""
 
     capabilities = ChannelCapabilities(live=True, streams=True, edits=True)
 
     def __init__(
-        self, session: ChatSession, components: ComponentRegistry | None = None
+        self,
+        session: ChatSession,
+        components: ComponentRegistry | None = None,
+        *,
+        welcome: Callable[[], Widget] | None = None,
     ) -> None:
         """
         Prepare the view of a chat.
@@ -214,10 +508,21 @@ class TerminalChannel(Channel):
             session (ChatSession): The chat to draw.
             components (ComponentRegistry | None): Functions that return a Textual widget
                 in place of a card.
+            welcome (Callable[[], Widget] | None): Draws what an empty chat shows, in
+                place of the greeting.
         """
         self.session = session
-        self.components = components
-        self.view = Conversation(id="conversation")
+        self.components = components or ComponentRegistry()
+        self.view = Conversation(welcome or self._greeting, id="conversation")
+        self._views: dict[int, ItemView] = {}
+        self._groups: dict[int, GroupLine] = {}
+
+    def _greeting(self) -> Widget:
+        labels = self.session.labels
+        lines = [Static(content(labels.welcome), classes="greeting")]
+        if labels.hint:
+            lines.append(Static(content(labels.hint), classes="hint"))
+        return VerticalGroup(*lines)
 
     async def start(self) -> None:
         """Keep the newest item in sight. The view must be mounted."""
@@ -238,7 +543,7 @@ class TerminalChannel(Channel):
         Returns:
             Widget: One Textual widget that holds the card.
         """
-        return draw_card(card)
+        return draw_card(card, self.session.labels)
 
     async def post(self, item: Item) -> ItemView:
         """
@@ -251,10 +556,39 @@ class TerminalChannel(Channel):
             ItemView: The reference for later changes.
         """
         self.view.add_class("-started")
-        view = ItemView(item, self.components)
+        view = self._view_of(item)
+        self._views[id(item)] = view
         await self.view.items.mount(view)
-        await view.show(item)
+        await view.show()
+        await self._group_calls()
         return view
+
+    def _view_of(self, item: Item) -> ItemView:
+        """Choose the widget for an item."""
+        if isinstance(item, MessageItem) and item.role != "user":
+            return AnswerView(item, self.session, self.components)
+        kind = ItemView
+        if isinstance(item, ReasoningItem) or (
+            isinstance(item, ToolItem)
+            and self.session.cards.find("tool", item.name) is None
+            and self.components.find("tool", item.name) is None
+        ):
+            kind = FoldView
+        return kind(item, self.session, self.components)
+
+    async def _group_calls(self) -> None:
+        """Put one line above tool calls in a row."""
+        groups = {id(group.items[0]): group for group in self.session.tool_groups()}
+        for key in self._groups.keys() - groups.keys():
+            await self._groups.pop(key).dissolve()
+        for key, group in groups.items():
+            views = [self._views[id(i)] for i in group.items if id(i) in self._views]
+            if not views:
+                continue
+            if key not in self._groups:
+                self._groups[key] = GroupLine()
+                await self.view.items.mount(self._groups[key], before=views[0])
+            self._groups[key].hold(group, views, self.session.labels)
 
     async def update(self, ref: ItemView, item: Item) -> None:
         """
@@ -264,15 +598,19 @@ class TerminalChannel(Channel):
             ref (ItemView): What `post` returned.
             item (Item): The item as it is now.
         """
-        await ref.show(item)
+        await ref.show()
+        if isinstance(item, ToolItem):
+            await self._group_calls()
 
-    async def stream(self, ref: ItemView, item: MessageItem, delta: str) -> None:
+    async def stream(
+        self, ref: ItemView, item: MessageItem | ReasoningItem, delta: str
+    ) -> None:
         """
-        Add streamed text to a message.
+        Add streamed text to a message or to reasoning.
 
         Args:
             ref (ItemView): What `post` returned.
-            item (MessageItem): The message, with the whole text so far.
+            item (MessageItem | ReasoningItem): The item, with the whole text so far.
             delta (str): The new text.
         """
         await ref.add_text(delta)
@@ -285,6 +623,8 @@ class TerminalChannel(Channel):
             ref (ItemView): What `post` returned.
         """
         await ref.end_stream()
+        self._views.pop(id(ref.item), None)
+        await self._group_calls()
         await ref.remove()
 
     def decode_interaction(
@@ -312,7 +652,7 @@ class TerminalChannel(Channel):
             widget_id, value = widget.widget_id, widget.widget_value
         view = widget.query_ancestor(ItemView)
         return Interaction(
-            item_id=view.item_id,
+            item_id=view.item.id,
             widget_id=widget_id,
             value=value,
             values=card_values(view),
@@ -329,19 +669,37 @@ class TerminalChannel(Channel):
         self.view.post_message(Conversation.StatusChanged(status, suggestions))
 
 
-def _line(item: Item) -> tuple[str, ...]:
-    """What an item shows besides its card."""
+def _look(item: Item) -> tuple[Any, ...]:
+    """What an item shows besides its card, to see whether it changed."""
     if isinstance(item, ToolItem):
-        return (item.status, item.text if item.status == "failed" else "")
+        return (item.status, item.text, dict(item.arguments))
     if isinstance(item, ApprovalItem):
         return (item.status,)
-    if isinstance(item, MessageItem | NoticeItem):
-        return (item.text,)
+    if isinstance(item, NoticeItem):
+        return (item.text, item.retry)
+    if isinstance(item, MessageItem | ReasoningItem):
+        return (item.text, item.done)
     return ()
 
 
-def _tool_line(item: ToolItem) -> Content:
+def _tool_line(item: ToolItem, labels: Labels) -> Content:
     """A tool call as one line: a sign, the name in words and, until it is done, the status."""
-    sign, color = _TOOL_SIGNS[item.status]
-    status = "" if item.status == "done" else f" · {TOOL_STATUS[item.status]}"
-    return Content.assemble((sign, color), f" {plain(tool_label(item.name))}{status}")
+    word = "" if item.status == "done" else labels.tool_status[item.status]
+    return _status_line(item.status, labels.tool(item.name), word)
+
+
+def _status_line(status: str, text: str, word: str) -> Content:
+    sign, color = _TOOL_SIGNS[status]
+    end = f" · {plain(word)}" if word else ""
+    return Content.assemble((sign, color), f" {plain(text)}{end}")
+
+
+def _shortened(text: str) -> str:
+    """The start of a long text."""
+    return text if len(text) <= _LONGEST_DETAIL else f"{text[:_LONGEST_DETAIL]} …"
+
+
+def _release(view: ItemView) -> None:
+    """Show a tool call on its own again."""
+    view.display = True
+    view.remove_class("-grouped", "-last")

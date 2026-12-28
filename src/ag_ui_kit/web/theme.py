@@ -235,7 +235,12 @@ def chart_theme() -> dict[str, Any]:
     return {
         "color": ["var(--agk-accent)", "#0d9488", "#c2740c", "#8b5cf6", "#db2777"],
         "textStyle": text,
-        "title": {"textStyle": {**text, "color": "var(--agk-text)", "fontSize": 14}},
+        "title": {
+            "left": 0,
+            "top": 0,
+            "padding": 0,
+            "textStyle": {**text, "color": "var(--agk-text)", "fontSize": 14},
+        },
         "legend": {"textStyle": text},
         "grid": {"left": 4, "right": 4, "top": 16, "bottom": 0, "containLabel": True},
         "bar": {"barMaxWidth": 48, "itemStyle": {"borderRadius": [4, 4, 0, 0]}},

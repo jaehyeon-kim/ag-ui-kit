@@ -22,6 +22,8 @@ def orders_today(result):
     hours = [f"{hour}:00" for hour in range(9, 9 + len(result))]
     ui.echart(
         {
+            "title": {"text": "Orders of today"},
+            "grid": {"top": 40},
             "xAxis": {"type": "category", "data": hours},
             "yAxis": {"type": "value"},
             "series": [{"type": "bar", "data": result}],
@@ -37,7 +39,8 @@ def orders_today(result):
 def page():
     """Put the chat below a heading of the application."""
     ui.label("Main Street Shop").classes("text-2xl")
-    with ui.column().classes("w-full h-[600px]"):
+    frame = "border border-gray-300 rounded-xl overflow-hidden"
+    with ui.column().classes(f"w-full h-[680px] {frame}"):
         web.chat(
             agent,
             title="Shop Assistant",

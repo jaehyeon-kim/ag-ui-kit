@@ -11,6 +11,8 @@ The first release puts an AG-UI agent in a web page and in a terminal.
 - **Shared state:** a card follows a part of the agent's state and changes in place. See [Shared State](../guides/shared-state.md).
 - **Approvals:** an interrupt of the agent becomes a card with Approve and Deny, or a form. See [Approvals](../guides/approvals.md).
 - **Front-end tools:** the agent calls a Python function of the interface. See [Front-End Tools](../guides/front-end-tools.md).
+- **Your own style:** colours, logo, fonts, parts and texts of your application, and a chat as a panel on a page. See [Web Channel](../guides/web-channel.md#your-own-style).
+- **Answers:** copy, answer again, a rating, buttons of your own, and what the agent thinks. See [Answers and Texts](../guides/web-channel.md#answers-and-texts).
 - **Command line:** `ag-ui-kit run` opens a chat with an address, `widgets` and `validate` help to write a card, and `check` finds the broken rule in a stream. See [CLI Reference](../cli.md).
 - **Tests without a model:** `ScriptedAgent` plays an agent's part. See [Test an Interface](../guides/test-an-interface.md).
 - **AI assistants:** an agent skill, an MCP server and a plugin for Claude Code, Codex and Antigravity. See [AI Assistants](../ai/index.md).

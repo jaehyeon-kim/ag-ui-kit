@@ -95,6 +95,7 @@ The answer of an agent passes through one module after the other. Each module do
   scripted         ScriptedAgent and the steps of its script
   check            the first four on a saved answer, for `ag-ui-kit check`
   items            what a chat shows: messages, tool calls, state, activities, approvals
+  labels           every text that a chat shows of its own, for another language
   json_text        JSON that an agent wrote, for `sse` and `tools`, with the limit on its depth
   registry         ComponentRegistry, which finds the function that draws an item
   tools            front-end tools and the JSON Schema of their arguments
@@ -112,7 +113,7 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `src/ag_ui_kit/config.py` | settings that more than one module uses, such as the size limit of an event |
 | `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
-| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold |
+| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
 | `src/ag_ui_kit/terminal/` | the same three files for Textual, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
 | `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
 | `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |

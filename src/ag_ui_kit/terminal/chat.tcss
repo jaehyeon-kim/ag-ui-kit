@@ -5,11 +5,23 @@ Screen { background: $background; }
 #title { height: 1; padding: 0 4; background: $surface; text-style: bold; }
 
 /* Without a width, Textual takes the margins of the message box off it */
-#conversation { width: 100%; height: 1fr; scrollbar-size-vertical: 1; }
+#conversation {
+    width: 100%;
+    height: 1fr;
+    scrollbar-size-vertical: 1;
+    scrollbar-color: $border-blurred;
+    scrollbar-color-hover: $secondary;
+    scrollbar-color-active: $secondary;
+    scrollbar-background: $background;
+    scrollbar-background-hover: $background;
+    scrollbar-background-active: $background;
+}
 #conversation:focus { background-tint: transparent; }
 .items { padding: 1 2 0 2; align: left bottom; }
 .-started .items { align: left top; }
-.empty { text-style: bold; padding: 0 0 1 2; }
+.empty { padding: 0 0 1 2; }
+.greeting { text-style: bold; }
+.hint { color: $text-muted; }
 .-started .empty { display: none; }
 
 .item { margin-bottom: 1; }
@@ -26,8 +38,25 @@ Screen { background: $background; }
 /* A tool call is one quiet line, with its card below it */
 .item > .item-line { color: $text-muted; }
 .item > .reason { color: $text-error; padding-left: 2; }
+FoldLine { width: auto; max-width: 100%; }
+FoldLine:hover { color: $foreground; }
+FoldLine:focus { color: $foreground; text-style: bold; background: $panel; }
+.item > SafeMarkdown.fold-body { margin-left: 2; padding: 0; color: $text-muted; }
+
+/* The calls of a group stand below its line, one line each */
+.tool-group { color: $text-muted; }
+.tool-group.-open { margin-bottom: 0; }
+.item.-grouped { margin: 0 0 0 2; }
+.item.-grouped.-last { margin: 0 0 1 2; }
+
+/* The answer that the keys act on */
+.item.message:focus { border-left: heavy $border; }
+.item.message:focus > SafeMarkdown { padding: 0 0 0 1; }
+.item.message:focus > .rating { padding-left: 1; }
+.rating { color: $text-muted; padding-left: 2; }
 .item > .card { background: $surface; padding: 1 2; margin-left: 2; }
 .item.tool > .card { margin: 1 0 0 2; }
+.item.tool > .card.fold-body { margin: 0 0 0 2; padding: 0 1; }
 
 /* Amber says that the chat waits for the user */
 .item.approval > .card { border-left: heavy $panel; }
@@ -35,6 +64,15 @@ Screen { background: $background; }
 
 .item.notice { padding-left: 2; color: $text-muted; }
 .item.notice.-error { padding-left: 0; color: $text-error; }
+RetryButton {
+    width: auto;
+    min-width: 0;
+    margin: 1 0 0 2;
+    padding: 0 1;
+    background: $panel;
+    color: $foreground;
+}
+RetryButton:focus { text-style: bold reverse; }
 
 #suggestions { height: auto; padding: 0 1; margin-bottom: 1; }
 #suggestions Button {

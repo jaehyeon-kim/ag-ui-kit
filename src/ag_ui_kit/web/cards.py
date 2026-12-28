@@ -34,13 +34,19 @@ _BADGE_CELL = """
 """
 
 
-def draw_card(card: models.Card, on_action: OnAction | None = None) -> ui.card:
+def draw_card(
+    card: models.Card,
+    on_action: OnAction | None = None,
+    *,
+    no_rows: str = "No rows",
+) -> ui.card:
     """Draw a card at the current place of the page.
 
     Args:
         card: The card.
         on_action: Called when the user clicks a button, or picks an option in a card
             without a button.
+        no_rows: What an empty table says.
 
     Returns:
         The NiceGUI element that holds the card.
@@ -72,6 +78,9 @@ def draw_card(card: models.Card, on_action: OnAction | None = None) -> ui.card:
                 draw_action(widget)
             else:
                 _DRAW[type(widget)](widget)
+    for child in element:
+        if isinstance(child, ui.table):
+            child.props["no-data-label"] = no_rows
     return element
 
 

@@ -86,7 +86,7 @@ Run the file in a second terminal. It opens `http://127.0.0.1:8080` in your brow
 python docs/snippets/getting-started/web.py
 ```
 
-![The chat in a web page, with the question and the answer](assets/images/getting-started-web.png)
+![The user presses the question in a web page, and the answer arrives word by word](assets/moving/getting-started-web.gif)
 
 ## Open It in the Terminal
 
@@ -109,9 +109,9 @@ python docs/snippets/getting-started/terminal.py
 Press Enter on the suggestion, or type a message:
 
 ```text
- Which orders are late?
+┃ Which orders are late?
 
-Orders 1041, 1042 and 1044 are late.
+  Orders 1041, 1042 and 1044 are late.
 ```
 
 For a chat without any code of yours, `ag-ui-kit run http://127.0.0.1:8000` opens the same window.

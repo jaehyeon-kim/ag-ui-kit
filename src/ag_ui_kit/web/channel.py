@@ -17,6 +17,8 @@ from ag_ui_kit.client.items import (
     Item,
     MessageItem,
     NoticeItem,
+    ReasoningItem,
+    ToolGroup,
     ToolItem,
 )
 from ag_ui_kit.client.labels import Labels
@@ -61,9 +63,22 @@ class _View:
     element: ui.column
     markdown: ui.markdown | None = None
     actions: ui.row | None = None
+    title: ui.label | None = None
+    """The words of the line that says how long the agent thought."""
     drawn: Any = field(default=None)
     """What the view shows now. An equal item is not drawn again, so that a text the user is
     typing into a card stays."""
+
+
+@dataclass
+class _Group:
+    """The line before several tool calls, which are hidden until it opens."""
+
+    place: ui.column
+    button: ui.button
+    icon: ui.icon
+    title: ui.label
+    is_open: bool = False
 
 
 class WebChannel(Channel):
@@ -80,6 +95,7 @@ class WebChannel(Channel):
         labels: Labels | None = None,
         draw_actions: Callable[[MessageItem], None] | None = None,
         on_retry: Callable[[], Any] | None = None,
+        tool_groups: Callable[[], list[ToolGroup]] | None = None,
     ) -> None:
         """Prepare the channel. `start` draws it.
 
@@ -91,6 +107,7 @@ class WebChannel(Channel):
             labels: The texts of the interface.
             draw_actions: Draws the buttons below a complete answer.
             on_retry: Called when the user wants a broken run to start again.
+            tool_groups: Returns the tool calls that are shown as one line.
         """
         self._components = components or ComponentRegistry()
         self._on_interaction = on_interaction
@@ -98,6 +115,10 @@ class WebChannel(Channel):
         self._labels = labels or Labels()
         self._draw_actions = draw_actions
         self._on_retry = on_retry
+        self._tool_groups = tool_groups
+        # By the id of a tool call, and by that of the first call of a group
+        self._tools: dict[str, _View] = {}
+        self._groups: dict[str, _Group] = {}
         self._area: ui.element | None = None
         self._list: ui.column | None = None
         self._working: ui.element | None = None
@@ -158,6 +179,9 @@ class WebChannel(Channel):
         self._draw(view, item)
         if isinstance(item, MessageItem) and item.role == "user":
             self._show_end()
+        if isinstance(item, ToolItem):
+            self._tools[item.id] = view
+        self._show_groups()
         return view
 
     async def update(self, ref: _View, item: Item) -> None:
@@ -170,18 +194,25 @@ class WebChannel(Channel):
         if isinstance(item, MessageItem) and ref.markdown is not None:
             ref.markdown.set_content(prepare(item.text))
             self._show_actions(ref, item)
+        elif isinstance(item, ReasoningItem) and ref.title is not None:
+            self._show_thought(ref, item)
         else:
             self._draw(ref, item)
+            self._show_groups()
 
-    async def stream(self, ref: _View, item: MessageItem, delta: str) -> None:
-        """Show the text of a message up to now.
+    async def stream(
+        self, ref: _View, item: MessageItem | ReasoningItem, delta: str
+    ) -> None:
+        """Show the text of a message or of reasoning up to now.
 
         Args:
-            ref: The view of the message.
-            item: The message.
+            ref: The view of the item.
+            item: The message or the reasoning.
             delta: The new piece, which the text holds already.
         """
-        if ref.markdown is not None:
+        if isinstance(item, ReasoningItem):
+            self._show_thought(ref, item)
+        elif ref.markdown is not None:
             ref.markdown.set_content(prepare(item.text))
 
     async def delete(self, ref: _View) -> None:
@@ -191,6 +222,10 @@ class WebChannel(Channel):
             ref: The view of the item.
         """
         ref.element.delete()
+        self._tools = {
+            key: view for key, view in self._tools.items() if view is not ref
+        }
+        self._show_groups()
 
     def decode_interaction(self, payload: _Action) -> Interaction:
         """Read a click or a choice on a card.
@@ -219,10 +254,7 @@ class WebChannel(Channel):
             self._working.set_visibility(status == "running")
         if self._list is not None:
             # The buttons of an answer need a session without a run
-            busy = status != "idle"
-            self._list.classes(
-                add="agk-busy" if busy else "", remove="" if busy else "agk-busy"
-            )
+            _switch(self._list, "agk-busy", on=status != "idle")
         if self._on_status is not None:
             self._on_status(status, suggestions)
 
@@ -252,9 +284,7 @@ class WebChannel(Channel):
         view.element.clear()
         if isinstance(item, ApprovalItem):
             is_open = item.status == "open"
-            view.element.classes(
-                add="agk-open" if is_open else "", remove="" if is_open else "agk-open"
-            )
+            _switch(view.element, "agk-open", on=is_open)
         with view.element:
             if isinstance(item, MessageItem):
                 _draw_message(view, item)
@@ -262,6 +292,9 @@ class WebChannel(Channel):
                 return
             if isinstance(item, NoticeItem):
                 self._draw_notice(item)
+                return
+            if isinstance(item, ReasoningItem):
+                self._draw_reasoning(view, item)
                 return
             if isinstance(item, ToolItem):
                 _draw_tool(item, self._labels)
@@ -283,6 +316,75 @@ class WebChannel(Channel):
         view.actions.clear()
         with view.actions:
             self._draw_actions(item)
+
+    def _draw_reasoning(self, view: _View, item: ReasoningItem) -> None:
+        """Draw what the agent thinks as one line that opens to its thoughts."""
+        line = ui.expansion().classes("agk-call")
+        line.props("dense header-class=agk-call-line expand-icon=sym_r_expand_more")
+        with line.add_slot("header"):
+            ui.icon("sym_r_neurology").classes("agk-call-icon")
+            view.title = ui.label().classes("agk-call-name")
+        with line:
+            view.markdown = draw_markdown(item.text)
+        self._show_thought(view, item)
+
+    def _show_thought(self, view: _View, item: ReasoningItem) -> None:
+        """Show the thoughts and how long they took. Without any, nothing opens."""
+        if view.title is None or view.markdown is None:
+            return
+        text = self._labels.reasoning(item)
+        view.title.set_text(text)
+        view.markdown.set_content(prepare(item.text))
+        for line in view.element:
+            line.props["label"] = line.props["toggle-aria-label"] = text
+            line.props["disable"] = not item.text.strip()
+        _switch(view.element, "agk-thinks", on=not item.done)
+
+    def _show_groups(self) -> None:
+        """Put one line before several tool calls in a row, and hide or show the calls."""
+        if self._tool_groups is None or self._list is None:
+            return
+        groups = {
+            group.items[0].id: group
+            for group in self._tool_groups()
+            if group.items[0].id in self._tools
+        }
+        for first in set(self._groups) - set(groups):
+            self._groups.pop(first).place.delete()
+        is_open: dict[str, bool] = {}
+        for first, group in groups.items():
+            line = self._groups.get(first) or self._draw_group(first)
+            line.title.set_text(self._labels.tool_group(group))
+            status = "failed" if group.failed else "done"
+            if group.running is not None:
+                status = "running"
+            line.icon.set_name(_TOOL_ICONS[status])
+            line.button.classes(replace=f"agk-button agk-group-line agk-call-{status}")
+            line.button.props["aria-expanded"] = str(line.is_open).lower()
+            is_open |= {item.id: line.is_open for item in group.items}
+        for key, view in self._tools.items():
+            _switch(view.element, "agk-grouped", on=key in is_open)
+            _switch(view.element, "agk-folded", on=not is_open.get(key, True))
+
+    def _draw_group(self, first: str) -> _Group:
+        """Draw the line before the first call of a group."""
+
+        def toggle() -> None:
+            group.is_open = not group.is_open
+            self._show_groups()
+
+        assert self._list is not None
+        with self._list, ui.column().classes("agk-item agk-group") as place:
+            button = ui.button(color=None, on_click=toggle)
+            button.props("no-caps unelevated")
+            with button:
+                icon = ui.icon("").classes("agk-call-icon")
+                title = ui.label()
+                ui.icon("sym_r_expand_more").classes("agk-group-arrow")
+        children = self._list.default_slot.children
+        place.move(target_index=children.index(self._tools[first].element))
+        group = self._groups[first] = _Group(place, button, icon, title)
+        return group
 
     def _draw_notice(self, item: NoticeItem) -> None:
         """Draw a line about the chat, an error on a ground of its own."""
@@ -323,7 +425,12 @@ class WebChannel(Channel):
             action = _Action(item.id, widget, value, values)
             return self._on_interaction(self.decode_interaction(action))
 
-        draw_card(card, act)
+        draw_card(card, act, no_rows=self._labels.no_rows)
+
+
+def _switch(element: ui.element, name: str, *, on: bool) -> None:
+    """Give an element a class, or take it away."""
+    element.classes(add=name if on else "", remove="" if on else name)
 
 
 def _line(item: Item) -> tuple[Any, ...]:
@@ -350,6 +457,8 @@ def _draw_tool(item: ToolItem, labels: Labels) -> None:
     label, status = labels.tool(item.name), labels.tool_status[item.status]
     call = ui.expansion(f"{label}: {status}")
     call.classes(f"agk-call agk-call-{item.status}")
+    # Without it, Quasar adds a word in the language of its own
+    call.props["toggle-aria-label"] = call.text
     call.props("dense header-class=agk-call-line expand-icon=sym_r_expand_more")
     with call.add_slot("header"):
         ui.icon(_TOOL_ICONS[item.status]).classes("agk-call-icon")
@@ -358,12 +467,13 @@ def _draw_tool(item: ToolItem, labels: Labels) -> None:
         hidden = " agk-hidden" if item.status == "done" else ""
         ui.label(status).classes(f"agk-call-status{hidden}")
     with call:
-        _draw_code("Function", item.name)
+        _draw_code(labels.tool_function, item.name)
         if item.arguments:
-            _draw_code("Arguments", _as_lines(item.arguments))
+            _draw_code(labels.tool_arguments, _as_lines(item.arguments))
         if item.text:
             is_data = isinstance(item.data, dict | list)
-            _draw_code("Result", _as_lines(item.data) if is_data else item.text)
+            text = _as_lines(item.data) if is_data else item.text
+            _draw_code(labels.tool_result, text)
 
 
 def _draw_code(title: str, text: str) -> None:

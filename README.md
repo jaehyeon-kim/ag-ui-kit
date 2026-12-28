@@ -27,7 +27,7 @@ Open its chat in a second terminal, and send "Which orders are late? Cancel orde
 uv run --all-extras python -m examples.shop_assistant.web
 ```
 
-![The Shop Assistant in a web page: a table of late orders, and a card with the buttons Approve and Deny](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/images/shop-assistant-web.png)
+![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/shop-assistant-web.gif)
 
 The same agent with the same cards, in the terminal:
 
@@ -62,7 +62,11 @@ def orders(rows: list[dict[str, Any]]) -> Card:
     return Card(
         widgets=[
             Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(rows, columns=columns),
+            Table.from_records(
+                rows,
+                columns=columns,
+                badges={"late": "warning", "cancelled": "muted"},
+            ),
         ]
     )
 ```
@@ -102,22 +106,24 @@ pip install "ag-ui-kit[web,terminal]"
 Two examples are agents on the MCP servers of other tools. The [Simulation Agent](https://jaehyeon.me/ag-ui-kit/latest/examples/simulation-agent/) answers "How long does an order wait with 2, 3 and 4 packers?" by running a [desflow](https://jaehyeon.me/desflow/) model of the shop. Each run adds a row to a table:
 
 ```text
-An hour of the shop
-┏━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
-┃ Packers ┃ Orders packed ┃ Mean wait (s) ┃ Utilisation (%) ┃
-┡━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
-│       2 │          2086 │         10.45 │            88.6 │
-│       3 │          2086 │          0.95 │            59.0 │
-│       4 │          2086 │          0.19 │            44.3 │
-└─────────┴───────────────┴───────────────┴─────────────────┘
+    An hour of the shop
+
+    Packers   Orders packed   Mean wait (s)   Utilisation (%)
+    ─────────────────────────────────────────────────────────
+    2                  2086           10.45              88.6
+    3                  2086            0.95              59.0
+    4                  2086            0.19              44.3
 ```
 
 The [Local Services Agent](https://jaehyeon.me/ag-ui-kit/latest/examples/local-services-agent/) reads the state of your Docker services through [odctl](https://jaehyeon.me/odctl/), and asks before it starts one:
 
 ```text
-█ Start these services?
-█ Profiles  kafka-lite
-█     Approve             Deny
+  ┃
+  ┃  Start these services?
+  ┃
+  ┃  Profiles   kafka-lite
+  ┃
+  ┃    Approve     Deny
 ```
 
 [Shop Operations](https://jaehyeon.me/ag-ui-kit/latest/examples/shop-operations/) joins both under one coordinator.

@@ -117,8 +117,33 @@ dev = [
     "pyyaml>=6.0.2",
     "types-pyyaml>=6.0.12",
 ]
+# One framework each, for tests/docs/test_frameworks.py, which runs an agent of each in an
+# environment of its own. CrewAI is not here, because its integration needs a FastAPI
+# below 0.116, which the `web` and `mcp` extras refuse.
+langgraph = [
+    "ag-ui-langgraph[fastapi]>=0.2.0",
+    "langchain>=1.7.1",
+    "langchain-openai>=1.8.11",
+    "uvicorn>=0.38.0",
+]
+google-adk = ["ag-ui-adk>=0.15.1", "uvicorn>=0.38.0"]
+strands = [
+    "ag-ui-strands>=1.2.0",
+    "strands-agents[openai]>=1.71.0",
+    "uvicorn>=0.38.0",
+]
+openai-agents = ["ag-ui-openai-agents>=0.2.0", "uvicorn>=0.38.0"]
 
 [tool.uv]
+# Each framework has its own versions of the packages they share.
+conflicts = [
+    [
+        { group = "langgraph" },
+        { group = "google-adk" },
+        { group = "strands" },
+        { group = "openai-agents" },
+    ],
+]
 # The lock covers Python 3.11.5 and later. soupsieve 4.0, which fixes
 # GHSA-mmhr-3c5m-f64f, needs 3.11.5, and beautifulsoup4 of the docs tools would
 # otherwise lock an older soupsieve for 3.11.0 to 3.11.4. The package itself still
@@ -133,7 +158,8 @@ environments = ["python_full_version >= '3.11.5'"]
 [tool.mypy]
 mypy_path = ["src"]
 # Agents of the skill's evaluation, several of them with the same name.
-exclude = ["^scripts/skill/"]
+# The agents of tests/docs/frameworks import packages that only their groups install.
+exclude = ["^scripts/skill/", "^tests/docs/frameworks/.*_agent\\.py$"]
 
 [[tool.mypy.overrides]]
 # The library is typed in full, so a caller's type checker can rely on it.

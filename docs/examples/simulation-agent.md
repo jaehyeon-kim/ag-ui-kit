@@ -3,38 +3,35 @@
 An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by simulating a shop. It uses the tools of [desflow](https://jaehyeon.me/desflow/), a simulation library, through its MCP server.
 
 ```text
- How long does an order wait with 2, 3 and 4 packers?
+┃ How long does an order wait with 2, 3 and 4 packers?
 
-check: done
+✓ Used 2 tools ▸
 
-explain: done
+    Bottleneck
+    packers
 
-Bottleneck
-packers
+    What to change
+    packers with 3 units: utilisation 0.6, at most 0.85
 
-What to change
-packers with 3 units: utilisation 0.6, at most 0.85
+✓ Run ▸
 
-run: done
+    An hour of the shop
 
-An hour of the shop
-┏━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
-┃ Packers ┃ Orders packed ┃ Mean wait (s) ┃ Utilisation (%) ┃
-┡━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
-│       2 │          2086 │         10.45 │            88.6 │
-│       3 │          2086 │          0.95 │            59.0 │
-│       4 │          2086 │          0.19 │            44.3 │
-└─────────┴───────────────┴───────────────┴─────────────────┘
+    Packers   Orders packed   Mean wait (s)   Utilisation (%)
+    ─────────────────────────────────────────────────────────
+    2                  2086           10.45              88.6
+    3                  2086            0.95              59.0
+    4                  2086            0.19              44.3
 
-run: done
+✓ Used 2 tools ▸
 
-run: done
-
-An order waits 10.45 seconds with 2 packers, 0.95 seconds with 3
-packers, 0.19 seconds with 4 packers.
+  An order waits 10.45 seconds with 2 packers, 0.95 seconds with 3
+  packers, 0.19 seconds with 4 packers.
 ```
 
 One more packer takes the mean wait from about 10 seconds to about 1.
+
+![The table of the simulated shop gets one row after the other, for 2, 3 and 4 packers, and the agent gives the three waits](../assets/moving/simulation-agent-web.gif)
 
 ## Before the First Run
 

@@ -2,36 +2,52 @@
 
 import logging
 import os
-from collections.abc import Awaitable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, Literal, get_args
 
 from textual import events, on
 from textual.app import App, ComposeResult
-from textual.binding import Binding, BindingType
 from textual.containers import VerticalGroup
 from textual.message import Message
 from textual.theme import Theme
 from textual.timer import Timer
+from textual.widget import Widget
 from textual.widgets import Button, Footer, Select, Static, TextArea
 
 from ag_ui_kit.channels import Delivery
 from ag_ui_kit.client import Agent, ChatSession, FrontendTool
 from ag_ui_kit.client.errors import AgUiKitError
+from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
-from ag_ui_kit.client.session import ActionHandler, Suggestions
+from ag_ui_kit.client.session import (
+    ActionHandler,
+    ErrorHandler,
+    MessageHandler,
+    Suggestions,
+)
 from ag_ui_kit.terminal.cards import CardButton, CardSelect
-from ag_ui_kit.terminal.channel import Conversation, ItemView, TerminalChannel
+from ag_ui_kit.terminal.channel import (
+    AnswerView,
+    Conversation,
+    ItemView,
+    RetryButton,
+    TerminalChannel,
+)
 from ag_ui_kit.terminal.text import content, plain
 from ag_ui_kit.terminal.theme import first_theme, next_theme, themes_of
 
 _log = logging.getLogger("ag_ui_kit.terminal")
 
-_STATUS = {
-    "idle": "",
-    "running": "The agent is working. Press Escape to stop it.",
-    "waiting": "Answer the question above, or press Escape to cancel it.",
-}
+Part = Literal["title", "welcome", "footer"]
+"""A part of the chat that a function of the application may draw. The title is the line at the
+top, the welcome stands in an empty chat, and the footer below the message box."""
+Parts = Mapping[Part, Callable[[ChatSession], Widget]]
+
+_MOST_ACTIONS = 9
+"""How many actions of an answer the keys 1 to 9 can start."""
+_STOP_KEY = "Escape"
 _FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 
@@ -49,9 +65,22 @@ class MessageBox(TextArea):
     class Submitted(Message):
         """The user pressed Enter."""
 
+    class Scrolled(Message):
+        """The user wants to see an earlier or a later part of the chat."""
+
+        def __init__(self, up: bool) -> None:
+            """
+            Hold the direction.
+
+            Args:
+                up (bool): Whether to go to the earlier part.
+            """
+            super().__init__()
+            self.up = up
+
     def on_key(self, event: events.Key) -> None:
         """
-        Send with Enter, and start a new line with Ctrl+J.
+        Send with Enter, start a new line with Ctrl+J, and scroll the chat by pages.
 
         Args:
             event (events.Key): The key that the user pressed.
@@ -64,6 +93,11 @@ class MessageBox(TextArea):
             event.prevent_default()
             event.stop()
             self.insert("\n")
+        elif event.key in ("pageup", "pagedown"):
+            # A message has a few lines, so these keys move through the chat
+            event.prevent_default()
+            event.stop()
+            self.post_message(self.Scrolled(event.key == "pageup"))
 
 
 class ChatApp(App[None]):
@@ -71,11 +105,6 @@ class ChatApp(App[None]):
 
     # The whole path, because Textual looks for a name beside the file of a subclass
     CSS_PATH = Path(__file__).with_name("chat.tcss")
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "stop_run", "Stop"),
-        Binding("ctrl+t", "switch_theme", "Light or dark"),
-        Binding("ctrl+q", "quit", "Quit"),
-    ]
     ENABLE_COMMAND_PALETTE = False
     HORIZONTAL_BREAKPOINTS = [  # noqa: RUF012 - Textual declares it without ClassVar
         (0, "-narrow"),
@@ -95,7 +124,12 @@ class ChatApp(App[None]):
         actions: Mapping[str, ActionHandler] | None = None,
         state: Any = None,
         headers: Mapping[str, str] | None = None,
+        labels: Labels | None = None,
+        message_actions: Mapping[str, MessageHandler] | None = None,
+        on_rating: MessageHandler | None = None,
+        on_error: ErrorHandler | None = None,
         theme: Theme | Sequence[Theme] | None = None,
+        parts: Parts | None = None,
     ) -> None:
         """
         Prepare the chat. `run` of the app opens it.
@@ -118,15 +152,32 @@ class ChatApp(App[None]):
             state (Any): The shared state the conversation starts from.
             headers (Mapping[str, str] | None): Headers for every request to an address, such
                 as an authorization.
+            labels (Labels | None): The texts of the interface, for another language.
+            message_actions (Mapping[str, MessageHandler] | None): Functions of an answer and
+                the session, by their label in the footer. The keys 1 to 9 start them.
+            on_rating (MessageHandler | None): Takes an answer that the user rated good or
+                bad, with the session. Without it, no rating is asked for.
+            on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
+                card, for example to report it.
             theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
                 light theme that Ctrl+T switches between.
+            parts (Parts | None): Functions of the session that return a Textual widget for a
+                part of the chat: `title`, `welcome` or `footer`.
 
         Raises:
             TypeError: `theme` is not a theme.
             ValueError: `theme` holds a value that is not a colour, or two themes that are
-                not a dark and a light one.
+                not a dark and a light one. `parts` has an unknown name, or there are more
+                than nine `message_actions`.
         """
         super().__init__()
+        self._parts = dict(parts or {})
+        if unknown := sorted(set(self._parts) - set(get_args(Part))):
+            raise ValueError(f"parts has {unknown[0]!r}. Use title, welcome or footer")
+        if len(message_actions or {}) > _MOST_ACTIONS:
+            raise ValueError(
+                "message_actions has more than the nine that the keys reach"
+            )
         self._themes = themes_of(theme)
         for one in self._themes:
             self.register_theme(one)
@@ -146,9 +197,35 @@ class ChatApp(App[None]):
             actions=actions,
             state=state,
             headers=headers,
+            labels=labels,
+            message_actions=message_actions,
+            on_rating=on_rating,
+            on_error=on_error,
         )
-        self.channel = TerminalChannel(self.session, components)
+        self.labels = self.session.labels
+        """The texts of the interface."""
+        self._bind_keys()
+        draw = self._parts.get("welcome")
+        self.channel = TerminalChannel(
+            self.session, components, welcome=draw and partial(draw, self.session)
+        )
         self._delivery = Delivery(self.session, self.channel)
+
+    def _bind_keys(self) -> None:
+        """Give each action a key, with its name in the language of the chat."""
+        labels = self.labels
+        # Textual binds this key itself, with an English name
+        self._bindings.key_to_bindings.pop("ctrl+q", None)
+        for key, action, text in (
+            ("escape", "stop_run", labels.stop),
+            ("escape", "to_message", labels.back),
+            ("ctrl+r", "retry", labels.try_again),
+            ("ctrl+n", "newest_message", labels.newest_message),
+            ("ctrl+o", "to_answer", labels.answers),
+            ("ctrl+t", "switch_theme", labels.switch_theme),
+            ("ctrl+q", "quit", labels.quit),
+        ):
+            self._bindings.bind(key, action, plain(text), priority=key == "ctrl+q")
 
     def compose(self) -> ComposeResult:
         """
@@ -157,13 +234,20 @@ class ChatApp(App[None]):
         Yields:
             Widget: The parts of the screen, from top to bottom.
         """
-        yield Static(id="title")
+        if "title" in self._parts:
+            yield self._parts["title"](self.session)
+        else:
+            yield Static(id="title")
         yield self.channel.view
         yield VerticalGroup(id="suggestions")
         yield Static(id="status")
         yield MessageBox(
-            placeholder="Write a message", id="message", highlight_cursor_line=False
+            placeholder=plain(self.labels.placeholder),
+            id="message",
+            highlight_cursor_line=False,
         )
+        if "footer" in self._parts:
+            yield self._parts["footer"](self.session)
         yield Footer()
 
     def on_mount(self) -> None:
@@ -186,7 +270,8 @@ class ChatApp(App[None]):
             return
         self._show_title()
         line = self.query_one("#status", Static)
-        line.update(_STATUS[event.status])
+        waits = fill(self.labels.waiting, key=_STOP_KEY)
+        line.update(content(waits if event.status == "waiting" else ""))
         line.set_class(event.status == "running", "-running")
         line.set_class(event.status == "waiting", "-waiting")
         if self._spinner is not None:
@@ -209,7 +294,8 @@ class ChatApp(App[None]):
     def _show_title(self) -> None:
         # The agent may give its name with its capabilities
         self.title = plain(self.session.title)
-        self.query_one("#title", Static).update(content(self.title))
+        for line in self.query("#title").results(Static):
+            line.update(content(self.title))
 
     def _spin(self) -> None:
         """Move the sign that says that the agent still works."""
@@ -217,8 +303,9 @@ class ChatApp(App[None]):
             return
         if self.animation_level != "none":
             self._frame = (self._frame + 1) % len(_FRAMES)
-        text = f"{_FRAMES[self._frame]} {_STATUS['running']}"
-        self.query_one("#status", Static).update(text)
+        stop = fill(self.labels.press_to_stop, key=_STOP_KEY)
+        text = f"{_FRAMES[self._frame]} {self.labels.working} {stop}"
+        self.query_one("#status", Static).update(content(text))
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """
@@ -233,6 +320,15 @@ class ChatApp(App[None]):
         """
         if action == "stop_run":
             return self.session.status != "idle"
+        if action == "to_message":
+            on_box = isinstance(self.focused, MessageBox)
+            return self.session.status == "idle" and not on_box
+        if action == "retry":
+            return self.session.status == "idle" and bool(self.query(RetryButton))
+        if action == "newest_message":
+            return self.channel.view.is_behind
+        if action == "to_answer":
+            return bool(self.query(AnswerView))
         if action == "switch_theme":
             return next_theme(self._themes, self.theme) != self.theme
         return True
@@ -250,6 +346,8 @@ class ChatApp(App[None]):
         # The session refuses a click that comes at the wrong time, and _do shows why
         if isinstance(event.button, _Suggestion):
             self.ask(event.button.text)
+        elif isinstance(event.button, RetryButton):
+            self.action_retry()
         elif isinstance(event.button, CardButton):
             interaction = self.channel.decode_interaction(event)
             self._do(self.session.interact(interaction))
@@ -282,7 +380,37 @@ class ChatApp(App[None]):
             text (str): The message. While the agent works or waits for an answer, it is
                 not sent, and the chat says why.
         """
+        self.action_newest_message()
         self._do(self.session.send(text))
+
+    @on(Conversation.Asked)
+    def _ask_session(self, event: Conversation.Asked) -> None:
+        self._do(event.work())
+
+    @on(MessageBox.Scrolled)
+    def _scroll_chat(self, event: MessageBox.Scrolled) -> None:
+        if event.up:
+            self.channel.view.scroll_page_up()
+        else:
+            self.channel.view.scroll_page_down()
+
+    def action_retry(self) -> None:
+        """Start the run again that ended with an error."""
+        self._do(self.session.retry())
+
+    def action_newest_message(self) -> None:
+        """Go to the end of the chat, and follow the answer again."""
+        self.channel.view.anchor()
+
+    def action_to_answer(self) -> None:
+        """Go to the newest answer, or from an answer to the one before it."""
+        answers = list(self.query(AnswerView))
+        place = answers.index(self.focused) if self.focused in answers else 0
+        answers[place - 1].focus()
+
+    def action_to_message(self) -> None:
+        """Go back to the message box."""
+        self.query_one("#message").focus()
 
     def action_stop_run(self) -> None:
         """Stop the agent's run."""
@@ -320,7 +448,12 @@ def run(
     actions: Mapping[str, ActionHandler] | None = None,
     state: Any = None,
     headers: Mapping[str, str] | None = None,
+    labels: Labels | None = None,
+    message_actions: Mapping[str, MessageHandler] | None = None,
+    on_rating: MessageHandler | None = None,
+    on_error: ErrorHandler | None = None,
     theme: Theme | Sequence[Theme] | None = None,
+    parts: Parts | None = None,
 ) -> None:
     """
     Open a chat with an agent in the terminal, until the user quits.
@@ -343,13 +476,23 @@ def run(
         state (Any): The shared state the conversation starts from.
         headers (Mapping[str, str] | None): Headers for every request to an address, such
             as an authorization.
+        labels (Labels | None): The texts of the interface, for another language.
+        message_actions (Mapping[str, MessageHandler] | None): Functions of an answer and the
+            session, by their label in the footer. The keys 1 to 9 start them.
+        on_rating (MessageHandler | None): Takes an answer that the user rated good or bad,
+            with the session. Without it, no rating is asked for.
+        on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
+            card, for example to report it.
         theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
             theme that Ctrl+T switches between.
+        parts (Parts | None): Functions of the session that return a Textual widget for a
+            part of the chat: `title`, `welcome` or `footer`.
 
     Raises:
         TypeError: `theme` is not a theme.
         ValueError: `theme` holds a value that is not a colour, or two themes that are not
-            a dark and a light one.
+            a dark and a light one. `parts` has an unknown name, or there are more than nine
+            `message_actions`.
     """
     ChatApp(
         agent,
@@ -362,5 +505,10 @@ def run(
         actions=actions,
         state=state,
         headers=headers,
+        labels=labels,
+        message_actions=message_actions,
+        on_rating=on_rating,
+        on_error=on_error,
         theme=theme,
+        parts=parts,
     ).run()

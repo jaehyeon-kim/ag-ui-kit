@@ -6,6 +6,8 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 
+from ag_ui_kit.client.items import ReasoningItem, ToolGroup
+
 TOOL_STATUS = {
     "running": "running",
     "waiting": "waiting for you",
@@ -66,6 +68,16 @@ class Labels:
     good_answer: str = "Good answer"
     bad_answer: str = "Bad answer"
     newest_message: str = "Go to the newest message"
+    answers: str = "Answers"
+    """Goes from the message box of the terminal to the newest answer."""
+    back: str = "Back"
+    """Goes from an answer back to the message box."""
+
+    # What the agent thinks
+    thinking: str = "Thinking"
+    thought: str = "Thought for {seconds} seconds"
+    thought_briefly: str = "Thought for a moment"
+    """Stands in place of `thought` below two seconds."""
 
     # A tool call
     tools: Mapping[str, str] = field(default_factory=dict)
@@ -75,6 +87,15 @@ class Labels:
     tool_done: str = "done"
     tool_denied: str = "denied"
     tool_failed: str = "failed"
+    tools_used: str = "Used {count} tools"
+    """Two or more calls in a row, which open."""
+    tools_failed: str = "{count} failed"
+    """Follows `tools_used` when a call of the group failed."""
+    tool_function: str = "Function"
+    tool_arguments: str = "Arguments"
+    tool_result: str = "Result"
+    no_rows: str = "No rows"
+    """Stands in an empty table."""
 
     # A question of the agent
     question: str = "{tool}?"
@@ -138,6 +159,38 @@ class Labels:
             Your words from `tools`, or the name as words.
         """
         return self.tools.get(name) or tool_label(name)
+
+    def reasoning(self, item: ReasoningItem) -> str:
+        """Return the line for what the agent thinks.
+
+        Args:
+            item: The reasoning.
+
+        Returns:
+            "Thinking" while it goes on, and then how long it took.
+        """
+        if not item.done:
+            return self.thinking
+        seconds = round(item.seconds)
+        if seconds < 2:
+            return self.thought_briefly
+        return fill(self.thought, seconds=str(seconds))
+
+    def tool_group(self, group: ToolGroup) -> str:
+        """Return the line for several calls in a row.
+
+        Args:
+            group: The calls.
+
+        Returns:
+            The words for the tool that runs now, or how many tools were used.
+        """
+        if group.running is not None:
+            return self.tool(group.running.name)
+        text = fill(self.tools_used, count=str(len(group.items)))
+        if group.failed:
+            text += f" · {fill(self.tools_failed, count=str(group.failed))}"
+        return text
 
     @property
     def tool_status(self) -> dict[str, str]:

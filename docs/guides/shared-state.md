@@ -79,40 +79,40 @@ def orders(rows):
 The card appears when the path first has a value. The question "Which orders are late?" shows it:
 
 ```text
- Which orders are late?
+┃ Which orders are late?
 
-Orders
-2 late
-┏━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━┓
-┃   id ┃ customer   ┃ status ┃
-┡━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━┩
-│ 1041 │ Oskar Lind │ late   │
-│ 1042 │ Ana Souza  │ late   │
-└──────┴────────────┴────────┘
+    Orders
+    2 late
 
-Two orders are late.
+    id     customer     status
+    ──────────────────────────
+    1041   Oskar Lind   late
+    1042   Ana Souza    late
+
+  Two orders are late.
 ```
 
 After "Cancel order 1042", the same table changes in its place, above the later messages:
 
 ```text
- Which orders are late?
+┃ Which orders are late?
 
-Orders
-1 late
-┏━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┓
-┃   id ┃ customer   ┃ status    ┃
-┡━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━┩
-│ 1041 │ Oskar Lind │ late      │
-│ 1042 │ Ana Souza  │ cancelled │
-└──────┴────────────┴───────────┘
+    Orders
+    1 late
 
-Two orders are late.
+    id     customer     status
+    ─────────────────────────────
+    1041   Oskar Lind   late
+    1042   Ana Souza    cancelled
 
- Cancel order 1042
+  Two orders are late.
 
-Order 1042 is cancelled.
+┃ Cancel order 1042
+
+  Order 1042 is cancelled.
 ```
+
+![The user cancels order 1042, and its status in the table above changes from late to cancelled](../assets/moving/shared-state-web.gif)
 
 ## Offer Messages That Fit the State
 
