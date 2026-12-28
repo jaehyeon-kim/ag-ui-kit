@@ -111,6 +111,46 @@ async def test_the_clipboard_of_macos_gets_utf_8(monkeypatch):
     assert options["env"]["LC_ALL"] == "en_US.UTF-8"
 
 
+async def test_a_clipboard_that_hangs_does_not_stop_the_chat(monkeypatch):
+    said = []
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    monkeypatch.setattr(cards.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def hang(command, *, timeout, **options):
+        raise cards.subprocess.TimeoutExpired(command, timeout)
+
+    monkeypatch.setattr(cards.subprocess, "run", hang)
+
+    class Screen:
+        is_headless = False
+
+        def copy_to_clipboard(self, text):
+            said.append(text)
+
+        def notify(self, text, **options):
+            said.append(text)
+
+    cards.copy_text(Screen(), "One", "Copied")
+    assert said == ["One", "Copied"]
+
+
+async def test_a_chat_that_ends_with_an_error_closes_its_connection(monkeypatch):
+    app = ChatApp(ScriptedAgent([say("One.")]))
+    closed = []
+
+    async def stop():
+        raise RuntimeError("the delivery failed")
+
+    async def close():
+        closed.append(True)
+
+    monkeypatch.setattr(app._delivery, "stop", stop)
+    monkeypatch.setattr(app.session, "close", close)
+    with pytest.raises(RuntimeError):
+        await app.on_unmount()
+    assert closed == [True]
+
+
 async def test_the_key_goes_from_answer_to_answer():
     app = ChatApp(ScriptedAgent([say("One."), say("Two.")]))
     async with app.run_test(size=(80, 24)) as pilot:

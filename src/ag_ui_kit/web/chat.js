@@ -4,7 +4,7 @@ window.agk ??= {
   async copy(text) {
     try {
       await navigator.clipboard.writeText(text);
-      return;
+      return true;
     } catch {
       // A page over http:// has no clipboard, and a browser may refuse it to a frame. Then
       // the text is copied from a box that nobody sees.
@@ -15,11 +15,16 @@ window.agk ??= {
     box.style.opacity = "0";
     document.body.append(box);
     box.select();
-    document.execCommand("copy");
-    box.remove();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      box.remove();
+    }
   },
 
-  // Copies for a button, which says for two seconds that it did
+  // Copies for a button, which says for two seconds that it did, if the browser let it
   async press(event, text, copiedLabel) {
     const button = event.currentTarget;
     const sign = button.querySelector("i");
@@ -29,7 +34,7 @@ window.agk ??= {
       button.ariaLabel = button.title = label;
       sign.textContent = icon;
     };
-    await window.agk.copy(text);
+    if (!(await window.agk.copy(text))) return;
     show(copiedLabel, "check");
     setTimeout(() => show(...before), 2000);
   },

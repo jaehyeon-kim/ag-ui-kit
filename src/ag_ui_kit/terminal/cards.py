@@ -4,6 +4,7 @@ The text of a card can come from an agent, so it is never read as Textual markup
 string becomes a `Content` or a Rich `Text` as it is, without its control characters.
 """
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -253,7 +254,11 @@ def copy_text(app: App[Any], text: str, done: str) -> None:
     if program and "SSH_CONNECTION" not in os.environ and not app.is_headless:
         # Without it, a shell that sets no language would damage other letters than a to z
         language = {**os.environ, "LC_ALL": "en_US.UTF-8"}
-        subprocess.run([program], input=text.encode(), check=False, env=language)
+        # The chat stands still during the call
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run(
+                [program], input=text.encode(), check=False, env=language, timeout=2
+            )
     app.notify(plain(done), timeout=2, markup=False)
 
 
@@ -312,7 +317,7 @@ class SafeMarkdown(Markdown):
         Returns:
             AwaitComplete: Ends when the text is on the screen.
         """
-        return AwaitComplete(self._mark_last(super().update(markdown)))
+        return AwaitComplete(self._mark_last(super().update(plain(markdown))))
 
     def append(self, markdown: str) -> AwaitComplete:
         """
@@ -324,7 +329,7 @@ class SafeMarkdown(Markdown):
         Returns:
             AwaitComplete: Ends when the text is on the screen.
         """
-        return AwaitComplete(self._mark_last(super().append(markdown)))
+        return AwaitComplete(self._mark_last(super().append(plain(markdown))))
 
     async def _mark_last(self, change: AwaitComplete) -> None:
         """Give the last part a class. With `:last-child`, each new part styles all again."""

@@ -199,6 +199,7 @@ class Labels:
     """Stands in a list without a choice."""
     value_missing: str = "{field} is missing"
     value_no_number: str = "{field} takes a number, not {value}"
+    value_no_json: str = "{field} takes JSON such as {example}, not {value}"
     value_invalid: str = "{field} is not valid"
 
     # An interface that the agent draws

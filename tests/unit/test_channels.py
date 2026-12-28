@@ -1,5 +1,6 @@
 """Tests of the delivery engine with channels that can do less and less."""
 
+import asyncio
 from typing import Any
 
 from ag_ui_kit import Card, Channel, ChannelCapabilities, ChatSession, ScriptedAgent
@@ -103,3 +104,82 @@ async def test_a_new_channel_shows_what_was_said_before() -> None:
     channel = _Recorder()
     await Delivery(session, channel).start()
     assert channel.seen == ["start", "post Hi", "post Hello"]
+
+
+class _Slow(_Recorder):
+    """Takes a moment for each post, as a chat service over the network does."""
+
+    def __init__(self, **capabilities: Any) -> None:
+        super().__init__(**capabilities)
+        self.go_on = asyncio.Event()
+
+    async def post(self, item: Item) -> str:
+        self.seen.append(f"begin {_text(item)}")
+        await self.go_on.wait()
+        return await super().post(item)
+
+
+async def _session() -> ChatSession:
+    session = ChatSession(ScriptedAgent([say("Hello")]))
+    await session.send("Hi")
+    return session
+
+
+async def test_a_change_during_a_post_is_shown_after_it() -> None:
+    """Without the wait, a removed item stayed and a change was lost."""
+    session = await _session()
+    question, answer = session.items
+    channel = _Slow()
+    starting = asyncio.create_task(Delivery(session, channel).start())
+    await asyncio.sleep(0)
+    assert isinstance(answer, MessageItem)
+    answer.text = "Hello again"
+    changes = [
+        asyncio.create_task(session._change(answer)),
+        asyncio.create_task(session._remove(question)),
+    ]
+    await asyncio.sleep(0)
+    channel.go_on.set()
+    await asyncio.gather(starting, *changes)
+    assert channel.seen == [
+        "start",
+        "begin Hi",
+        "post Hi",
+        "begin Hello again",
+        "post Hello again",
+        "update Hello again",
+        "delete",
+    ]
+
+
+async def test_a_text_that_waited_for_its_post_is_shown_once() -> None:
+    session = await _session()
+    answer = session.items[1]
+    assert isinstance(answer, MessageItem)
+    session.items.remove(answer)
+    channel = _Slow()
+    channel.go_on.set()
+    delivery = Delivery(session, channel)
+    await delivery.start()
+    channel.go_on.clear()
+    adding = asyncio.create_task(session._add(answer))
+    await asyncio.sleep(0)
+    answer.text += " again"
+    streaming = asyncio.create_task(delivery.text_added(answer, " again"))
+    await asyncio.sleep(0)
+    channel.go_on.set()
+    await asyncio.gather(adding, streaming)
+    assert channel.seen[-2:] == ["post Hello again", "update Hello again"]
+
+
+async def test_a_channel_may_change_the_session_during_its_turn() -> None:
+    class Removing(_Recorder):
+        async def update(self, ref: str, item: Item) -> None:
+            await session._remove(item)
+
+    session = await _session()
+    channel = Removing()
+    await Delivery(session, channel).start()
+    async with asyncio.timeout(1):
+        await session._change(session.items[0])
+    assert channel.seen[-1] == "delete"
