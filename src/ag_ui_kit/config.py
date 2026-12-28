@@ -90,6 +90,22 @@ MAX_PATTERN_STEPS = 200_000
 """Steps of all such checks in one click or in one drawing together, which take less than a
 tenth of a second. A step is a position in the text that a part of a pattern handles."""
 
+MAX_PAGE_SIZE = 4 * 1024 * 1024
+"""Characters of one page of an agent. An MCP app holds its scripts, and one with a library for
+maps has 2 to 3 MB."""
+
+MAX_PAGE_TEXT = 4000
+"""Characters of the text beside a page, and of a message that a page writes for the user."""
+
+MAX_PAGE_HEIGHT = 800
+"""Pixels that a page may take in the chat. A taller one scrolls inside its frame."""
+
+MAX_PAGE_CALLS = 4
+"""Calls of a tool that one page may have open at once."""
+
+PAGE_TIMEOUT = 60.0
+"""Seconds to wait for the MCP server of a page, for example until it has called a tool."""
+
 MAX_INSPECTED_RUNS = 20
 """Runs that the inspector of a chat keeps."""
 

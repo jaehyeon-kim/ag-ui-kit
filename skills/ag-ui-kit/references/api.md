@@ -45,6 +45,30 @@ AgentError: class
 The agent cannot be reached, or it refused the run.
 ```
 
+### AppRequest
+
+```text
+AppRequest(*, method: str, params: dict[str, Any], server_id: str = '', server_hash: str = '') -> None
+
+What a chat asks the MCP server of an app for.
+```
+
+### Apps
+
+```text
+Apps(*, tool: bool = False, allowed_servers: Iterable[str] = (), allowed_tools: Iterable[str] = (), request: Callable[[AppRequest], Any] | None = None) -> None
+
+Shows pages of the agent: MCP Apps, and HTML that it writes itself.
+
+On the web, each page has a frame of its own, without access to the chat, its cookies or
+its storage. It reaches no server that is not named here. The terminal shows the text.
+
+Example:
+    ```python
+    web.run("http://127.0.0.1:8000/", apps=Apps())
+    ```
+```
+
 ### Attachment
 
 ```text
@@ -140,7 +164,7 @@ A message or an answer came while a run was going or an approval was open.
 ### ChatSession
 
 ```text
-ChatSession(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, inspector: bool = False) -> None
+ChatSession(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False) -> None
 
 One conversation with an agent.
 
@@ -188,6 +212,8 @@ Args:
     commands: What the user can start with a slash in the message box.
     a2ui: Lets the agent draw interfaces such as forms and tables. Without it, what
         the agent sends for them is shown as any other activity or result.
+    apps: Shows pages of the agent, which are MCP Apps or HTML. Without it, what the
+        agent sends for them is shown as any other activity.
     inspector: Whether to keep the events of the last runs, and to show them with
         the tools and the state. It is for the one who builds the agent.
 
@@ -232,6 +258,9 @@ Members:
     delete(conversation_id: str) -> None: Delete a conversation. When it is the open one, a new one starts.
     close() -> None: Stop the run that is going, without telling the agent or the listeners.
     inspected_tools() -> list[InspectedTool]: List the tools of the interface, those the agent names, and those it has called.
+    is_page(item: Item) -> bool: Tell whether an item holds a page of the agent that the application allows.
+    open_page(item: Item) -> Page: Get the page of an item, for a frame that keeps it apart from everything else.
+    call_page_tool(item: Item, name: Any, arguments: Any) -> dict[str, Any]: Call a tool of the MCP server for an app that the chat shows.
     report(error: Exception) -> None: Give an error to the `on_error` of the application, for example one of its own part.
 ```
 
@@ -398,7 +427,7 @@ What the user did with a widget of a card.
 ### Labels
 
 ```text
-Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', commands: str = 'Commands', command_failed: str = '/{name} failed', attach: str = 'Add files', attachments: str = 'Files', remove_file: str = 'Remove {name}', file_type: str = '{name} is not a type of file that this chat takes.', file_size: str = '{name} is larger than {limit}, the limit.', file_count: str = 'A message takes up to {count} files.', file_empty: str = '{name} is empty.', file_damaged: str = '{name} is damaged, or its name has the wrong ending.', file_unreadable: str = '{name} cannot be read.', file_unsupported: str = 'The agent does not take files such as {name}.', files_unsupported: str = 'The agent takes no files.', record: str = 'Speak a message', stop_recording: str = 'Finish speaking', microphone_asked: str = 'Waiting for the microphone. Your browser may ask for it.', listening: str = 'Listening. Press the button again to finish, or Escape to discard.', transcribing: str = 'Turning your words into text', speech_empty: str = 'No words were heard.', speech_failed: str = 'Your words could not be turned into text. Try again, or write.', microphone_refused: str = 'The browser does not let this page use the microphone.', microphone_missing: str = 'No microphone was found.', microphone_insecure: str = 'The microphone needs a page over https.', read_aloud: str = 'Read aloud', stop_reading: str = 'Stop reading', no_voice: str = 'This device has no voice for the language of the answer.', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', inspector: str = 'Inspector', close_inspector: str = 'Close the inspector', inspector_events: str = 'Events', inspector_tools: str = 'Tools', inspector_state: str = 'State', inspector_runs: str = 'Inspector run', inspector_run: str = 'Run {number}', inspector_save: str = 'Save the events', inspector_failed: str = 'The run failed: {error}', inspector_stopped: str = 'The run was stopped.', inspector_left_out: str = '{count} more events are not kept, because the run is long.', inspector_not_shown: str = '{count} more lines are only in the saved file.', inspector_no_events: str = 'No events yet. Send a message.', inspector_no_tools: str = 'The agent has named and called no tool.', inspector_no_state: str = 'The agent and the interface share no state.', inspector_frontend: str = 'runs in the interface', inspector_calls: str = 'calls: {count}', subagent: str = 'Sub-agent', subagent_running: str = '{name}: working', subagent_waiting: str = '{name}: waiting for you', subagent_done: str = '{name}: done', subagent_failed: str = '{name}: failed', agent: str = 'Agent', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', value_invalid: str = '{field} is not valid', interface_building: str = 'Drawing', interface_failed: str = 'The agent could not draw its interface.', interface_refused: str = 'This interface of the agent is not shown: {reason}.', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
+Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', commands: str = 'Commands', command_failed: str = '/{name} failed', attach: str = 'Add files', attachments: str = 'Files', remove_file: str = 'Remove {name}', file_type: str = '{name} is not a type of file that this chat takes.', file_size: str = '{name} is larger than {limit}, the limit.', file_count: str = 'A message takes up to {count} files.', file_empty: str = '{name} is empty.', file_damaged: str = '{name} is damaged, or its name has the wrong ending.', file_unreadable: str = '{name} cannot be read.', file_unsupported: str = 'The agent does not take files such as {name}.', files_unsupported: str = 'The agent takes no files.', record: str = 'Speak a message', stop_recording: str = 'Finish speaking', microphone_asked: str = 'Waiting for the microphone. Your browser may ask for it.', listening: str = 'Listening. Press the button again to finish, or Escape to discard.', transcribing: str = 'Turning your words into text', speech_empty: str = 'No words were heard.', speech_failed: str = 'Your words could not be turned into text. Try again, or write.', microphone_refused: str = 'The browser does not let this page use the microphone.', microphone_missing: str = 'No microphone was found.', microphone_insecure: str = 'The microphone needs a page over https.', read_aloud: str = 'Read aloud', stop_reading: str = 'Stop reading', no_voice: str = 'This device has no voice for the language of the answer.', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', inspector: str = 'Inspector', close_inspector: str = 'Close the inspector', inspector_events: str = 'Events', inspector_tools: str = 'Tools', inspector_state: str = 'State', inspector_runs: str = 'Inspector run', inspector_run: str = 'Run {number}', inspector_save: str = 'Save the events', inspector_failed: str = 'The run failed: {error}', inspector_stopped: str = 'The run was stopped.', inspector_left_out: str = '{count} more events are not kept, because the run is long.', inspector_not_shown: str = '{count} more lines are only in the saved file.', inspector_no_events: str = 'No events yet. Send a message.', inspector_no_tools: str = 'The agent has named and called no tool.', inspector_no_state: str = 'The agent and the interface share no state.', inspector_frontend: str = 'runs in the interface', inspector_calls: str = 'calls: {count}', subagent: str = 'Sub-agent', subagent_running: str = '{name}: working', subagent_waiting: str = '{name}: waiting for you', subagent_done: str = '{name}: done', subagent_failed: str = '{name}: failed', agent: str = 'Agent', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', value_invalid: str = '{field} is not valid', interface_building: str = 'Drawing', interface_failed: str = 'The agent could not draw its interface.', interface_refused: str = 'This interface of the agent is not shown: {reason}.', page: str = 'Page', page_note: str = 'Made by the agent', page_loading: str = 'Loading the page', page_failed: str = 'This page cannot be shown: {reason}.', page_closed: str = 'The page was closed, because it tried to leave its frame or sent too many messages.', page_open_link: str = 'The page wants to open this address:', page_send: str = 'The page wants to send this message for you:', open_link: str = 'Open', page_not_shown: str = 'A page that only the web chat shows.', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
 
 Every text that a chat shows of its own, English unless you give another one.
 
@@ -453,6 +482,22 @@ One choice of a `Select` widget.
 Members:
     label: str: Text the user sees
     value: str: Value the agent or the handler receives
+```
+
+### Page
+
+```text
+Page(*, title: str, html: str, is_app: bool = False, connects_to: tuple[str, ...] = (), loads_from: tuple[str, ...] = (), arguments: dict[str, Any] = <factory>, result: dict[str, Any] = <factory>) -> None
+
+A page of the agent, ready for a frame that keeps it apart.
+```
+
+### PageError
+
+```text
+PageError: class
+
+A page of the agent cannot be shown, or it asked for what it may not have.
 ```
 
 ### ScriptedAgent
@@ -852,7 +897,7 @@ Example:
 ### WebChannel
 
 ```text
-WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None, labels: Labels | None = None, draw_actions: Callable[[MessageItem], None] | None = None, on_retry: Callable[[], Any] | None = None, tool_groups: Callable[[], list[ToolGroup]] | None = None, on_edit: Callable[[MessageItem, str], Any] | None = None) -> None
+WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None, labels: Labels | None = None, draw_actions: Callable[[MessageItem], None] | None = None, on_retry: Callable[[], Any] | None = None, tool_groups: Callable[[], list[ToolGroup]] | None = None, on_edit: Callable[[MessageItem, str], Any] | None = None, draw_page: Callable[[ActivityItem], bool] | None = None) -> None
 
 Draws the items of a chat into the current place of a NiceGUI page.
 
@@ -866,6 +911,8 @@ Args:
     on_retry: Called when the user wants a broken run to start again.
     tool_groups: Returns the tool calls that are shown as one line.
     on_edit: Called with a message of the user and its new text.
+    draw_page: Draws a page of the agent, and returns False for another activity.
+        Without it, a card shows the text beside the page.
 
 Members:
     start() -> None: Draw the empty list of items at the current place of the page.
@@ -882,7 +929,7 @@ Members:
 ### chat
 
 ```text
-chat(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, inspector: bool = False, theme: Theme | None = None, brand: Brand | None = None, voice: Voice | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
+chat(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False, theme: Theme | None = None, brand: Brand | None = None, voice: Voice | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
 
 Put a chat with an agent into the current place of a NiceGUI page.
 
@@ -929,6 +976,8 @@ Args:
     commands: What the user can start with a slash in the message box.
     a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
         cannot.
+    apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
+        them apart. Without it, their text.
     inspector: Whether to show a button that opens the events, the tools and the
         state of the agent. Leave it out where others use the chat.
     theme: Colours, fonts and corners of the chat.
@@ -968,7 +1017,7 @@ Returns:
 ### run
 
 ```text
-run(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: Callable[[], Any] | None = None, attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, inspector: bool = False, theme: Theme | None = None, brand: Brand | None = None, voice: Voice | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
+run(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: Callable[[], Any] | None = None, attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False, theme: Theme | None = None, brand: Brand | None = None, voice: Voice | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
 
 Serve a chat with an agent as a web app, until the program is stopped.
 
@@ -1015,6 +1064,8 @@ Args:
     commands: What the user can start with a slash in the message box.
     a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
         cannot.
+    apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
+        them apart. Without it, their text.
     inspector: Whether to show a button that opens the events, the tools and the
         state of the agent. Leave it out where others use the chat.
     theme: Colours, fonts and corners of the chat.

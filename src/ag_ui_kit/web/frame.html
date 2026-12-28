@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Page</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+      iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      // Stands between a chat and a page of its agent. The server sends this document with a
+      // content policy, which the frame inside takes over and which also stops that frame from
+      // going to another address. Neither has an origin, so neither reaches the chat.
+      (() => {
+        const FLAGS = "allow-scripts allow-forms";
+        const OWN = "ui/notifications/sandbox-";
+        const MOST_IN_A_SECOND = 200;
+        const LONGEST = 1_000_000;
+        // The origin of the address, although this document has none
+        const host = location.origin;
+        if (parent === window || self.origin !== "null") return;
+
+        let view = null;
+        let loads = 0;
+        let since = 0;
+        let count = 0;
+        const tell = (method) => parent.postMessage({ jsonrpc: "2.0", method: OWN + method }, host);
+        const close = () => {
+          view.remove();
+          view = null;
+          tell("closed");
+        };
+        const open = (html) => {
+          view = document.createElement("iframe");
+          view.setAttribute("sandbox", FLAGS);
+          view.title = document.title;
+          // A second document in the frame is one that the page has gone to
+          view.addEventListener("load", () => ++loads > 1 && view && close());
+          view.srcdoc = html;
+          document.body.append(view);
+        };
+
+        addEventListener("message", (event) => {
+          const { data, source } = event;
+          if (source === parent && event.origin === host) {
+            // A frame has a ground of its own when its mode is another than that around it
+            const theme = data?.params?.theme;
+            if (theme) document.documentElement.style.colorScheme = theme;
+            if (data?.method !== `${OWN}resource-ready`) view?.contentWindow.postMessage(data, "*");
+            else if (!loads && !view) open(data.params.html);
+            return;
+          }
+          if (!view || source !== view.contentWindow) return;
+          const now = performance.now();
+          if (now - since > 1000) [since, count] = [now, 0];
+          count += 1;
+          if (count > MOST_IN_A_SECOND) return close();
+          let text = "";
+          try {
+            text = JSON.stringify(data) ?? "";
+          } catch {
+            return;
+          }
+          if (text.length > LONGEST || !text.startsWith("{")) return;
+          const message = JSON.parse(text);
+          if (message.jsonrpc !== "2.0" || String(message.method).startsWith(OWN)) return;
+          parent.postMessage(message, host);
+        });
+        tell("proxy-ready");
+      })();
+    </script>
+  </body>
+</html>

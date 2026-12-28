@@ -822,7 +822,7 @@ class _Drawing:
         )
         if _PICTURE_DATA.fullmatch(url):
             return [Image(url=url, alt=alt)]
-        address = _web_address(url)
+        address = web_address(url)
         if address and urlsplit(address).hostname in self._options.picture_hosts:
             return [Image(url=address, alt=alt)]
         is_small = component.get("variant") in ("icon", "avatar", "smallFeature")
@@ -833,7 +833,7 @@ class _Drawing:
 
     def _media(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         """Draw a link to a film or a sound, which plays outside the chat."""
-        url = _web_address(self._text(component, "url", scope).strip())
+        url = web_address(self._text(component, "url", scope).strip())
         label = self._text(component, "description", scope) or self._spoken(
             component, scope
         )
@@ -922,7 +922,7 @@ class _Drawing:
         if isinstance(call, dict) and call.get("@call", call.get("call")) == "openUrl":
             arguments = call.get("args")
             url = arguments.get("url") if isinstance(arguments, dict) else None
-            address = _web_address(self._values.text(url, scope).strip())
+            address = web_address(self._values.text(url, scope).strip())
             return _link(label or address, address)
         return [Text(text=label, style="muted")] if label else []
 
@@ -1225,11 +1225,17 @@ def _divided(groups: list[list[Any]]) -> list[Any]:
     return widgets
 
 
-def _web_address(url: str) -> str:
+def web_address(url: str) -> str:
     """Return an address that is safe to show as a link, or an empty text.
 
     The rules are those of the proposal for A2UI: no other scheme than http and https, no
     name or password before the server, and no sign that a browser reads in its own way.
+
+    Args:
+        url: The address, as the agent wrote it.
+
+    Returns:
+        The address, or an empty text for any other.
     """
     if len(url) > 2000 or not url.isprintable() or re.search(r"[\s\\]", url):
         return ""

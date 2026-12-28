@@ -17,6 +17,7 @@ from ag_ui_kit.channels import Delivery, Interaction
 from ag_ui_kit.client import (
     A2UI,
     Agent,
+    Apps,
     Attachment,
     AttachmentError,
     Attachments,
@@ -28,7 +29,7 @@ from ag_ui_kit.client import (
     NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
-from ag_ui_kit.client.items import MessageItem, WaitingMessage
+from ag_ui_kit.client.items import ActivityItem, MessageItem, WaitingMessage
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.session import (
     ActionHandler,
@@ -45,6 +46,7 @@ from ag_ui_kit.web.elements import focus, icon_button, style_menu, switch
 from ag_ui_kit.web.files import Files
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.inspector import InspectorPanel
+from ag_ui_kit.web.pages import PageView
 from ag_ui_kit.web.theme import Theme, load_styles
 from ag_ui_kit.web.voice import Voice, VoiceControl
 from ag_ui_kit.web.waiting import Waiting
@@ -84,6 +86,7 @@ def run(
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
     a2ui: A2UI | None = None,
+    apps: Apps | None = None,
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
@@ -138,6 +141,8 @@ def run(
         commands: What the user can start with a slash in the message box.
         a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
             cannot.
+        apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
+            them apart. Without it, their text.
         inspector: Whether to show a button that opens the events, the tools and the
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
@@ -174,6 +179,7 @@ def run(
         "attachments": attachments,
         "commands": tuple(commands),
         "a2ui": a2ui,
+        "apps": apps,
         "inspector": inspector,
     }
 
@@ -232,6 +238,7 @@ def chat(
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
     a2ui: A2UI | None = None,
+    apps: Apps | None = None,
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
@@ -285,6 +292,8 @@ def chat(
         commands: What the user can start with a slash in the message box.
         a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
             cannot.
+        apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
+            them apart. Without it, their text.
         inspector: Whether to show a button that opens the events, the tools and the
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
@@ -328,6 +337,7 @@ def chat(
         attachments=attachments,
         commands=commands,
         a2ui=a2ui,
+        apps=apps,
         inspector=inspector,
     )
     if layout not in ("inline", "sidebar", "popup"):
@@ -371,6 +381,7 @@ class _Chat:
             on_retry=lambda: self._do(session.retry()),
             tool_groups=session.tool_groups,
             on_edit=lambda item, text: self._do(session.edit(item.id, text)),
+            draw_page=self._draw_page,
         )
         self._delivery = Delivery(session, channel)
         self._title: ui.label | None = None
@@ -520,6 +531,13 @@ class _Chat:
             )
             button.classes("agk-button agk-button-quiet agk-message-action")
             button.props("no-caps unelevated")
+
+    def _draw_page(self, item: ActivityItem) -> bool:
+        """Draw an activity as a page of the agent, if it is one."""
+        if not self._session.is_page(item):
+            return False
+        PageView(self._session, item)
+        return True
 
     def _rate(self, message_id: str, rating: Literal["up", "down"] | None) -> None:
         """Keep a rating, or take it back."""

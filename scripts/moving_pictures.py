@@ -160,13 +160,21 @@ class Dropped:
 
 
 @dataclass(frozen=True)
+class Inside:
+    """A point in the page of an agent, whose frame lets no script look for a button."""
+
+    x: int
+    y: int
+
+
+@dataclass(frozen=True)
 class WebScene:
     """A chat in the browser, and the buttons that a user presses in it."""
 
     chat: Callable[[], tuple[Any, dict[str, Any]]]
     # A text is the button to press. After `during`, the next step does not wait for the
     # answer.
-    presses: tuple[str | Typed | Filled | Dropped, ...]
+    presses: tuple[str | Typed | Filled | Dropped | Inside, ...]
     height: int
     width: int = WIDTH
     during: str = ""
@@ -277,6 +285,18 @@ def _agent_interfaces() -> tuple[Any, dict[str, Any]]:
         "title": "Shop Assistant",
         "suggestions": ["I want to return order 1042."],
         "a2ui": module.interfaces,
+    }
+    return module.agent, options
+
+
+def _agent_pages() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    module = example("agent-pages")
+    options = {
+        "title": "Shop Assistant",
+        "suggestions": ["Where is order 1042?"],
+        "apps": module.apps,
     }
     return module.agent, options
 
@@ -413,6 +433,11 @@ WEB = {
         ),
         760,
     ),
+    "agent-pages": WebScene(
+        _agent_pages,
+        ("Where is order 1042?", Inside(50, 118), Inside(180, 118), "Send"),
+        620,
+    ),
     "inspector": WebScene(
         _inspector,
         ("Which orders are late?", "Inspector", "Cancel order 1042."),
@@ -484,22 +509,32 @@ _FIND = """
         && b.getClientRects().length);
 """
 # A ring grows on the button, so that the reader sees what is pressed
-_POINT = f"""(() => {{ {_FIND}
+_RING = """const mark = (x, y) => {
+      const ring = document.createElement("div");
+      ring.id = "pressed";
+      ring.style.cssText = `position:fixed;z-index:9999;width:28px;height:28px;
+        border-radius:50%%;background:#f59e0b66;border:2px solid #b45309;
+        box-shadow:0 0 0 2px #fff;pointer-events:none;left:${x - 14}px;top:${y - 14}px`;
+      document.body.append(ring);
+    };"""
+_POINT = f"""(() => {{ {_FIND} {_RING}
     if (!button) return false;
     const box = button.getBoundingClientRect();
-    const ring = document.createElement("div");
-    ring.id = "pressed";
-    ring.style.cssText = `position:fixed;z-index:9999;width:28px;height:28px;
-      border-radius:50%%;background:#f59e0b66;border:2px solid #b45309;
-      box-shadow:0 0 0 2px #fff;
-      left:${{box.x + Math.min(box.width / 2, 120) - 14}}px;
-      top:${{box.y + box.height / 2 - 14}}px`;
-    document.body.append(ring);
+    mark(box.x + Math.min(box.width / 2, 120), box.y + box.height / 2);
     return [box.x + box.width / 2, box.y + box.height / 2];
 }})()"""
 _PRESS = f"""(() => {{ {_FIND}
     document.getElementById("pressed").remove();
     button.click();
+}})()"""
+# A point in the last page of an agent
+_INSIDE = f"""(() => {{ {_RING}
+    const frame = [...document.querySelectorAll(".agk-app iframe")].at(-1);
+    if (!frame) return false;
+    const box = frame.getBoundingClientRect();
+    const place = [box.x + %d, box.y + %d];
+    mark(...place);
+    return place;
 }})()"""
 # The box of a message that is being changed, or the message box
 _FOCUS = """(() => {
@@ -629,6 +664,8 @@ async def browser(width: int, height: int) -> AsyncIterator[Browser]:
                 "--autoplay-policy=no-user-gesture-required",
                 "--no-first-run",
                 "--hide-scrollbars",
+                # A frame in a process of its own does not follow the override below
+                f"--force-device-scale-factor={SCALE}",
                 f"--remote-debugging-port={_CHROME_PORT}",
                 f"--user-data-dir={profile}",
                 "about:blank",
@@ -718,6 +755,20 @@ async def _drop(page: Browser, file: Path) -> None:
         await asyncio.sleep(pause)
 
 
+async def _click(page: Browser, point: Inside) -> None:
+    """Show a ring on a point in the page of an agent, and click there."""
+    place = await page.run(_INSIDE % (point.x, point.y))
+    if not place:
+        raise RuntimeError("the chat shows no page of the agent")
+    x, y = place
+    await asyncio.sleep(0.6)
+    await page.run("document.getElementById('pressed').remove()")
+    for kind in ("mousePressed", "mouseReleased"):
+        await page.call(
+            "Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1
+        )
+
+
 async def record_web(subject: str) -> list[Frame]:
     """
     Press the buttons of a scene, and take pictures until the agent has answered.
@@ -759,6 +810,8 @@ async def record_web(subject: str) -> list[Frame]:
                     await _fill(page, step.label, step.text)
                 elif isinstance(step, Dropped):
                     await _drop(page, step.file)
+                elif isinstance(step, Inside):
+                    await _click(page, step)
                 else:
                     await _press(page, step)
                 await asyncio.sleep(0.5)

@@ -9,6 +9,7 @@ Each guide does one task on the Shop Assistant, an agent that lists the orders o
 | [Shared State](shared-state.md) | a table that changes as the agent works |
 | [Approvals](approvals.md) | a question that the user answers before the agent acts |
 | [Interfaces Made by the Agent](agent-interfaces.md) | a form that the agent describes and the user sends |
+| [Pages of the Agent](agent-pages.md) | the page of an MCP server, in a frame of its own |
 | [Front-End Tools](front-end-tools.md) | a Python function of the interface that the agent calls |
 | [Conversations](conversations.md) | a list of earlier conversations, kept in a file for each user |
 | [Several Agents](several-agents.md) | a choice of agents, and the work of sub-agents under their names |

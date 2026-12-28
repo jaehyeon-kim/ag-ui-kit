@@ -12,6 +12,7 @@
 | `user` | `None` | a function that names the user, who then sees only their own conversations |
 | `attachments` | `None` | the files that a message may have, as [Attachments](attachments.md) shows |
 | `a2ui` | `None` | interfaces that the agent draws, as [Interfaces Made by the Agent](agent-interfaces.md) shows |
+| `apps` | `None` | pages that the agent brings along, as [Pages of the Agent](agent-pages.md) shows |
 | `inspector` | `False` | a panel with the events of the agent, as [Inspector](inspector.md) shows |
 | `voice` | `None` | a microphone, and answers read aloud, as [Speak and Listen](#speak-and-listen) shows |
 | `commands` | `()` | commands after a slash, as [Commands and Suggestions](#commands-and-suggestions) shows |

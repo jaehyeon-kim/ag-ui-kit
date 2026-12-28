@@ -14,6 +14,7 @@ from nicegui.events import ValueChangeEventArguments
 
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Interaction
 from ag_ui_kit.client.items import (
+    ActivityItem,
     ApprovalItem,
     Item,
     MessageItem,
@@ -117,6 +118,7 @@ class WebChannel(Channel):
         on_retry: Callable[[], Any] | None = None,
         tool_groups: Callable[[], list[ToolGroup]] | None = None,
         on_edit: Callable[[MessageItem, str], Any] | None = None,
+        draw_page: Callable[[ActivityItem], bool] | None = None,
     ) -> None:
         """Prepare the channel. `start` draws it.
 
@@ -130,6 +132,8 @@ class WebChannel(Channel):
             on_retry: Called when the user wants a broken run to start again.
             tool_groups: Returns the tool calls that are shown as one line.
             on_edit: Called with a message of the user and its new text.
+            draw_page: Draws a page of the agent, and returns False for another activity.
+                Without it, a card shows the text beside the page.
         """
         self._components = components or ComponentRegistry()
         self._on_interaction = on_interaction
@@ -139,6 +143,7 @@ class WebChannel(Channel):
         self._on_retry = on_retry
         self._tool_groups = tool_groups
         self._on_edit = on_edit
+        self._draw_page = draw_page
         # By the id of a tool call, and by that of the first call of a group
         self._tools: dict[str, _View] = {}
         self._groups: dict[str, _Group] = {}
@@ -313,8 +318,9 @@ class WebChannel(Channel):
     def _draw(self, view: _View, item: Item) -> None:
         """Draw an item into its view."""
         native = self._components.find(item.kind, item.name) is not None
+        is_whole = native or isinstance(item, ActivityItem)
         # The session changes an item in place, so what is compared has to be a copy
-        look = copy.deepcopy((_line(item), item.card, item.data if native else None))
+        look = copy.deepcopy((_line(item), item.card, item.data if is_whole else None))
         if view.drawn == look:
             return
         view.drawn = look
@@ -343,6 +349,12 @@ class WebChannel(Channel):
                 return
             if isinstance(item, ToolItem):
                 _draw_tool(item, self._labels)
+            if (
+                isinstance(item, ActivityItem)
+                and self._draw_page is not None
+                and self._draw_page(item)
+            ):
+                return
             if native and self._draw_component(item):
                 if isinstance(item, ApprovalItem):
                     self._draw_card(item, item.controls)

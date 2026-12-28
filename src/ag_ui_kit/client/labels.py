@@ -204,6 +204,19 @@ class Labels:
     interface_failed: str = "The agent could not draw its interface."
     interface_refused: str = "This interface of the agent is not shown: {reason}."
 
+    # A page of the agent
+    page: str = "Page"
+    """The title of a page that has none."""
+    page_note: str = "Made by the agent"
+    """Stands beside the title, so that nobody takes the page for a part of the chat."""
+    page_loading: str = "Loading the page"
+    page_failed: str = "This page cannot be shown: {reason}."
+    page_closed: str = "The page was closed, because it tried to leave its frame or sent too many messages."
+    page_open_link: str = "The page wants to open this address:"
+    page_send: str = "The page wants to send this message for you:"
+    open_link: str = "Open"
+    page_not_shown: str = "A page that only the web chat shows."
+
     # The conversations that the chat keeps
     conversations: str = "Conversations"
     """The title of the list, and the name of the button that shows it."""

@@ -70,6 +70,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/conversations/users.py",
         "docs/snippets/attachments/example.py",
         "docs/snippets/agent-interfaces/example.py",
+        "docs/snippets/agent-pages/example.py",
         "docs/snippets/inspector/example.py",
         "docs/snippets/several-agents/example.py",
         "docs/snippets/several-agents/headers.py",
@@ -134,6 +135,23 @@ async def test_an_interface_made_by_the_agent():
             Interaction(item_id=form.id, widget_id=send, values=values)
         )
         assert session.items[-1].text.startswith("Thank you.")
+
+
+@pytest.mark.parametrize("name", ["example", "agent"])
+async def test_the_page_of_an_mcp_server(name):
+    """Both agents show the page, which reads the server and calls its tool."""
+    module = example("agent-pages", name)
+    agent = served(module) if name == "agent" else module.agent
+    session = ChatSession(agent, apps=example("agent-pages").apps)
+    await session.send("Where is order 1042?")
+    (item,) = (item for item in session.items if session.is_page(item))
+    page = await session.open_page(item)
+    assert page.is_app
+    assert "ui/initialize" in page.html
+    assert page.arguments == {"order": 1042}
+    assert page.result["structuredContent"]["place"]
+    result = await session.call_page_tool(item, "track_parcel", {"order": 1042})
+    assert result["structuredContent"]["step"] > 1
 
 
 def test_the_inspector_saves_the_events(tmp_path):

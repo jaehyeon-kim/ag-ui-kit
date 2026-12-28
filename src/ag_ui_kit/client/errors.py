@@ -25,6 +25,10 @@ class AttachmentError(NotSentError):
     """A file cannot be sent. The message is a sentence for the user."""
 
 
+class PageError(AgUiKitError):
+    """A page of the agent cannot be shown, or it asked for what it may not have."""
+
+
 class StoreError(AgUiKitError):
     """The file of conversations cannot be used, or it has no such conversation."""
 

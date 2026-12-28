@@ -2,6 +2,7 @@
 
 from ag_ui_kit.client.a2ui import A2UI
 from ag_ui_kit.client.agent import Agent, HttpAgent
+from ag_ui_kit.client.apps import AppRequest, Apps, Page
 from ag_ui_kit.client.attachments import Attachments
 from ag_ui_kit.client.check import check_stream
 from ag_ui_kit.client.commands import Command
@@ -12,6 +13,7 @@ from ag_ui_kit.client.errors import (
     ChatBusyError,
     MissingExtraError,
     NotSentError,
+    PageError,
     StoreError,
     StreamError,
 )
@@ -28,6 +30,8 @@ __all__ = [
     "AgUiKitError",
     "Agent",
     "AgentError",
+    "AppRequest",
+    "Apps",
     "Attachment",
     "AttachmentError",
     "Attachments",
@@ -43,6 +47,8 @@ __all__ = [
     "Labels",
     "MissingExtraError",
     "NotSentError",
+    "Page",
+    "PageError",
     "ScriptedAgent",
     "StoreError",
     "StreamError",

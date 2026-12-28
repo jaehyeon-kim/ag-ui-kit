@@ -22,6 +22,12 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.A2UI
 
+::: ag_ui_kit.Apps
+
+::: ag_ui_kit.AppRequest
+
+::: ag_ui_kit.Page
+
 ::: ag_ui_kit.Command
 
 ::: ag_ui_kit.Labels
@@ -167,5 +173,7 @@ The steps of a `ScriptedAgent`, for tests.
 ::: ag_ui_kit.NotSentError
 
 ::: ag_ui_kit.AttachmentError
+
+::: ag_ui_kit.PageError
 
 ::: ag_ui_kit.MissingExtraError

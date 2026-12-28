@@ -81,6 +81,12 @@ With `a2ui=A2UI()`, the chat draws what a tool of the agent returns under the ke
 
 A card of the application stays the better choice for data that the application knows how to show.
 
+## Pages of the Agent
+
+With `apps=Apps(request=function)`, the web chat shows MCP Apps, which are pages that a tool of an MCP server names. The function takes an `AppRequest` with `method`, `params` and `server_id`, asks the server with the client of the package `mcp`, and returns the result. In Python, the tool of the agent sends the page as an activity of the type `mcp-apps` with `resourceUri`, `serverId`, `toolInput` and `result`. An activity of the type `html` with `title`, `html` and `text` shows HTML of the agent, and `Apps(tool=True)` offers the model a tool for it.
+
+A page is code that nobody has checked. It runs in a frame without access to the chat, and it reaches no server and calls no tool on its own. `allowed_servers=["https://api.example.com"]` and `allowed_tools=["track_parcel"]` open them. Name only tools that read, because a page calls them without a question. The terminal shows the text in place of the page.
+
 ## Options of the Chat
 
 `web.run`, `web.chat`, `terminal.run` and `terminal.ChatApp` take the same options:
@@ -93,6 +99,7 @@ A card of the application stays the better choice for data that the application 
 | `commands` | `Command("late", "Ask for the late orders", function)`, listed after a slash; `function(argument, session)` returns the text to send, or None |
 | `attachments` | `Attachments(types=["image/*"], max_size=2_000_000, max_count=3)`, which lets the user send files; without it, none |
 | `a2ui` | `A2UI()`, which draws the interfaces that the agent describes; without it, none |
+| `apps` | `Apps()`, which shows pages that the agent brings along; without it, none |
 | `inspector` | `True` for a panel with the events, the tools and the state of the agent, while you build it; its file passes to `ag-ui-kit check` |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
 | `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process |

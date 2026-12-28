@@ -67,9 +67,11 @@ from ag_ui.core import (
 )
 
 from ag_ui_kit.client import a2ui as interfaces
+from ag_ui_kit.client import apps as pages
 from ag_ui_kit.client.a2ui import A2UI, Interfaces
 from ag_ui_kit.client.a2ui_values import InterfaceError
 from ag_ui_kit.client.agent import Agent, HttpAgent
+from ag_ui_kit.client.apps import Apps, Page
 from ag_ui_kit.client.attachments import (
     Attachments,
     files_in,
@@ -85,6 +87,7 @@ from ag_ui_kit.client.errors import (
     AttachmentError,
     ChatBusyError,
     NotSentError,
+    PageError,
     StoreError,
     StreamError,
 )
@@ -122,6 +125,7 @@ from ag_ui_kit.client.store import Conversation, ConversationStore, short_title
 from ag_ui_kit.client.tools import FrontendTool, as_text, parse_arguments, parse_result
 from ag_ui_kit.config import (
     DEFAULT_TITLE,
+    MAX_PAGE_SIZE,
     MAX_SUBAGENT_DEPTH,
     MAX_TOOL_ROUNDS,
     PROTOCOL_VERSION,
@@ -259,6 +263,7 @@ class ChatSession:
         attachments: Attachments | None = None,
         commands: Iterable[Command] = (),
         a2ui: A2UI | None = None,
+        apps: Apps | None = None,
         inspector: bool = False,
     ) -> None:
         """Prepare a conversation. Nothing is sent before the first message.
@@ -296,6 +301,8 @@ class ChatSession:
             commands: What the user can start with a slash in the message box.
             a2ui: Lets the agent draw interfaces such as forms and tables. Without it, what
                 the agent sends for them is shown as any other activity or result.
+            apps: Shows pages of the agent, which are MCP Apps or HTML. Without it, what the
+                agent sends for them is shown as any other activity.
             inspector: Whether to keep the events of the last runs, and to show them with
                 the tools and the state. It is for the one who builds the agent.
 
@@ -339,9 +346,21 @@ class ChatSession:
                     f"two front-end tools are named {interfaces.TOOL_NAME!r}"
                 )
             self._tools[interfaces.TOOL_NAME] = self._drawing_tool()
+        # The tools of the kit itself, whose calls are hidden below what they show
+        self._drawing = {
+            name
+            for name, option in ((interfaces.TOOL_NAME, a2ui), (pages.TOOL_NAME, apps))
+            if option is not None and option.tool
+        }
         # The interfaces by the item that shows them, and those of the present turn
         self._interfaces: dict[str, Interfaces] = {}
         self._painted: list[str] = []
+        self.apps = apps
+        """Which pages of the agent are shown, or None for none."""
+        if apps is not None and apps.tool:
+            if pages.TOOL_NAME in self._tools:
+                raise ValueError(f"two front-end tools are named {pages.TOOL_NAME!r}")
+            self._tools[pages.TOOL_NAME] = self._page_tool()
         self.inspector = Inspector() if inspector else None
         """The events of the last runs, or None when nobody asked for them."""
         self._commands = by_name(commands)
@@ -1373,7 +1392,7 @@ class ChatSession:
         try:
             result = await tool.run(parse_arguments(call.function.arguments))
             text = as_text(result)
-            if call.function.name == interfaces.TOOL_NAME and self.a2ui is not None:
+            if tool.name in self._drawing:
                 await self._hide_drawing_call(call.id)
         except Exception as error:  # noqa: BLE001
             # The agent can correct its arguments when it learns what was wrong
@@ -1713,6 +1732,9 @@ class ChatSession:
             return
         if isinstance(item, ActivityItem) and self._is_interface(item):
             self._read_interface(item, item.data, is_saved=True)
+            return
+        if isinstance(item, ActivityItem) and self.is_page(item):
+            item.card = pages.card_of(item, self.labels)
             return
         try:
             item.card = self._draw(item)
@@ -2056,6 +2078,10 @@ class ChatSession:
             self._read_interface(item, message.content)
             await self._show_interface(item)
             return
+        if self.is_page(item):
+            item.card = pages.card_of(item, self.labels)
+            await (self._add(item) if new else self._change(item))
+            return
         await self._set_card(item)
         if item.card is None:
             item.card = _activity_card(item)
@@ -2256,6 +2282,88 @@ class ChatSession:
             return
         await self._post(action.text, (), pressed=action)
         await self._send_waiting()
+
+    # Pages of the agent
+
+    def is_page(self, item: Item) -> bool:
+        """Tell whether an item holds a page of the agent that the application allows.
+
+        Args:
+            item: The item.
+
+        Returns:
+            True for an MCP app or HTML, when `apps` is given and the application draws such
+            an activity with no function of its own. The card of the item then holds the text
+            for a channel that shows no pages.
+        """
+        return (
+            self.apps is not None
+            and isinstance(item, ActivityItem)
+            and item.name in (pages.APP, pages.HTML)
+            and self.cards.find("activity", item.name) is None
+            and self.components.find("activity", item.name) is None
+        )
+
+    async def open_page(self, item: Item) -> Page:
+        """Get the page of an item, for a frame that keeps it apart from everything else.
+
+        Args:
+            item: An item for which `is_page` is true.
+
+        Returns:
+            The page, with the servers that it may reach.
+
+        Raises:
+            PageError: There is no page, or it breaks a limit.
+            AgUiKitError: The agent cannot be reached.
+        """
+        if self.apps is None or not isinstance(item, ActivityItem):
+            raise PageError("the application shows no pages")
+        return await pages.read_page(
+            item, self.apps, self.labels, self.agent, self.thread_id
+        )
+
+    async def call_page_tool(
+        self, item: Item, name: Any, arguments: Any
+    ) -> dict[str, Any]:
+        """Call a tool of the MCP server for an app that the chat shows.
+
+        Args:
+            item: The item of the app.
+            name: The tool, as the app named it.
+            arguments: The arguments, as the app gave them.
+
+        Returns:
+            The result, as MCP describes it.
+
+        Raises:
+            PageError: `allowed_tools` does not name the tool, or the server failed.
+            AgUiKitError: The agent cannot be reached.
+        """
+        if self.apps is None or not isinstance(item, ActivityItem):
+            raise PageError("the application shows no pages")
+        return await pages.call_tool(
+            item, name, arguments, self.apps, self.agent, self.thread_id
+        )
+
+    def _page_tool(self) -> FrontendTool:
+        """Make the tool with which any agent can show HTML."""
+
+        async def show_html(title: str, html: str, text: str = "") -> dict[str, str]:
+            if len(html) > MAX_PAGE_SIZE or not html.strip():
+                raise PageError(
+                    f"html has {len(html)} characters. Write 1 to {MAX_PAGE_SIZE}"
+                )
+            item = ActivityItem(
+                id=self._free_id(f"{pages.HTML}-{uuid4()}"),
+                name=pages.HTML,
+                data={"title": title, "html": html, "text": text},
+            )
+            item.card = pages.card_of(item, self.labels)
+            await self._add(item)
+            return {"status": "shown"}
+
+        return FrontendTool(show_html, description=pages.TOOL_DESCRIPTION)
 
     async def _show_messages(self) -> None:
         """Bring the items in line with messages the agent restated as a whole."""
