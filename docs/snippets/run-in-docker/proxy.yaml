@@ -1,0 +1,11 @@
+services:
+  chat:
+    environment:
+      # Whose X-Forwarded-Proto and X-Forwarded-For the chat believes
+      FORWARDED_ALLOW_IPS: 172.30.0.0/24
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

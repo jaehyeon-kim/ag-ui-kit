@@ -16,9 +16,8 @@ from examples.shop_assistant import agent as shop
 
 GUIDE = (REPO / "docs" / "guides" / "run-in-docker.md").read_text()
 IMAGE = (REPO / "docker" / "Dockerfile").read_text()
-COMPOSE = yaml.safe_load(
-    (REPO / "docs" / "snippets" / "run-in-docker" / "compose.yaml").read_text()
-)
+FILES = REPO / "docs" / "snippets" / "run-in-docker"
+COMPOSE = yaml.safe_load((FILES / "compose.yaml").read_text())
 serve_shop = load("serve_shop", REPO / "docker" / "serve_shop.py")
 
 
@@ -60,6 +59,40 @@ def test_only_the_compose_file_allows_no_login():
     assert chat["environment"]["AG_UI_KIT_ALLOW_NO_LOGIN"] == "true"
     assert chat["ports"] == ["127.0.0.1:8080:8080"]
     assert "ports" not in COMPOSE["services"]["shop-assistant"]
+
+
+def test_the_guide_combines_whole_files():
+    """Each block is a file of its own, because a second `services` in one is refused.
+    `scripts/check_image.py` gives the same `.env` to Compose."""
+    shown = set(re.findall(r'title="docs/snippets/run-in-docker/([\w.]+)', GUIDE))
+    assert shown == {file.name for file in FILES.iterdir()}
+    assert "compose.override.yaml" not in GUIDE
+    for name in shown - {"compose.yaml"}:
+        assert f"Save this file as `{name}`" in GUIDE
+    lines = re.findall(r"^COMPOSE_FILE=(.+)$", GUIDE, re.MULTILINE)
+    assert len(lines) == GUIDE.count("\nCOMPOSE_PATH_SEPARATOR=,\n") == 2
+    for line in lines:
+        first, *others = line.split(",")
+        assert first == "compose.yaml"
+        assert set(others) <= shown
+
+
+def test_the_guide_quotes_each_secret():
+    """Compose would change a password with a dollar or a number sign."""
+    secrets = re.findall(
+        r"^(?:AGENT_TOKEN|AG_UI_KIT_PASSWORD)=(.*)$", GUIDE, re.MULTILINE
+    )
+    assert len(secrets) == 2
+    assert all(re.fullmatch("'[^']+'", secret) for secret in secrets)
+
+
+def test_the_chat_trusts_the_network_of_the_guide_only():
+    """The image itself trusts nobody who says that a request came over HTTPS."""
+    assert "FORWARDED_ALLOW_IPS" not in IMAGE
+    proxy = yaml.safe_load((FILES / "proxy.yaml").read_text())
+    (network,) = proxy["networks"]["default"]["ipam"]["config"]
+    trusted = proxy["services"]["chat"]["environment"]["FORWARDED_ALLOW_IPS"]
+    assert trusted == network["subnet"]
 
 
 async def test_the_example_agent_says_which_setting_is_missing(monkeypatch):

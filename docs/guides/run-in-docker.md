@@ -65,7 +65,7 @@ Without `LLM_MODEL`, the chat works too, and the agent answers which setting is 
 
 On Linux, a program on your computer that listens on `127.0.0.1` cannot be reached from a container. Let the agent listen on the address of the Docker bridge, which is `172.17.0.1` unless you changed it. Docker Desktop needs no change.
 
-When the agent needs a token, `AG_UI_KIT_HEADERS` holds the headers of every request to it, one `Name: value` in a line. Save this file as `compose.override.yaml` beside `compose.yaml`, because Compose reads it too, and put `AGENT_TOKEN` into `.env`:
+When the agent needs a token, `AG_UI_KIT_HEADERS` holds the headers of every request to it, one `Name: value` in a line. Save this file as `headers.yaml` beside `compose.yaml`:
 
 ```yaml title="docs/snippets/run-in-docker/headers.yaml"
 services:
@@ -76,9 +76,19 @@ services:
         X-Client: ag-ui-kit
 ```
 
+Then put the token into `.env`, and name both files there, so that Compose reads them together:
+
+```bash
+COMPOSE_PATH_SEPARATOR=,
+COMPOSE_FILE=compose.yaml,headers.yaml
+AGENT_TOKEN='your token'
+```
+
+Keep the single quotes around a token or a password. Without them, Compose takes `$` for the start of a variable, and a space with `#` for the start of a comment.
+
 `docker inspect` shows the variables of a container. To keep a token out of them, put the same lines into a file, give it to the container as a secret as [Ask for a Login](#ask-for-a-login) does with `users.txt`, and set `AG_UI_KIT_HEADERS_FILE` to `/run/secrets/` and its name.
 
-The headers are the same for every user of the chat. No page, error or log of the chat shows their values, and the chat hides one that the agent repeats in an error. It does not change the answers of the agent. Use an address with `https://` for an agent on another computer, because `http://` sends the token in plain text.
+The headers are the same for every user of the chat. No page, error or log of the chat shows a token or a password among them, and the chat hides one that the agent repeats in an error. That is the value of a name such as `Authorization`, `Cookie` or `X-Api-Key`, and a value that looks as if a program made it. An error names the address of the agent without its query. The chat does not change the answers of the agent. Use an address with `https://` for an agent on another computer, because `http://` sends the token in plain text.
 
 The chat starts without the agent. A message then gets the answer "cannot reach the agent", with the button **Try again**, which works as soon as the agent runs.
 
@@ -88,7 +98,7 @@ The chat shows results as text, and approvals with their arguments. Cards of you
 
 Inside a container, the chat has to listen on an address that others can reach. So it refuses to start without a login, unless `AG_UI_KIT_ALLOW_NO_LOGIN` says that this is what you want. The image never sets it. The first file of this page does, because its port is published on `127.0.0.1`, where only your computer reaches it. The other containers of the file can also open the chat.
 
-Before you publish the port for others, set a login. Add this to `compose.override.yaml`, and put `AG_UI_KIT_PASSWORD` into `.env`:
+Before you publish the port for others, set a login. Save this file as `login.yaml` beside `compose.yaml`:
 
 ```yaml title="docs/snippets/run-in-docker/login.yaml"
 services:
@@ -99,7 +109,15 @@ services:
       AG_UI_KIT_PASSWORD: ${AG_UI_KIT_PASSWORD:?is not set}
 ```
 
-For several people, write a file `users.txt` with a line `name:password` for each. This in `compose.override.yaml` gives it to the container as a secret:
+Name it in `.env` too, and put the password there. Leave out `headers.yaml` when your agent needs no token:
+
+```bash
+COMPOSE_PATH_SEPARATOR=,
+COMPOSE_FILE=compose.yaml,headers.yaml,login.yaml
+AG_UI_KIT_PASSWORD='your password'
+```
+
+For several people, write a file `users.txt` with a line `name:password` for each. Save this file as `users.yaml`, and name it in `COMPOSE_FILE` in place of `login.yaml`. It gives `users.txt` to the container as a secret:
 
 ```yaml title="docs/snippets/run-in-docker/users.yaml"
 services:
@@ -115,9 +133,27 @@ secrets:
     file: users.txt
 ```
 
-The user 1000 of the container has to be able to read the file. Each user sees only their own conversations. A login lasts seven days, until the user presses **Log out**, or until the container starts again.
+The user 1000 of the container has to be able to read the file. Each user sees only their own conversations. Conversations from before the login stay in the file, but no user sees them. A login lasts seven days, until the user presses **Log out**, or until the container starts again. After ten wrong passwords from one address within a minute, the chat takes no more from there for up to a minute.
 
-The chat speaks HTTP, so a password would cross a network in plain text. Put a proxy with HTTPS in front of it. The proxy has to pass on websockets and the header `Host`.
+The chat speaks HTTP, so a password would cross a network in plain text. Put a proxy with HTTPS in front of it, on the same computer or as a service of the same Compose file. The proxy has to pass on websockets and the header `Host`, and to set `X-Forwarded-Proto` and `X-Forwarded-For`.
+
+The chat believes the last two only from the addresses in the variable `FORWARDED_ALLOW_IPS`. With them, a browser sends its login only over HTTPS, and wrong passwords count for each visitor and not for the proxy. Save this file as `proxy.yaml`, and add it to `COMPOSE_FILE`. It gives the network of the containers a fixed range, and names that range:
+
+```yaml title="docs/snippets/run-in-docker/proxy.yaml"
+services:
+  chat:
+    environment:
+      # Whose X-Forwarded-Proto and X-Forwarded-For the chat believes
+      FORWARDED_ALLOW_IPS: 172.30.0.0/24
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+```
+
+When another network on your computer has this range already, choose another one, and write it in both places. Containers that run already have to go first, with `docker compose down`, because the network changes. Do not set `*`, because then every visitor could claim to be another one.
 
 ## Settings
 
@@ -156,7 +192,7 @@ docker compose down --volumes
 
 ## Serve Without Docker
 
-The same chat starts from a shell, with the extra `web`. On `127.0.0.1` it needs no login, and it keeps conversations only when you name a file:
+The same chat starts from a shell, with the extra `web`. On `127.0.0.1` it needs no login, and then answers only to the names of this computer, such as `localhost`. It keeps conversations only when you name a file:
 
 ```bash
 ag-ui-kit serve http://127.0.0.1:8000/ --title "Shop Assistant" --conversations chats.db
@@ -166,4 +202,4 @@ There is no option for the password or a header, because other users of the comp
 
 ## Runnable Example
 
-[`docs/snippets/run-in-docker/compose.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/compose.yaml) is the first file of this page. [`login.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/login.yaml) and [`users.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/users.yaml) add a login, and [`headers.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/headers.yaml) adds the token of an agent.
+[`docs/snippets/run-in-docker/compose.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/compose.yaml) is the first file of this page. [`login.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/login.yaml) and [`users.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/users.yaml) add a login, [`headers.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/headers.yaml) adds the token of an agent, and [`proxy.yaml`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/run-in-docker/proxy.yaml) trusts a proxy.

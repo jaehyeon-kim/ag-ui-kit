@@ -8,6 +8,7 @@ import logging
 import time
 from collections import Counter
 from collections.abc import (
+    AsyncIterator,
     Awaitable,
     Callable,
     Coroutine,
@@ -16,7 +17,12 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import (
+    AbstractContextManager,
+    asynccontextmanager,
+    contextmanager,
+    nullcontext,
+)
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -879,12 +885,13 @@ class ChatSession:
             rating: `up` for a good one, `down` for a bad one, None to take it back.
 
         Raises:
+            ChatBusyError: Another window has a run in this conversation.
             ValueError: No answer has this id.
         """
-        item = self._answer_of(message_id)
-        item.rating = rating
-        await self._change(item)
-        await self._save_small_change()
+        async with self._newest():
+            item = self._answer_of(message_id)
+            item.rating = rating
+            await self._change(item)
         if self.on_rating is not None:
             await _call(self.on_rating, item, self)
 
@@ -1752,6 +1759,29 @@ class ChatSession:
             return False
         self.status = "waiting"
         return True
+
+    @asynccontextmanager
+    async def _newest(self) -> AsyncIterator[None]:
+        """Read what another window added before a small change, and save the change."""
+        if self.status == "running" or not self._revision:
+            # A run saves it at its end, and before the first one there is no file
+            yield
+            return
+        before: Status = self.status
+        self.status, is_changed = "running", False
+        try:
+            self._hold()
+            is_changed = await self._catch_up()
+            yield
+            await self._save(as_copy=False)
+        finally:
+            self._release()
+            self.status = before
+            if is_changed:
+                await self._set_status("waiting" if self._open_approvals() else "idle")
+            elif self.waiting:
+                # A message that came meanwhile
+                await self._tell_status()
 
     async def _save_small_change(self) -> None:
         """Save what changed between two runs. A run that is going saves it at its end."""

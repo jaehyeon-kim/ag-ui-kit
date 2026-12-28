@@ -6,7 +6,7 @@ Each release has one section, with the newest first.
 
 - **A web chat from settings:** `ag-ui-kit serve` opens a page with the agent at an address. It has a login, keeps the conversations of each user apart, and sends a token to an agent that needs one. See [Serve Without Docker](../guides/run-in-docker.md#serve-without-docker).
 - **Docker image:** `ghcr.io/jaehyeon-kim/ag-ui-kit` holds this chat and an example agent, for amd64 and arm64. See [Run in Docker](../guides/run-in-docker.md).
-- **Headers stay hidden:** an error of `HttpAgent` no longer shows the value of a header when the agent repeats it.
+- **Secrets stay hidden:** an error of `HttpAgent` no longer shows the query of the agent's address, nor a token or a password of a header when the agent repeats it.
 
 ## 0.3.0
 

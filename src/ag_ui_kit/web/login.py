@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
+import ipaddress
 import mimetypes
 import secrets
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from html import escape
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
@@ -33,6 +35,15 @@ LIFETIME = 7 * 24 * 60 * 60
 """Seconds until a user has to log in again."""
 WRONG_LOGIN_WAIT = 0.5
 """Seconds before a wrong login is answered, which slows down a program that guesses."""
+WRONG_LOGIN_WINDOW = 60
+"""Seconds that a wrong password counts in the limits below."""
+MAX_WRONG_FROM_ONE = 10
+"""Wrong passwords from one address, or from one browser that its user has logged in with."""
+MAX_WRONG_FOR_NAME = 20
+"""Wrong passwords for one name from all addresses. Above it, each address has one try, so a
+stranger can hardly guess on, and a user with the right password still gets in."""
+MAX_WRONG = 100
+"""The same for all names together."""
 
 _SCOPE = "ag_ui_kit.login"
 _MAX_FORM = 4096
@@ -69,7 +80,12 @@ class Gate:
     """The middleware that lets only a browser with a login through."""
 
     def __init__(
-        self, app: ASGIApp, *, passwords: Mapping[str, str], page: str
+        self,
+        app: ASGIApp,
+        *,
+        passwords: Mapping[str, str],
+        page: str,
+        accepts: Callable[[str], bool] | None = None,
     ) -> None:
         """Stand in front of an app.
 
@@ -77,11 +93,17 @@ class Gate:
             app: The app.
             passwords: The password of each user. Without any, everybody passes.
             page: The login page, from `draw_page`, with a place for the error.
+            accepts: Tells whether a chat without passwords answers to a host name. Without
+                it, the chat answers to every name.
         """
         self._app = app
         self._passwords = passwords
         self._page = page
+        self._accepts = accepts
         self._logins: dict[str, Login] = {}
+        # When, from where and for which name a wrong password came
+        self._wrong: list[tuple[float, str, str]] = []
+        self._key = secrets.token_bytes(32)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Answer a request, or pass it on with the login that it belongs to."""
@@ -92,10 +114,16 @@ class Gate:
         if is_page and scope["path"] == HEALTH:
             await JSONResponse({"status": "ok"})(scope, receive, send)
             return
-        if not self._passwords:
-            await self._app(scope, receive, send)
-            return
         headers = Headers(scope=scope)
+        if not self._passwords:
+            if self._accepts is None or self._accepts(_host_name(headers)):
+                await self._app(scope, receive, send)
+            elif is_page:
+                # Another site can let its name lead to this computer, and read the chat
+                await PlainTextResponse(_WRONG_HOST, 403)(scope, receive, send)
+            else:
+                await send({"type": "websocket.close", "code": 1008})
+            return
         login = self._logins.get(_cookies(headers).get(_cookie_name(headers), ""))
         if is_page and _is_form(scope, headers):
             answer = await self._log_in(scope, headers, receive)
@@ -120,10 +148,15 @@ class Gate:
         if _from_elsewhere(headers, scope):
             return PlainTextResponse("A page of another site cannot log in", 403)
         user, password = await _read_form(receive)
+        source = self._source(scope, headers, user)
+        if not self._may_try(source, user):
+            text = "Too many wrong passwords. Try again in a minute."
+            return self._ask(text, 429)
         # Every comparison takes the same time, also for a name that nobody has
         expected = self._passwords.get(user, "")
         is_right = secrets.compare_digest(password.encode(), expected.encode())
         if not (is_right and expected):
+            self._wrong.append((time.monotonic(), source, user))
             await asyncio.sleep(WRONG_LOGIN_WAIT)
             return self._ask("The user name or the password is wrong.")
         self._logins = {key: one for key, one in self._logins.items() if one.is_valid}
@@ -131,15 +164,50 @@ class Gate:
         self._logins[key] = Login(user)
         # The same address without its query. It holds behind a path of a proxy too
         answer = Response(status_code=303, headers={"Location": "?"})
-        answer.set_cookie(
-            _cookie_name(headers),
-            key,
-            max_age=LIFETIME,
-            httponly=True,
-            samesite="lax",
-            secure=scope["scheme"] == "https",
-        )
+        name = _cookie_name(headers)
+        for cookie, value in ((name, key), (f"{name}_known", self._sign(user))):
+            answer.set_cookie(
+                cookie,
+                value,
+                max_age=LIFETIME,
+                httponly=True,
+                samesite="lax",
+                secure=scope["scheme"] == "https",
+            )
         return answer
+
+    def _may_try(self, source: str, user: str) -> bool:
+        """Tell whether a password is looked at, or too many before it were wrong."""
+        start = time.monotonic() - WRONG_LOGIN_WINDOW
+        self._wrong = [one for one in self._wrong if one[0] > start]
+        own = sum(one[1] == source for one in self._wrong)
+        for_name = sum(one[2] == user for one in self._wrong)
+        is_guessed = for_name >= MAX_WRONG_FOR_NAME or len(self._wrong) >= MAX_WRONG
+        # A browser that its user has logged in with before is no stranger
+        if is_guessed and not source.startswith(_KNOWN):
+            return own == 0
+        return own < MAX_WRONG_FROM_ONE
+
+    def _source(self, scope: Scope, headers: Headers, user: str) -> str:
+        """Name where a login comes from: a browser that the user knows, or an address."""
+        mark = _cookies(headers).get(f"{_cookie_name(headers)}_known", "")
+        if hmac.compare_digest(mark.encode(), self._sign(user).encode()):
+            return _KNOWN + user
+        address = str((scope.get("client") or [""])[0])
+        try:
+            found = ipaddress.ip_address(address)
+        except ValueError:
+            return address
+        if isinstance(found, ipaddress.IPv6Address):
+            if found.ipv4_mapped is not None:
+                return str(found.ipv4_mapped)
+            # One computer has all addresses that begin with the same 64 bits
+            return found.packed[:8].hex()
+        return address
+
+    def _sign(self, user: str) -> str:
+        """Return the mark of a browser that a user has logged in with."""
+        return hmac.new(self._key, user.encode(), "sha256").hexdigest()
 
     def _refuse(self, headers: Headers) -> Response:
         """Ask a person to log in, and tell a program that it has to."""
@@ -147,13 +215,13 @@ class Gate:
             return self._ask()
         return PlainTextResponse("Log in first", 401, {"Cache-Control": "no-store"})
 
-    def _ask(self, error: str = "") -> Response:
+    def _ask(self, error: str = "", status: int = 401) -> Response:
         """Show the login page."""
         line = f'<p class="error" role="alert">{escape(error)}</p>' if error else ""
         return HTMLResponse(
             self._page.replace(_ERROR, line),
             # NiceGUI loads an open page again when it finds this status
-            status_code=401,
+            status_code=status,
             headers={
                 "Content-Security-Policy": _POLICY,
                 "Cache-Control": "no-store",
@@ -164,6 +232,8 @@ class Gate:
 
 
 _ERROR = "<!-- error -->"
+_KNOWN = "known:"
+_WRONG_HOST = "This chat has no login, so it answers only on this computer, as localhost or 127.0.0.1"
 
 
 def draw_page(title: str, theme: Theme, logo: str | None) -> str:
@@ -258,6 +328,14 @@ def _cookies(headers: Headers) -> dict[str, str]:
     except CookieError:
         return {}
     return {name: morsel.value for name, morsel in found.items()}
+
+
+def _host_name(headers: Headers) -> str:
+    """Return the name that the browser found this server by, without the port."""
+    try:
+        return urlsplit(f"//{headers.get('host', '')}").hostname or ""
+    except ValueError:
+        return ""
 
 
 def _cookie_name(headers: Headers) -> str:

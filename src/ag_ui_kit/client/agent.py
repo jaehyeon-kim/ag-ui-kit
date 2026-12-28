@@ -6,8 +6,10 @@ client can take the place of this module when it is released.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Protocol, runtime_checkable
@@ -26,6 +28,11 @@ from ag_ui_kit.config import CONNECT_TIMEOUT, MAX_STREAM_SIZE, READ_TIMEOUT
 _log = logging.getLogger("ag_ui_kit.client")
 # A shorter value, such as 1 or no, is no secret, and hiding it would spoil every sentence
 _SHORTEST_SECRET = 4
+_SECRET_NAME = re.compile(
+    "auth|cookie|key|token|secret|pass|credential|session|signature", re.IGNORECASE
+)
+# Long, with letters and digits and no space, as programs make them
+_GENERATED = re.compile(r"(?=.*[A-Za-z])(?=.*\d)\S{20,}")
 
 
 @runtime_checkable
@@ -78,7 +85,9 @@ class HttpAgent:
         Args:
             url: Address of the agent's AG-UI endpoint.
             headers: Headers for every request, such as an authorization. No error and no
-                warning shows their values, also when the agent repeats one.
+                warning shows a secret among them, also when the agent repeats it. That is
+                the value of a name such as `Authorization`, `Cookie` or `X-Api-Key`, and
+                one that looks as if a program made it.
             capabilities: What the agent supports, when the application knows it.
             capabilities_url: Address that answers with the capabilities as JSON. AG-UI
                 defines their shape and no address, so the agent has to name one.
@@ -94,9 +103,11 @@ class HttpAgent:
                 ("http://", "https://")
             ):
                 raise AgentError(
-                    f"the agent's address {address!r} must start with http:// or https://"
+                    f"the agent's address {shown_address(address)!r} must start with "
+                    "http:// or https://"
                 )
         self.url = url
+        self._shown_url = shown_address(url)
         self.headers = dict(headers or {})
         self._secrets = _list_secrets(self.headers)
         self._capabilities = capabilities
@@ -176,17 +187,17 @@ class HttpAgent:
                     yield response
         except (httpx.RemoteProtocolError, httpx.ReadError) as error:
             raise StreamError(
-                f"the connection to {self.url} broke before the run ended "
+                f"the connection to {self._shown_url} broke before the run ended "
                 f"({str(error) or type(error).__name__})"
             ) from error
         except httpx.TimeoutException as error:
             raise AgentError(
-                f"the agent at {self.url} did not answer in time"
+                f"the agent at {self._shown_url} did not answer in time"
             ) from error
         except httpx.HTTPError as error:
             raise AgentError(
-                f"cannot reach the agent at {self.url} ({str(error) or type(error).__name__}). "
-                "Check that it runs and that the address is right"
+                f"cannot reach the agent at {self._shown_url} "
+                f"({str(error) or type(error).__name__}). Check that it runs and that the address is right"
             ) from error
 
     async def get_capabilities(self) -> AgentCapabilities | None:
@@ -209,7 +220,11 @@ class HttpAgent:
                 )
             except (httpx.HTTPError, ValidationError) as error:
                 reason = (str(error) or type(error).__name__).splitlines()[0]
-                self._warn(f"no capabilities from {self._capabilities_url}: {reason}")
+                if isinstance(error, httpx.HTTPStatusError):
+                    # Its own words hold the whole address
+                    reason = f"status {error.response.status_code}"
+                place = shown_address(self._capabilities_url)
+                self._warn(f"no capabilities from {place}: {reason}")
         return self._capabilities
 
     def _hide(self, text: str) -> str:
@@ -245,9 +260,9 @@ class HttpAgent:
         if response.status_code == httpx.codes.OK:
             return
         if response.is_redirect:
-            target = response.headers.get("location", "another address")
+            target = shown_address(response.headers.get("location", "another address"))
             raise AgentError(
-                f"the agent at {self.url} moved to {target}. Use that address instead"
+                f"the agent at {self._shown_url} moved to {target}. Use that address instead"
             )
         text = ""
         # A value that the cut would divide could not be found
@@ -258,20 +273,53 @@ class HttpAgent:
                 break
         reason = " ".join(self._hide(text)[:300].split()) or response.reason_phrase
         raise AgentError(
-            f"the agent at {self.url} refused the run with status "
+            f"the agent at {self._shown_url} refused the run with status "
             f"{response.status_code}: {reason}"
         )
 
 
+def shown_address(url: str) -> str:
+    """Return the part of an address that a message may show.
+
+    Args:
+        url: The address.
+
+    Returns:
+        The address without a user, a password, a query and a fragment, which can hold a
+        secret.
+    """
+    return re.sub(r"^([^/]*//)?[^/]*@", r"\1", re.split("[?#]", url, maxsplit=1)[0])
+
+
 def _list_secrets(headers: Mapping[str, str]) -> list[str]:
-    """List what no message may show: each value, also without its `Bearer`, as text and as
-    it stands in JSON. The longest comes first, because one may hold another."""
+    """List what no message may show, as text and as it stands in JSON.
+
+    The longest comes first, because one may hold another.
+    """
     found: set[str] = set()
-    for value in headers.values():
-        for part in (value.strip(), value.strip().partition(" ")[2].strip()):
+    for name, value in headers.items():
+        value = value.strip()
+        if not _SECRET_NAME.search(name) and not _GENERATED.fullmatch(value):
+            continue
+        scheme, _, rest = value.partition(" ")
+        parts = [value, rest.strip()]
+        if scheme.lower() == "basic":
+            parts += _read_basic(rest)
+        if name.lower() == "cookie":
+            parts += [one.partition("=")[2].strip() for one in value.split(";")]
+        for part in parts:
             if len(part) >= _SHORTEST_SECRET:
                 found |= {part, json.dumps(part)[1:-1]}
     return sorted(found, key=len, reverse=True)
+
+
+def _read_basic(text: str) -> list[str]:
+    """Return the `user:password` of a Basic authorization, and the password alone."""
+    try:
+        login = base64.b64decode(text).decode("utf-8", "replace")
+    except ValueError:
+        return []
+    return [login, login.partition(":")[2]]
 
 
 async def process_events(

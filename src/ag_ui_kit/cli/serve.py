@@ -10,6 +10,7 @@ import typer
 
 from ag_ui_kit.cli._common import read_file, refuse, show_line
 from ag_ui_kit.client import ConversationStore
+from ag_ui_kit.client.agent import shown_address
 from ag_ui_kit.client.errors import AgUiKitError, MissingExtraError
 
 _PASSWORD = "AG_UI_KIT_PASSWORD"
@@ -180,14 +181,19 @@ def _serve(
     except (ValueError, OSError, AgUiKitError) as error:
         refuse(str(error))
     show_line(
-        f"Starting the chat with the agent at {agent.partition('?')[0]} on port {port}. "
+        f"Starting the chat with the agent at {shown_address(agent)} on port {port}. "
         "Ctrl+C stops it."
     )
     if passwords:
         show_line(f"Login: needed, for {len(passwords)} user(s).")
     elif is_open:
         show_line("Login: none. Everybody who reaches the port uses the agent.")
-    page_server.add_middleware(login.Gate, passwords=passwords, page=page)
+    page_server.add_middleware(
+        login.Gate,
+        passwords=passwords,
+        page=page,
+        accepts=None if is_open or allow_no_login else is_this_computer,
+    )
     web.run(
         agent,
         headers=headers,
@@ -205,7 +211,9 @@ def _serve(
 def _check_address(agent: str) -> None:
     """Refuse what is no address, and one that would show a password to every user."""
     if not agent.lower().startswith(("http://", "https://")):
-        refuse(f"{agent!r} is not an address. Start it with http:// or https://")
+        refuse(
+            f"{shown_address(agent)!r} is not an address. Start it with http:// or https://"
+        )
     try:
         parts = urlsplit(agent)
         has_login = "@" in parts.netloc
@@ -218,7 +226,7 @@ def _check_address(agent: str) -> None:
             "would show in an error. Leave them out"
         )
     if not host:
-        refuse(f"{agent!r} names no computer")
+        refuse(f"{shown_address(agent)!r} names no computer")
 
 
 def _read_colors(option: str, text: str | None) -> dict[str, Any]:

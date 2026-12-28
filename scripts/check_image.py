@@ -14,6 +14,8 @@ Usage: python scripts/check_image.py <image>
 import json
 import os
 import platform
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,6 +37,8 @@ TOKEN = "check-image-token"
 # Compose reads the file again for each command, and wants its variables
 ANY = {"AG_UI_KIT_PASSWORD": "-", "AGENT_TOKEN": "-"}
 SHOP = "http://shop-assistant:8000/"
+# Signs that Compose changes in a value without single quotes
+HARD = "pa$word #1"
 # Puts the image of this check and a free port into the Compose file of the guide
 OVERRIDE = """
 services:
@@ -135,6 +139,7 @@ class Project:
         *arguments: str,
         check: bool = True,
         settings: dict[str, str] | None = None,
+        folder: Path | None = None,
     ) -> str:
         """Run a docker command.
 
@@ -142,12 +147,13 @@ class Project:
             *arguments (str): Its arguments.
             check (bool): Whether an error of the command ends the check.
             settings (dict[str, str] | None): Variables for the Compose file.
+            folder (Path | None): Where to run it.
 
         Returns:
             str: What it printed.
         """
         # A variable of the shell would otherwise change the Compose file
-        names = ("AG_UI_KIT_", "AGENT_", "LLM_")
+        names = ("AG_UI_KIT_", "AGENT_", "LLM_", "COMPOSE_")
         plain = {k: v for k, v in os.environ.items() if not k.startswith(names)}
         done = subprocess.run(
             ["docker", *arguments],
@@ -155,6 +161,7 @@ class Project:
             text=True,
             check=False,
             env={**plain, **(settings or {})},
+            cwd=folder,
         )
         if check and done.returncode:
             sys.exit(f"docker {' '.join(arguments[:8])} failed: {done.stderr}")
@@ -256,6 +263,43 @@ def expect(what: str, found: Any, wanted: Callable[[Any], bool]) -> None:
     print(f"ok  {what}")
 
 
+def check_env(project: Project) -> None:
+    """Give Compose each `.env` of the guide, with secrets that hold signs of its own.
+
+    Args:
+        project (Project): The Compose project, of which nothing is started.
+    """
+    guide = (ROOT / "docs/guides/run-in-docker.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```bash\n(COMPOSE_PATH_SEPARATOR=.*?)```", guide, re.DOTALL)
+    expect("the guide combines its files twice", len(blocks), lambda n: n == 2)
+    folder = project.folder / "guide"
+    shutil.copytree(FILES, folder)
+    # The second one goes on with the token of the first
+    settings = ""
+    for block in blocks:
+        settings += re.sub(r"'.*'", f"'{HARD}'", block)
+        (folder / ".env").write_text(settings)
+        place = ("--project-name", project.name, "--project-directory", str(folder))
+        # Compose looks for the files that `.env` names in the folder that it runs in
+        found = project.docker(
+            *("compose", *place, "config", "--format", "json"), folder=folder
+        )
+        chat = json.loads(found)["services"]["chat"]["environment"]
+        # Compose writes each dollar twice, as its own files need it
+        values = {name: str(text).replace("$$", "$") for name, text in chat.items()}
+        line = values["AG_UI_KIT_HEADERS"].partition("\n")[0]
+        expect(
+            "the token of the guide stays whole",
+            line,
+            lambda text: text == f"Authorization: Bearer {HARD}",
+        )
+    expect(
+        "so does the password",
+        values["AG_UI_KIT_PASSWORD"],
+        lambda text: text == HARD,
+    )
+
+
 def check(project: Project, port: int) -> None:
     """Use the image as the guide does.
 
@@ -273,6 +317,8 @@ def check(project: Project, port: int) -> None:
         refused,
         lambda text: "AG_UI_KIT_ALLOW_NO_LOGIN" in text,
     )
+
+    check_env(project)
 
     chat = project.start()
     expect("the chat of the guide opens", ask(chat).status, lambda s: s == 200)
@@ -309,8 +355,18 @@ def check(project: Project, port: int) -> None:
     cookie = str(entered.headers["Set-Cookie"]).partition(";")[0]
     inside = ask(chat, Cookie=cookie)
     expect("the right one opens the chat", inside.status, lambda s: s == 200)
+    form, secure = {"user": "ann", "password": PASSWORD}, {"X-Forwarded-Proto": "https"}
+    claimed = str(ask(chat, form, **secure).headers["Set-Cookie"])
+    expect("a stranger is not believed", claimed, lambda text: "Secure" not in text)
     logs = project.compose("logs", settings={"AG_UI_KIT_PASSWORD": PASSWORD})
     expect("no log holds the password", PASSWORD in logs, lambda found: not found)
+
+    # Compose makes the network again only without its containers
+    project.compose("down", settings=ANY)
+    chat = project.start("login.yaml", "proxy.yaml", AG_UI_KIT_PASSWORD=PASSWORD)
+    entered = str(ask(chat, form, **secure).headers["Set-Cookie"])
+    expect("the proxy of the guide is", entered, lambda text: "Secure" in text)
+    project.compose("down", settings=ANY)
 
     (project.folder / "users.txt").write_text(f"ann:a\nbob:{PASSWORD}\n")
     chat = project.start("users.yaml")

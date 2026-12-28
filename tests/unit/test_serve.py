@@ -173,7 +173,11 @@ def test_a_password_is_shown_nowhere(
         file.write_text(text)
         results.append(_serve(AGENT, USERS=str(file)))
     results.append(_serve(f"http://ann:{PASSWORD}@agent/"))
-    assert [result.exit_code for result in results[2:]] == [2] * 6
+    results.append(_serve(f"agent/?key={PASSWORD}"))
+    results.append(_serve(f"http:///?key={PASSWORD}"))
+    assert [result.exit_code for result in results[2:]] == [2] * 8
+    results.append(_serve(f"http://agent/?key={PASSWORD}#{PASSWORD}"))
+    assert "at http://agent/ on port" in results[-1].stdout
     assert all(PASSWORD not in result.output for result in results)
 
 
@@ -379,6 +383,134 @@ async def test_a_wrong_login_stays_outside(form: dict[str, Any]) -> None:
         assert (await browser.get("/")).status_code == 401
 
 
+def _stranger(gate: Any, address: str) -> httpx.AsyncClient:
+    """Open a browser on another computer."""
+    transport = httpx.ASGITransport(gate, client=(address, 1))
+    return httpx.AsyncClient(
+        transport=transport, base_url="http://chat:8080", headers=BROWSER
+    )
+
+
+async def test_one_address_cannot_guess_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Many guesses at once are looked at one by one, and count together."""
+    gate = _gate()
+    async with _stranger(gate, "10.0.0.1") as guesser:
+        guesses = [
+            guesser.post("/", data={"user": f"u{n}", "password": "x"})
+            for n in range(50)
+        ]
+        answers = await asyncio.gather(*guesses)
+        assert [a.status_code for a in answers].count(401) == 10
+        form = {"user": "ann", "password": PASSWORD}
+        refused = await guesser.post("/", data=form)
+        assert refused.status_code == 429
+        assert "Try again in a minute" in refused.text
+        now = login.time.monotonic()
+        later = now + 61
+        monkeypatch.setattr(login.time, "monotonic", lambda: later)
+        assert (await guesser.post("/", data=form)).status_code == 303
+
+
+@pytest.mark.parametrize("names", ["one name", "many names"])
+async def test_many_addresses_cannot_guess_on(names: str) -> None:
+    """Each one has a single try once a name, or all together, had too many."""
+    gate = _gate()
+    limit = 20 if names == "one name" else 100
+    for number in range(limit):
+        user = "ann" if names == "one name" else f"u{number}"
+        async with _stranger(gate, f"10.0.1.{number}") as guesser:
+            wrong = await guesser.post("/", data={"user": user, "password": "x"})
+            assert wrong.status_code == 401
+    form = {"user": "ann", "password": PASSWORD}
+    async with _stranger(gate, "10.0.2.1") as guesser:
+        wrong = await guesser.post("/", data={"user": "ann", "password": "x"})
+        assert wrong.status_code == 401
+        assert (await guesser.post("/", data=form)).status_code == 429
+    async with _stranger(gate, "10.0.2.2") as ann:
+        assert (await ann.post("/", data=form)).status_code == 303
+
+
+async def test_a_stranger_does_not_lock_a_user_out() -> None:
+    """Also not from the same address, such as that of a proxy, once Ann was here."""
+    gate = _gate()
+    form = {"user": "ann", "password": PASSWORD}
+    async with _stranger(gate, "10.0.0.1") as ann:
+        assert (await ann.post("/", data=form)).status_code == 303
+        async with _stranger(gate, "10.0.0.1") as guesser:
+            for _ in range(11):
+                last = await guesser.post("/", data={"user": "ann", "password": "x"})
+            assert last.status_code == 429
+            made_up = {"cookie": "ag_ui_kit_8080_known=x"}
+            last = await guesser.post("/", data=form, headers=made_up)
+            assert last.status_code == 429
+        wrong = await ann.post("/", data={"user": "ann", "password": "y"})
+        assert wrong.status_code == 401
+        assert (await ann.post("/", data=form)).status_code == 303
+        # The mark is for the name that logged in, and opens nothing by itself
+        for name in list(ann.cookies):
+            if not name.endswith("_known"):
+                del ann.cookies[name]
+        assert (await ann.get("/")).status_code == 401
+        other = await ann.post("/", data={"user": "bob", "password": "y"})
+        assert other.status_code == 429
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "is_one"),
+    [
+        ("2001:db8:0:1::1", "2001:db8:0:1::2", True),
+        ("2001:db8:0:1::1", "2001:db8:0:2::1", False),
+        ("::ffff:10.0.0.1", "10.0.0.1", True),
+        ("::ffff:10.0.0.1", "::ffff:10.0.0.2", False),
+        ("", "a-socket", False),
+    ],
+)
+def test_an_address_stands_for_one_computer(
+    first: str, second: str, is_one: bool
+) -> None:
+    """With IPv6, one computer has more addresses than a limit could count."""
+    gate = _gate()
+    headers = login.Headers({"host": "chat"})
+    one, two = (
+        gate._source({"client": (address, 1)}, headers, "ann")
+        for address in (first, second)
+    )
+    assert (one == two) == is_one
+    assert gate._source({}, headers, "ann") == ""
+
+
+async def test_a_chat_of_one_computer_has_no_other_name(
+    started: list[dict[str, Any]],
+) -> None:
+    """Without a login, another site could let its name lead here and read the chat."""
+
+    async def inner(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            await PlainTextResponse("in")(scope, receive, send)
+
+    async def status(gate: Any, host: str) -> int:
+        async with _browser(gate) as browser:
+            return (await browser.get("/", headers={"host": host})).status_code
+
+    assert _serve(AGENT).exit_code == 0
+    gate = login.Gate(inner, **started[0])
+    for host in ("localhost:8080", "LOCALHOST", "127.0.0.1:8080", "[::1]:8080"):
+        assert await status(gate, host) == 200
+    for host in ("evil.example:8080", "localhost.evil.example", "192.168.1.5", "[", ""):
+        assert await status(gate, host) == 403
+    async with _browser(gate) as browser:
+        assert (await browser.get("/health")).status_code == 200
+    _, sent, _ = await _connect(gate, {"host": "evil.example:8080"})
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+    _, sent, _ = await _connect(gate, {"host": "localhost:8080"})
+    assert sent == []
+    # The containers of a network, and a proxy that is meant to be there
+    for host in ("0.0.0.0", "127.0.0.1"):
+        started.clear()
+        assert _serve(AGENT, HOST=host, ALLOW_NO_LOGIN="true").exit_code == 0
+        assert await status(login.Gate(inner, **started[0]), "chat:8080") == 200
+
+
 async def test_another_site_cannot_use_the_login() -> None:
     """Neither to log somebody in, nor to change something with their cookie."""
     async with _browser(_gate()) as browser:
@@ -532,6 +664,7 @@ async def _chat(
         f"app(['serve', {AGENT!r}], standalone_mode=False)\n"
     )
     async with user_simulation(main_file=script) as user:
+        user.http_client.headers["host"] = "localhost"
         yield user
 
 

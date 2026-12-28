@@ -5,6 +5,7 @@ from typing import Annotated
 import typer
 
 from ag_ui_kit.cli._common import refuse
+from ag_ui_kit.client.agent import shown_address
 from ag_ui_kit.client.errors import MissingExtraError
 
 # The examples --help prints after the options
@@ -42,7 +43,9 @@ def _run(
     ag_ui_kit.terminal.run. Needs the terminal extra.
     """
     if not url.lower().startswith(("http://", "https://")):
-        refuse(f"{url!r} is not an address. Start it with http:// or https://")
+        refuse(
+            f"{shown_address(url)!r} is not an address. Start it with http:// or https://"
+        )
     try:
         from ag_ui_kit import terminal
     except MissingExtraError:

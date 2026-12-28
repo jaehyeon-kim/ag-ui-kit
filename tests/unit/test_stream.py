@@ -222,7 +222,7 @@ FAILED = {"type": "RUN_ERROR", "message": f"no user has {SECRET}"}
         httpx.Response(401, text=f"1 key, {SECRET}, is wrong"),
         httpx.Response(422, json={"headers": HEADERS}),
         httpx.Response(500, text="x" * 290 + SECRET + "x" * 100),
-        httpx.Response(302, headers={"location": f"/login?was={SECRET}"}),
+        httpx.Response(302, headers={"location": f"/login/{SECRET}"}),
         _stream(_sse({"kind": SECRET})),
         _stream(_sse("x" * 70 + SECRET)),
         _stream(f"data: {'x' * 70}{SECRET}\n\n"),
@@ -243,6 +243,80 @@ async def test_no_message_shows_a_header(response: httpx.Response) -> None:
     assert "[hidden]" in text
     for start in range(len(SECRET) - 5):
         assert SECRET[start : start + 6] not in text
+
+
+BASIC = {"Authorization": "Basic YW5uOnMzY3JldC13b3Jk"}  # ann:s3cret-word
+
+
+@pytest.mark.parametrize(
+    ("headers", "answer", "shown"),
+    [
+        (BASIC, "wrong password s3cret-word", "wrong password [hidden]"),
+        (BASIC, "wrong login ann:s3cret-word", "wrong login [hidden]"),
+        ({"Authorization": "Basic no-base64"}, "wrong no-base64", "wrong [hidden]"),
+        (
+            {"Cookie": "a=1; session=abcdef123"},
+            "unknown session abcdef123",
+            "unknown session [hidden]",
+        ),
+        ({"X-Api-Key": "k-1234567"}, "bad key k-1234567", "bad key [hidden]"),
+        (
+            {"X-Shop": "f3a9c1d27b6e4a5f8c0d"},
+            "no f3a9c1d27b6e4a5f8c0d here",
+            "no [hidden] here",
+        ),
+        ({"X-Client": "agent"}, "the agent is away", "the agent is away"),
+        ({"X-Team": "shop one"}, "shop one is closed", "shop one is closed"),
+    ],
+)
+async def test_only_the_secrets_of_the_headers_are_hidden(
+    headers: dict[str, str], answer: str, shown: str
+) -> None:
+    """A password inside a value is one, and the name of a client is none."""
+    refuse = httpx.Response(401, text=answer)
+    with pytest.raises(AgentError) as raised:
+        await _run(_agent(lambda request: refuse, headers=headers))
+    assert str(raised.value) == (
+        f"the agent at http://agent.test/run refused the run with status 401: {shown}"
+    )
+
+
+async def test_no_message_shows_the_whole_address() -> None:
+    """A user, a password, a query and a fragment can hold a secret."""
+    told: list[str] = []
+    place = f"agent.test/run?key={SECRET}#{SECRET}"
+    address = f"http://ann:{SECRET}@{place}"
+
+    def broken(error: type[httpx.TransportError]) -> Any:
+        def answer(request: httpx.Request) -> httpx.Response:
+            raise error("", request=request)
+
+        return answer
+
+    answers: list[Any] = [
+        *map(broken, (httpx.ConnectError, httpx.ReadError, httpx.ReadTimeout)),
+        lambda request: httpx.Response(401, text="no"),
+        lambda request: httpx.Response(302, headers={"location": address}),
+        lambda request: httpx.Response(404),
+    ]
+    for answer in answers:
+        agent = HttpAgent(
+            address,
+            capabilities_url=address,
+            transport=httpx.MockTransport(answer),
+            warn=told.append,
+        )
+        await agent.get_capabilities()
+        with pytest.raises((AgentError, StreamError)) as raised:
+            await _run(agent)
+        told.append("".join(traceback.format_exception(raised.value)))
+        assert "http://agent.test/run" in str(raised.value)
+    with pytest.raises(AgentError) as refused:
+        HttpAgent(place)
+    told.append(str(refused.value))
+    assert "'agent.test/run'" in told[-1]
+    assert "no capabilities from http://agent.test/run: status 404" in told
+    assert SECRET not in "".join(told)
 
 
 async def test_a_web_page_is_not_a_stream() -> None:
