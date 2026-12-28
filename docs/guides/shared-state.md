@@ -77,7 +77,7 @@ def orders(rows):
     )
 ```
 
-The card appears when the path first has a value. The question "Which orders are late?" shows it:
+The card appears when the path first has a value, and goes away when the agent removes the path from the state. The question "Which orders are late?" shows it:
 
 ```text
 ┃ Which orders are late?
