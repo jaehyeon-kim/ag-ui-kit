@@ -9,12 +9,13 @@ from pathlib import Path
 
 import pytest
 from docs_helpers import FENCE, REPO, pages
+from example_chat import answer, tools
 from nicegui import ui
 from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
 
-from ag_ui_kit import web
+from ag_ui_kit import ChatSession, web
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
 
@@ -38,6 +39,27 @@ async def test_the_chat_of_a_guide(topic, monkeypatch, tmp_path):
         assert module.LABELS.read_text() == "order 1042\n"
     for number, output in enumerate(shown, 1):
         assert_on_page(f"guides/{topic}.md", f"{topic}-{number}", output)
+
+
+async def test_the_guide_of_approvals_goes_on_after_deny():
+    """The denied call has its end, so the next question works."""
+    module = example("approvals")
+    session = ChatSession(module.agent, cards=module.cards)
+    for approve in (False, True):
+        await session.send("Cancel order 1042.")
+        assert session.status == "waiting"
+        await answer(session, approve=approve)
+        assert session.status == "idle"
+    assert tools(session) == [("cancel_order", "denied"), ("cancel_order", "done")]
+
+
+async def test_the_guide_of_shared_state_draws_nothing_before_the_orders():
+    """The state of the start has no orders, and the function is not called."""
+    module = example("shared-state")
+    options = module.options
+    session = ChatSession(module.agent, cards=options["cards"], state=options["state"])
+    await session.start()
+    assert session.items == []
 
 
 def _run_file(path, *arguments, monkeypatch):

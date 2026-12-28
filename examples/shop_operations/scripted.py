@@ -1,11 +1,10 @@
 """The scripts of the three agents of Shop Operations, for a run without a language model."""
 
-import re
-
 from examples.local_services_agent.scripted import answer as services_answer
 from examples.local_services_agent.scripted import kafka_port
 from examples.models import Call, Turn
 from examples.simulation_agent.scripted import answer as simulation_answer
+from examples.simulation_agent.scripted import packers_in
 
 __all__ = ["coordinator", "services_answer", "simulation"]
 
@@ -38,7 +37,7 @@ def coordinator(turn: Turn) -> str | list[Call]:
     Returns:
         str | list[Call]: The next tool to call, or the text that ends the turn.
     """
-    packers = re.search(r"\d+", turn.question)
+    packers = packers_in(turn.question)
     if not packers:
         return _HELP
 
@@ -47,7 +46,10 @@ def coordinator(turn: Turn) -> str | list[Call]:
         return "Kafka is not running, so I did not send the orders."
     if not called or called[-1] == "start_services":
         return [Call("ask_services", {"question": "Is Kafka running?"})]
-    if not kafka_port(turn.result("ask_services").containers):
+    port = kafka_port(turn.result("ask_services").containers)
+    if port == 0:
+        return "Kafka has no port on this computer, so I did not send the orders."
+    if port is None:
         if "start_services" in called:
             return "Kafka did not start, so I did not send the orders."
         return [Call("start_services", {"profiles": ["kafka-lite"]})]

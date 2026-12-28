@@ -1102,3 +1102,16 @@ async def test_google_adk_asks_about_the_call_that_waits(
     await session.interact(_click(approval, button))
     assert (tool.status, tool.text) == (status, "ok")
     assert _kinds(session).count("tool") == 1
+
+
+async def test_a_denied_call_without_a_result_stays_denied() -> None:
+    """An agent may say nothing about it, and the next message still finds it denied."""
+    agent = ScriptedAgent([ask_approval("wipe"), say("Kept."), say("Hello.")])
+    session = ChatSession(agent)
+    await session.send("Go")
+    item = _last(session, ApprovalItem)
+    await session.interact(Interaction(item_id=item.id, widget_id="deny"))
+    await session.send("Hi")
+    assert _last(session, ToolItem).status == "denied"
+    (answer,) = [m for m in agent.inputs[2].messages if isinstance(m, ToolMessage)]
+    assert answer.content == "The user denied this call."

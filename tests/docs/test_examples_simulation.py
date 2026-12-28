@@ -14,6 +14,7 @@ from ag_ui_kit.client.items import StateItem
 from ag_ui_kit.terminal import ChatApp
 from examples.simulation_agent import agent as simulation
 from examples.simulation_agent import cards
+from examples.simulation_agent.scripted import packers_in
 
 QUESTION = "How long does an order wait with 2, 3 and 4 packers?"
 
@@ -87,3 +88,31 @@ async def test_the_page_shows_the_chat(desflow):
     )
     (output,) = await screens(app, [QUESTION])
     assert_on_page("examples/simulation-agent.md", "simulation-agent", output)
+
+
+@pytest.mark.parametrize(
+    ("question", "packers"),
+    [
+        (QUESTION, ["2", "3", "4"]),
+        ("How long in 1 hour with 2, 3, and 4 packers?", ["2", "3", "4"]),
+        ("Send 1 hour of orders with 3 packers to Kafka", ["3"]),
+        ("And with 1 packer or 12 packers?", ["1", "12"]),
+        ("How long is the wait after 2 hours?", []),
+    ],
+)
+def test_only_the_numbers_of_the_packers_count(question, packers):
+    assert packers_in(question) == packers
+
+
+async def test_a_second_question_runs_the_shop_again(desflow):
+    """The runs of the first question belong to that question."""
+    session = session_of(simulation, cards)
+    await session.send("How long with 2 packers?")
+    await session.send("And with 5 packers?")
+    results = [
+        json.loads(m.content)["packers"]
+        for m in session.messages
+        if m.role == "tool" and "mean_wait" in m.content
+    ]
+    assert results == [2, 5]
+    assert session.messages[-1].content.endswith("with 5 packers.")

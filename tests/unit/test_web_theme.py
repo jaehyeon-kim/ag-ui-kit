@@ -92,14 +92,16 @@ def test_a_light_colour_gives_a_readable_dark_one() -> None:
 def test_no_style_reaches_outside_the_chat() -> None:
     """Each selector names a class of the chat, and each animation has its prefix."""
     text = re.sub(r"/\*.*?\*/", "", CSS, flags=re.DOTALL)
-    layer, _, animations = text.partition("@keyframes")
-    selectors = re.findall(r"([^{};]+)\{", layer)
+    names = re.findall(r"@keyframes (\S+)", text)
+    # The steps of an animation, such as `from` and `50%`, are not selectors
+    rules = re.sub(r"@keyframes [^{]+\{(?:[^{}]*\{[^{}]*\})*\s*\}", "", text)
+    assert "@keyframes" not in rules
+    selectors = re.findall(r"([^{};]+)\{", rules)
     assert len(selectors) > 100
     for selector in selectors:
         if not selector.strip().startswith("@"):
             for part in re.split(r",(?![^(]*\))", selector):
                 assert ".agk" in part, part
-    names = re.findall(r"@keyframes (\S+)", "@keyframes" + animations)
     assert names
     assert all(name.startswith("agk-") for name in names)
 

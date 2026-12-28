@@ -1593,7 +1593,13 @@ class ChatSession:
     async def _close_calls(self, reason: str, names: set[str] | None = None) -> None:
         """Answer the calls that a stopped run left open, of all tools or of these."""
         for call in self._run_state.unanswered_calls():
-            if names is None or call.function.name in names:
+            if names is not None and call.function.name not in names:
+                continue
+            item = self._find(ToolItem, call.id)
+            if item is not None and item.status == "denied":
+                # Its agent said nothing about the call, and it still did not fail
+                await self._refuse(call, "The user denied this call.", "denied")
+            else:
                 await self._refuse(call, reason)
 
     # Conversations that are kept
