@@ -534,6 +534,20 @@ async def test_another_site_cannot_use_the_login() -> None:
         assert (await browser.post("/x", headers=origin)).status_code == 401
 
 
+@pytest.mark.parametrize("other", ['g_state={"i_l":0}', "a[b]=1", "bad name=1", "x"])
+async def test_the_cookie_of_another_program_does_not_hide_the_login(
+    other: str,
+) -> None:
+    """A browser shares cookies between the ports of a computer."""
+    async with _browser(_gate()) as browser:
+        await browser.post("/", data={"user": "ann", "password": PASSWORD})
+        own = f"ag_ui_kit_8080={browser.cookies['ag_ui_kit_8080']}"
+        browser.cookies.clear()
+        for cookie in (f"{other}; {own}", f"{own}; {other}"):
+            page = await browser.get("/", headers={"cookie": cookie})
+            assert page.text == "in: ann"
+
+
 async def test_a_login_ends(monkeypatch: pytest.MonkeyPatch) -> None:
     """After its time, and a made-up cookie opens nothing."""
     async with _browser(_gate()) as browser:

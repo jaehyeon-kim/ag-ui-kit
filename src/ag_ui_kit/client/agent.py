@@ -175,30 +175,30 @@ class HttpAgent:
             "Content-Type": "application/json",
             **self.headers,
         }
-        try:
-            async with (
-                self._client() as client,
-                client.stream(
-                    "POST", self.url, content=body, headers=headers
-                ) as response,
-            ):
-                with self._hiding():
+        with self._hiding():
+            try:
+                async with (
+                    self._client() as client,
+                    client.stream(
+                        "POST", self.url, content=body, headers=headers
+                    ) as response,
+                ):
                     await self._check_response(response)
                     yield response
-        except (httpx.RemoteProtocolError, httpx.ReadError) as error:
-            raise StreamError(
-                f"the connection to {self._shown_url} broke before the run ended "
-                f"({str(error) or type(error).__name__})"
-            ) from error
-        except httpx.TimeoutException as error:
-            raise AgentError(
-                f"the agent at {self._shown_url} did not answer in time"
-            ) from error
-        except httpx.HTTPError as error:
-            raise AgentError(
-                f"cannot reach the agent at {self._shown_url} "
-                f"({str(error) or type(error).__name__}). Check that it runs and that the address is right"
-            ) from error
+            except (httpx.RemoteProtocolError, httpx.ReadError) as error:
+                raise StreamError(
+                    f"the connection to {self._shown_url} broke before the run ended "
+                    f"({str(error) or type(error).__name__})"
+                ) from error
+            except httpx.TimeoutException as error:
+                raise AgentError(
+                    f"the agent at {self._shown_url} did not answer in time"
+                ) from error
+            except httpx.HTTPError as error:
+                raise AgentError(
+                    f"cannot reach the agent at {self._shown_url} "
+                    f"({str(error) or type(error).__name__}). Check that it runs and that the address is right"
+                ) from error
 
     async def get_capabilities(self) -> AgentCapabilities | None:
         """Return what the agent says it supports.
@@ -224,7 +224,7 @@ class HttpAgent:
                     # Its own words hold the whole address
                     reason = f"status {error.response.status_code}"
                 place = shown_address(self._capabilities_url)
-                self._warn(f"no capabilities from {place}: {reason}")
+                self._warn(f"no capabilities from {place}: {self._hide(reason)}")
         return self._capabilities
 
     def _hide(self, text: str) -> str:

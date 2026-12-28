@@ -16,7 +16,6 @@ import secrets
 import time
 from collections.abc import Callable, Mapping
 from html import escape
-from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from string import Template
 from typing import Any
@@ -322,12 +321,13 @@ async def _read_form(receive: Receive) -> tuple[str, str]:
 
 
 def _cookies(headers: Headers) -> dict[str, str]:
-    """Read the cookies of a request."""
-    try:
-        found = SimpleCookie(headers.get("cookie", ""))
-    except CookieError:
-        return {}
-    return {name: morsel.value for name, morsel in found.items()}
+    """Read the cookies of a request.
+
+    `SimpleCookie` stops at a cookie that breaks its rules, which another program on the
+    same computer may have set, and the login after it would be lost.
+    """
+    pairs = (pair.partition("=") for pair in headers.get("cookie", "").split(";"))
+    return {name.strip(): value.strip() for name, _, value in pairs}
 
 
 def _host_name(headers: Headers) -> str:

@@ -140,6 +140,7 @@ class Project:
         check: bool = True,
         settings: dict[str, str] | None = None,
         folder: Path | None = None,
+        timeout: float | None = None,
     ) -> str:
         """Run a docker command.
 
@@ -148,6 +149,7 @@ class Project:
             check (bool): Whether an error of the command ends the check.
             settings (dict[str, str] | None): Variables for the Compose file.
             folder (Path | None): Where to run it.
+            timeout (float | None): After how many seconds to give up.
 
         Returns:
             str: What it printed.
@@ -162,6 +164,7 @@ class Project:
             check=False,
             env={**plain, **(settings or {})},
             cwd=folder,
+            timeout=timeout,
         )
         if check and done.returncode:
             sys.exit(f"docker {' '.join(arguments[:8])} failed: {done.stderr}")
@@ -307,11 +310,17 @@ def check(project: Project, port: int) -> None:
         project (Project): The Compose project.
         port (int): The port of the scripted agent on this computer.
     """
-    refused = project.docker(
-        *("run", "--rm", "--name", f"{project.name}-refused", project.image),
-        *("ag-ui-kit", "serve", "http://agent/"),
-        check=False,
-    )
+    name = f"{project.name}-refused"
+    try:
+        refused = project.docker(
+            *("run", "--rm", "--name", name, project.image),
+            *("ag-ui-kit", "serve", "http://agent/"),
+            check=False,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        project.docker("rm", "--force", name, check=False)
+        refused = "it started, and went on"
     expect(
         "without a login the image does not start",
         refused,

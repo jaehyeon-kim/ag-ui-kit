@@ -4,9 +4,11 @@ import os
 import sys
 import urllib.request
 
+# A proxy of the container's settings cannot reach the container itself
+browser = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 for port in (os.environ.get("AG_UI_KIT_PORT") or "8080", "8000"):
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2):
+        with browser.open(f"http://127.0.0.1:{port}/health", timeout=2):
             sys.exit(0)
     except OSError:
         continue

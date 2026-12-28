@@ -319,6 +319,33 @@ async def test_no_message_shows_the_whole_address() -> None:
     assert SECRET not in "".join(told)
 
 
+@pytest.mark.parametrize(
+    "error", [httpx.LocalProtocolError, httpx.ReadError, httpx.ConnectError]
+)
+async def test_an_error_of_the_connection_shows_no_secret(
+    error: type[httpx.TransportError],
+) -> None:
+    """The HTTP library quotes a header that it refuses, such as one with a line end."""
+    told: list[str] = []
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise error(f"Illegal header value b'Bearer {SECRET}\\n'", request=request)
+
+    agent = HttpAgent(
+        "http://agent.test/run",
+        capabilities_url="http://agent.test/about",
+        headers={"Authorization": f"Bearer {SECRET}\n"},
+        transport=httpx.MockTransport(refuse),
+        warn=told.append,
+    )
+    await agent.get_capabilities()
+    with pytest.raises((AgentError, StreamError)) as raised:
+        await _run(agent)
+    told.append("".join(traceback.format_exception(raised.value)))
+    assert len(told) == 2
+    assert all("[hidden]" in text and SECRET not in text for text in told)
+
+
 async def test_a_web_page_is_not_a_stream() -> None:
     """A wrong path often answers with a page."""
     page = httpx.Response(200, html="<p>Hello</p>")
