@@ -47,6 +47,7 @@ A conversation with an agent, without a user interface.
 ::: ag_ui_kit.client.inspector.InspectedEvent
 
 ::: ag_ui_kit.client.inspector.InspectedTool
+
 ## Items
 
 What `session.items` holds, and what the functions for an answer take.
