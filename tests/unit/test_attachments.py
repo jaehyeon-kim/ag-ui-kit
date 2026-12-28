@@ -312,7 +312,9 @@ async def test_a_front_end_tool_sends_the_files_again() -> None:
     session = _session(agent)
     await session.send("Look", [PICTURE])
     contents: list[Any] = [run.messages[0].content for run in agent.inputs]
-    assert all(len(content) == 2 for content in contents)
+    assert len(contents) == 2
+    assert len(contents[0]) == 2
+    assert contents[1] == contents[0]
 
 
 def test_sizes_and_parts() -> None:

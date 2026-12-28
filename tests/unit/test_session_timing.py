@@ -40,6 +40,7 @@ from ag_ui_kit import (
     Text,
     frontend_tool,
 )
+from ag_ui_kit.client.attachments import to_part
 from ag_ui_kit.client.commands import Command
 from ag_ui_kit.client.items import (
     ApprovalItem,
@@ -495,11 +496,13 @@ async def test_a_stop_while_files_are_made_ready(
     end: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The message is not in the chat yet, so it still waits and nothing is lost."""
-    reached, go = threading.Event(), threading.Event()
+    reached, go, made = threading.Event(), threading.Event(), threading.Event()
 
     def slow(file: Attachment) -> Any:
         reached.set()
         go.wait(5)
+        made.set()
+        return to_part(file)
 
     monkeypatch.setattr("ag_ui_kit.client.session.to_part", slow)
     agent = ScriptedAgent([say("Hi.")])
@@ -518,6 +521,9 @@ async def test_a_stop_while_files_are_made_ready(
         with pytest.raises(asyncio.CancelledError):
             await _within(sending)
     go.set()
+    # A part that comes too late sends nothing
+    await _until(made.is_set)
+    await asyncio.sleep(0.05)
     assert (session.status, session.messages, agent.inputs) == ("idle", [], [])
     waiting = session.take_waiting()
     assert (waiting.text, waiting.attachments) == ("Read this", (note,))
