@@ -114,7 +114,7 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
 | `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
-| `src/ag_ui_kit/terminal/` | the same three files for Textual, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
+| `src/ag_ui_kit/terminal/` | the same three files for Textual, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
 | `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
 | `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |
 | `tests/unit/` | each module, the public API, the commands, the MCP tools and the web channel |

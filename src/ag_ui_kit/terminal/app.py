@@ -15,6 +15,7 @@ from textual.theme import Theme
 from textual.timer import Timer
 from textual.widget import Widget
 from textual.widgets import Button, Footer, Select, Static, TextArea
+from textual.widgets._footer import FooterKey
 
 from ag_ui_kit.channels import Delivery
 from ag_ui_kit.client import Agent, ChatSession, FrontendTool
@@ -98,6 +99,26 @@ class MessageBox(TextArea):
             event.prevent_default()
             event.stop()
             self.post_message(self.Scrolled(event.key == "pageup"))
+
+
+class _KeyLine(Footer):
+    """The keys with their names. A narrow window leaves out whole ones, but never Quit."""
+
+    async def recompose(self) -> None:
+        """Draw the keys that work now, as far as there is room."""
+        await super().recompose()
+        self._fit()
+
+    def on_resize(self) -> None:
+        """Choose again when the window gets another size."""
+        self._fit()
+
+    def _fit(self) -> None:
+        keys = list(self.query(FooterKey))
+        room = self.size.width - sum(key.render().cell_len for key in keys[-1:])
+        for key in keys[:-1]:
+            room -= key.render().cell_len
+            key.display = room >= 0
 
 
 class ChatApp(App[None]):
@@ -248,7 +269,7 @@ class ChatApp(App[None]):
         )
         if "footer" in self._parts:
             yield self._parts["footer"](self.session)
-        yield Footer()
+        yield _KeyLine()
 
     def on_mount(self) -> None:
         """Start to draw the chat."""
@@ -283,6 +304,9 @@ class ChatApp(App[None]):
         self.refresh_bindings()
         box = self.query_one("#message", MessageBox)
         unlocked = box.disabled and event.status == "idle"
+        if event.status == "running":
+            # Textual would go to the first line of the chat when the button goes away
+            self.screen.set_focus(None)
         box.disabled = event.status != "idle"
         if unlocked:
             box.focus()

@@ -89,6 +89,13 @@ A click on a `Button` runs the function in `actions={"button_id": function}`, wh
 | `actions` | functions for the clicks, by the id of the button |
 | `state` | the shared state to start from |
 | `headers` | headers for every request to the agent, such as an authorization; read a secret from the environment |
+| `labels` | a `Labels` with the texts of the chat, for another language or other names of the tools |
+| `message_actions` | functions of an answer and the session, by the label of their button |
+| `on_rating`, `on_error` | functions that take a rated answer and the session, or an error |
+| `theme` | colours: a `web.Theme`, or in the terminal a `Theme` of Textual, or a dark and a light one |
+| `parts` | functions of the session that draw the `title`, the `welcome` or a `footer` with the toolkit |
+
+`web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 
 `web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height.
 

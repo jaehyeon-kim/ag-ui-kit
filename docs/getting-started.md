@@ -106,7 +106,11 @@ terminal.run(
 python docs/snippets/getting-started/terminal.py
 ```
 
-Press Enter on the suggestion, or type a message:
+Type a message, or go to the suggestion with Shift+Tab and press Enter:
+
+![The user presses the question in a terminal, and the answer arrives word by word](assets/moving/getting-started-terminal.gif)
+
+The conversation reads:
 
 ```text
 ┃ Which orders are late?

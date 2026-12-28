@@ -112,7 +112,13 @@ After "Cancel order 1042", the same table changes in its place, above the later 
   Order 1042 is cancelled.
 ```
 
-![The user cancels order 1042, and its status in the table above changes from late to cancelled](../assets/moving/shared-state-web.gif)
+=== "Web"
+
+    ![The user cancels order 1042, and its status in the table above changes from late to cancelled](../assets/moving/shared-state-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user cancels order 1042, and its status in the table above changes from late to cancelled](../assets/moving/shared-state-terminal.gif)
 
 ## Offer Messages That Fit the State
 

@@ -55,9 +55,13 @@ _TAGS = frozenset(
 )
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 # A formula has no space inside its dollar signs, so "$5 and $6" is none
-_CODE_OR_FORMULA = re.compile(
-    r"(`+).+?(?<!`)\1(?!`)|\$\$.+?\$\$|\$(?![\s$])[^$`]*[^\s$`]\$(?!\d)"
-)
+_FORMULA = re.compile(r"\$\$.+?\$\$|\$(?![\s$])[^$`]*[^\s$`]\$(?!\d)")
+_TICKS = re.compile(r"`+")
+# The Markdown library takes seconds for thousands of backticks in a row, and no text needs
+# that many
+_LONG_TICKS = re.compile(r"`{50,}")
+# A line that starts more than 20 levels deep in quotes, or 80 spaces to the right in a list
+_LEVELS = re.compile(r"(?:[ \t]*>){21}|[ \t]{80,}(?:[-*+]|\d+\.)[ \t]")
 _SIGNS = re.compile(r"[\\_*\[\]]")
 _VOID = frozenset({"br", "hr"})
 _LINKS = ("https://", "http://", "mailto:")
@@ -90,6 +94,22 @@ def draw_markdown(text: str) -> ui.markdown:
     return element
 
 
+def _is_heavy(text: str) -> bool:
+    """Tell whether the Markdown library would take seconds for a text, or fail on it.
+
+    Its time grows with the square of the number of brackets, comments and pipes in a line,
+    and it calls itself for each level of a quote or a list.
+    """
+    return (
+        text.count("[") > 1000
+        or text.count("<!--") > 200
+        or any(
+            line.count("|") > 1000 or _LEVELS.match(line) is not None
+            for line in text.split("\n")
+        )
+    )
+
+
 def prepare(text: str) -> str:
     """Make the Markdown of an agent ready to draw, also while it still arrives.
 
@@ -98,8 +118,12 @@ def prepare(text: str) -> str:
 
     Returns:
         The source, in which a code block has an end and a formula such as `$a_1$` keeps
-        its signs, because Markdown would read them as emphasis.
+        its signs, because Markdown would read them as emphasis. A text that would block
+        the page is one code block, which shows it as it is.
     """
+    text = _LONG_TICKS.sub("`" * 50, text)
+    if _is_heavy(text):
+        return f"{'`' * 51}\n{text}\n{'`' * 51}"
     lines = []
     fence = ""
     for line in text.split("\n"):
@@ -111,15 +135,35 @@ def prepare(text: str) -> str:
             elif marks.startswith(fence) and not rest.strip():
                 fence = ""
         elif not fence and "$" in line:
-            line = _CODE_OR_FORMULA.sub(_keep_signs, line)
+            line = _keep_formulas(line)
         lines.append(line)
     return "\n".join([*lines, fence] if fence else lines)
 
 
+def _keep_formulas(line: str) -> str:
+    """Escape the signs of Markdown in the formulas of a line, and leave code as it is."""
+    # Code ends at the next run of as many backticks. Finding it in lists takes one pass,
+    # and a pattern would search the rest of the line again for each run.
+    ends: dict[int, list[int]] = {}
+    runs = [(found.start(), found.end()) for found in _TICKS.finditer(line)]
+    for start, end in reversed(runs):
+        ends.setdefault(end - start, []).append(end)
+    parts = []
+    done = 0
+    for start, end in runs:
+        later = ends[end - start]
+        while later and later[-1] <= end:
+            later.pop()
+        if start < done or not later:
+            continue
+        parts += [_FORMULA.sub(_keep_signs, line[done:start]), line[start : later[-1]]]
+        done = later[-1]
+    return "".join([*parts, _FORMULA.sub(_keep_signs, line[done:])])
+
+
 def _keep_signs(found: re.Match[str]) -> str:
-    """Escape the signs of Markdown in a formula, and leave code as it is."""
-    text = found.group()
-    return text if text.startswith("`") else _SIGNS.sub(r"\\\g<0>", text)
+    """Escape the signs of Markdown in one formula."""
+    return _SIGNS.sub(r"\\\g<0>", found.group())
 
 
 def safe_html(html: str) -> str:

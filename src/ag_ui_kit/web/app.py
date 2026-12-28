@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from functools import partial
 from typing import Any, Literal, get_args
 
-from nicegui import app, background_tasks, ui
+from nicegui import app, background_tasks, core, ui
 
 from ag_ui_kit.channels import Delivery, Interaction
 from ag_ui_kit.client import Agent, ChatSession, ComponentRegistry, FrontendTool
@@ -296,7 +296,9 @@ class _Chat:
                         self._draw_part("footer", lambda: None)
         client = ui.context.client
         client.on_delete(self._delivery.stop)
-        self._do(self._start())
+        # NiceGUI runs a script without pages once before it starts, and again for each visit
+        if core.is_loop_running():
+            self._do(self._start())
 
     def _draw_part(self, name: Part, draw: Callable[[], None]) -> None:
         """Draw a part with the function of the application, or with ours."""

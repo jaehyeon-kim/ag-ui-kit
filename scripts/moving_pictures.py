@@ -3,7 +3,8 @@
     uv run --all-extras --with pillow python scripts/moving_pictures.py [name ...]
 
 Each name, such as `approval-web`, becomes `docs/assets/moving/<name>.gif`, with its
-last frame beside it as `<name>.png`. Without a name, every picture is recorded. The
+last frame beside it as `<name>.png`. `terminal-own-style` is a still picture, in
+`docs/assets/images`. Without a name, every picture is recorded. The
 answers come from scripts, so no language model and no Docker is needed. Every picture
 needs Google Chrome, and the simulation needs `desflow` on the PATH.
 
@@ -22,6 +23,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -33,16 +35,17 @@ from PIL import Image  # type: ignore[import-not-found]
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "docs" / "assets" / "moving"
+STILL = REPO / "docs" / "assets" / "images" / "terminal-own-style.png"
 MAX_BYTES = 300_000
 MAX_SECONDS = 15
 # The docs show a picture at most 757 pixels wide
 WIDTH = 740
 SCALE = 2
-_COLOURS = 128
+_COLOURS = {"web": 128, "terminal": 6}
 _LAST_PAUSE = 3.0
 _LONGEST_PAUSE = 1.5
-_PAGE_PORT, _AGENT_PORT, _CHROME_PORT = 8151, 8152, 9351
-_AGENT = f"http://127.0.0.1:{_AGENT_PORT}"
+_PAGE_PORT, _CHROME_PORT = 8151, 9351
+_AGENT_PORTS = count(8152)
 
 Frame = tuple[Image.Image, float]
 
@@ -65,7 +68,7 @@ def save(name: str, frames: list[Frame]) -> None:
     times = [at for _, at in kept]
     pauses = [min(b - a, _LONGEST_PAUSE) for a, b in pairwise(times)] + [_LAST_PAUSE]
     images = [image for image, _ in kept]
-    palette = _palette(images)
+    palette = _palette(images, _COLOURS[name.rpartition("-")[2]])
     drawn = [
         image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images
     ]
@@ -86,28 +89,25 @@ def save(name: str, frames: list[Frame]) -> None:
         sys.exit(f"{name} may have {MAX_BYTES:,} bytes and {MAX_SECONDS} s")
 
 
-def _palette(images: list[Image.Image]) -> Image.Image:
+def _palette(images: list[Image.Image], colours: int) -> Image.Image:
     """Choose one set of colours, so that a colour never changes between frames."""
     some = [*images[:: max(1, len(images) // 8)], images[-1]]
     width, height = some[0].size
-    # Small coloured words would be lost among the greys, so each clear colour gets a
-    # square of its own
-    clear = {
-        colour
-        for image in images
-        for amount, colour in image.getcolors(width * height)
-        if amount > 40 and max(colour) - min(colour) > 60
-    }
-    square = 24
-    rows = 1 + len(clear) // (width // square)
-    sheet = Image.new("RGB", (width, height * len(some) + rows * square))
-    for place, colour in enumerate(sorted(clear)):
-        down, across = divmod(place, width // square)
-        corner = (across * square, height * len(some) + down * square)
-        sheet.paste(colour, (*corner, corner[0] + square, corner[1] + square))
+    sheet = Image.new("RGB", (width, height * len(some)))
     for row, image in enumerate(some):
         sheet.paste(image, (0, row * height))
-    return sheet.quantize(_COLOURS)
+    # The mean of a group of colours stands for all of them, which would make a small
+    # coloured word grey, so the most frequent colours stay as they are
+    amounts: Counter[tuple[int, int, int]] = Counter()
+    for image in images:
+        for amount, colour in image.getcolors(width * height):
+            amounts[colour] = max(amounts[colour], amount)
+    clear = [c for c, _ in amounts.most_common() if max(c) - min(c) > 60][:40]
+    exact = [c for c, _ in amounts.most_common(24)] + clear
+    mixed = sheet.quantize(colours).getpalette()[: colours * 3]
+    palette = Image.new("P", (1, 1))
+    palette.putpalette([part for colour in exact for part in colour] + mixed)
+    return palette
 
 
 # ------------------------------------------------------------------------ Web scenes
@@ -143,17 +143,19 @@ def _streaming() -> tuple[Any, dict[str, Any]]:
 def _getting_started() -> tuple[Any, dict[str, Any]]:
     from snippet_runs import example
 
-    _serve_agent(example("getting-started", "agent"))
+    address = _serve_agent(example("getting-started", "agent"))
     options = {"title": "Shop Assistant", "suggestions": ["Which orders are late?"]}
-    return _AGENT, options
+    return address, options
 
 
-def _serve_agent(module: Any) -> None:
-    """Serve the app of a file in a thread of this process."""
+def _serve_agent(module: Any) -> str:
+    """Serve the app of a file in a thread of this process, and return its address."""
     import uvicorn
 
-    config = uvicorn.Config(module.app, port=_AGENT_PORT, log_level="warning")
+    port = next(_AGENT_PORTS)
+    config = uvicorn.Config(module.app, port=port, log_level="warning")
     threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
+    return f"http://127.0.0.1:{port}"
 
 
 def _guide(topic: str) -> Callable[[], tuple[Any, dict[str, Any]]]:
@@ -183,14 +185,14 @@ def _example(
         module = importlib.import_module(f"examples.{name}.agent")
         models._WORD_DELAY = 0.12
         _stand_ins(module)
-        _serve_agent(module)
+        address = _serve_agent(module)
         taken: dict[str, Any] = {}
         kit: Any = importlib.import_module(f"ag_ui_kit.{channel}")
         run, kit.run = kit.run, lambda _, **options: taken.update(options)
         runpy.run_module(f"examples.{name}.{channel}", run_name="__main__")
         kit.run = run
         assert taken["title"] == title
-        return _AGENT, taken
+        return address, taken
 
     return chat
 
@@ -507,14 +509,12 @@ class TerminalScene:
 
 _COLUMNS = 76
 TERMINAL = {
-    "getting-started": TerminalScene(
-        _getting_started, ("Which orders are late?",), 18
-    ),
+    "getting-started": TerminalScene(_getting_started, ("Which orders are late?",), 18),
     "streaming": TerminalScene(_streaming, ("Which orders are late?",), 22),
     "tool-card": TerminalScene(
         _guide("cards-and-widgets"),
         ("Which orders are late?", "Which has waited longest?"),
-        29,
+        31,
     ),
     "approval": TerminalScene(
         _guide("approvals"), ("Cancel order 1042.", "Approve"), 24
@@ -576,9 +576,11 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
 
         async def watch() -> None:
             while not ended.is_set():
+                # Without a wait, a card could be seen before its widgets
+                await pilot.pause()
                 at = time.monotonic()
-                screens.append((app.export_screenshot(simplify=True), at))
-                await asyncio.sleep(max(0, at + 0.12 - time.monotonic()))
+                screens.append((app.export_screenshot(title=" ", simplify=True), at))
+                await asyncio.sleep(max(0, at + 0.2 - time.monotonic()))
 
         watcher = asyncio.create_task(watch())
         for text in scene.presses:
@@ -596,7 +598,9 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
         await asyncio.sleep(0.7)
         ended.set()
         await watcher
-        screens.append((app.export_screenshot(simplify=True), time.monotonic()))
+        screens.append(
+            (app.export_screenshot(title=" ", simplify=True), time.monotonic())
+        )
     return screens
 
 
@@ -610,25 +614,65 @@ async def record_terminal(subject: str) -> list[Frame]:
     Returns:
         list[Frame]: The pictures with their times.
     """
-    sys.path[:0] = [str(REPO), str(REPO / "tests" / "docs")]
     kept: list[tuple[str, float]] = []
     for screen, at in await _screens(subject):
-        # Rich numbers the styles anew each time, and would load a font from the network
-        svg = re.sub(r"terminal-\d+", "terminal", screen)
-        svg = re.sub(r"@font-face \{.*?\}", "", svg, flags=re.DOTALL)
-        svg = svg.replace("Fira Code, monospace", "Menlo, DejaVu Sans Mono, monospace")
+        svg = _own_font(screen)
         if not kept or svg != kept[-1][0]:
             kept.append((svg, at))
-    box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', kept[0][0])
+    pictures = await _draw([svg for svg, _ in kept], WIDTH)
+    return [(image, at) for image, (_, at) in zip(pictures, kept, strict=True)]
+
+
+def _own_font(screen: str) -> str:
+    """Rich numbers the styles anew each time, and would load a font from the network."""
+    svg = re.sub(r"terminal-\d+", "terminal", screen)
+    svg = re.sub(r"@font-face \{.*?\}", "", svg, flags=re.DOTALL)
+    return svg.replace("Fira Code, monospace", "Menlo, DejaVu Sans Mono, monospace")
+
+
+async def _draw(screens: list[str], width: int) -> list[Image.Image]:
+    """Let the browser draw screens of one size."""
+    box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', screens[0])
     assert box
-    height = round(float(box[2]) * WIDTH / float(box[1]))
-    async with browser(WIDTH, height) as page:
+    height = round(float(box[2]) * width / float(box[1]))
+    pictures = []
+    async with browser(width, height) as page:
         await page.run('document.body.style.margin = "0"')
-        frames: list[Frame] = []
-        for svg, at in kept:
+        for svg in screens:
             await page.run(f"document.body.innerHTML = {json.dumps(svg)}; 0")
-            frames.append((await page.picture(), at))
-    return frames
+            pictures.append(await page.picture())
+    return pictures
+
+
+async def _own_colors() -> None:
+    """Draw the chat of the Terminal Channel guide in its two themes, side by side."""
+    from snippet_runs import example
+
+    from ag_ui_kit.terminal import ChatApp
+
+    module = example("terminal-channel", "own_style")
+    screens = []
+    for theme in module.themes:
+        app = ChatApp(
+            example("terminal-channel", "own_style").agent,
+            title="Main Street Shop",
+            theme=module.themes,
+            labels=module.labels,
+            parts={"footer": module.footer},
+        )
+        async with app.run_test(size=(56, 24)) as pilot:
+            app.theme = theme.name
+            app.ask("Cancel order 1042.")
+            await pilot.pause(0.5)
+            screens.append(app.export_screenshot(title=" ", simplify=True))
+    gap = 10
+    width = (WIDTH - gap) // 2
+    left, right = await _draw([_own_font(screen) for screen in screens], width)
+    both = Image.new("RGB", (left.width * 2 + gap * SCALE, left.height), "white")
+    both.paste(left, (0, 0))
+    both.paste(right, (left.width + gap * SCALE, 0))
+    both.save(STILL, optimize=True)
+    print(f"{STILL.name}: {STILL.stat().st_size:,} bytes")
 
 
 def main(names: list[str]) -> None:
@@ -641,10 +685,17 @@ def main(names: list[str]) -> None:
     scenes: dict[str, tuple[Callable[..., Any], str]] = {
         f"{subject}-web": (record_web, subject) for subject in WEB
     }
-    scenes |= {f"{subject}-terminal": (record_terminal, subject) for subject in TERMINAL}
-    if unknown := set(names) - set(scenes):
+    scenes |= {
+        f"{subject}-terminal": (record_terminal, subject) for subject in TERMINAL
+    }
+    if unknown := set(names) - set(scenes) - {STILL.stem}:
         sys.exit(f"no such picture: {', '.join(sorted(unknown))}")
+    sys.path[:0] = [str(REPO), str(REPO / "tests" / "docs")]
+    if not names or STILL.stem in names:
+        asyncio.run(_own_colors())
     for name in names or scenes:
+        if name == STILL.stem:
+            continue
         record, subject = scenes[name]
         save(name, asyncio.run(record(subject)))
 

@@ -85,6 +85,7 @@ The question "Which orders are late?" now shows the table:
     1041    Oskar Lind             3
     1042    Ana Souza              5
     1044    Lena Fischer           2
+
       Which has waited longest?
 
   3 are late.
@@ -94,7 +95,13 @@ The question "Which orders are late?" now shows the table:
 
 A click sends the button's `value` as the user's next message. Without a value, it sends the label.
 
-![The result of the tool becomes a table with a button, and a click on the button asks the agent which order has waited longest](../assets/moving/tool-card-web.gif)
+=== "Web"
+
+    ![The result of the tool becomes a table with a button, and a click on the button asks the agent which order has waited longest](../assets/moving/tool-card-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the result of the tool becomes a table with a button, and Enter on the button asks the agent which order has waited longest](../assets/moving/tool-card-terminal.gif)
 
 A button can call a function of yours instead. Give the chat `actions`, a dictionary from the button's id to a function of the interaction and the session:
 

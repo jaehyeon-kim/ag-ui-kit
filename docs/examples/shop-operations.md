@@ -2,7 +2,13 @@
 
 Three agents that work together. A coordinator talks to the user. It asks a services agent whether Kafka runs, and a simulation agent to send an hour of orders to it. It joins the [Simulation Agent](simulation-agent.md) and the [Local Services Agent](local-services-agent.md).
 
-![The coordinator finds that Kafka is not running, starts it after the user approves, and shows the containers and the simulated hour as tables](../assets/moving/shop-operations-web.gif)
+=== "Web"
+
+    ![The coordinator finds that Kafka is not running, starts it after the user approves, and shows the containers and the simulated hour as tables](../assets/moving/shop-operations-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the coordinator starts Kafka after the user approves, and shows the containers and the simulated hour as tables](../assets/moving/shop-operations-terminal.gif)
 
 ## Before the First Run
 

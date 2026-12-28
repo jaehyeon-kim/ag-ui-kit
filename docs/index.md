@@ -4,13 +4,15 @@
 
 [AG-UI](https://docs.ag-ui.com/) is an open protocol between an agent and its interface. Pydantic AI, LangGraph, CrewAI, Strands and other frameworks can serve an agent over it. ag-ui-kit is the other side: a chat that shows the agent's answers, draws its results as tables and forms, and asks the user before the agent acts.
 
-The Shop Assistant is an agent that lists the orders of a shop and cancels one after approval. This is its chat in a web page:
+The Shop Assistant is an agent that lists the orders of a shop and cancels one after approval. This is its chat, in a web page and in a terminal:
 
-![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](assets/moving/shop-assistant-web.gif)
+=== "Web"
 
-The same agent with the same cards, in a terminal:
+    ![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](assets/moving/shop-assistant-web.gif)
 
-![The Shop Assistant in a terminal, with the same table and the same card](assets/images/shop-assistant-terminal.svg)
+=== "Terminal"
+
+    ![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](assets/moving/shop-assistant-terminal.gif)
 
 One function draws the table for both:
 

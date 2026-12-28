@@ -1,10 +1,16 @@
 """Tests of the HTML that the Markdown of an agent may put on the page."""
 
+import time
+
 import pytest
 from nicegui import ui
+from nicegui.elements.markdown import prepare_content
 from nicegui.testing import user_simulation
 
 from ag_ui_kit.web.markdown import draw_markdown, prepare, safe_html
+
+# What NiceGUI draws Markdown with
+EXTRAS = frozenset({("fenced-code-blocks", None), ("tables", None)})
 
 TEXT = """# Orders
 
@@ -66,6 +72,41 @@ def test_other_tags_are_text(html: str) -> None:
 def test_attributes_and_pictures(html: str, safe: str) -> None:
     """Only safe attributes stay, and a picture is a link that loads nothing by itself."""
     assert safe_html(html) == safe
+
+
+@pytest.mark.parametrize(
+    ("text", "prepared"),
+    [
+        ("`$a_1$` and $a_1$", r"`$a_1$` and $a\_1$"),
+        ("``x ` $a_1$ y`` $b_1$", r"``x ` $a_1$ y`` $b\_1$"),
+        ("` $a_1$", r"` $a\_1$"),
+    ],
+)
+def test_code_keeps_its_dollar_signs(text: str, prepared: str) -> None:
+    """Only a formula outside of code is changed."""
+    assert prepare(text) == prepared
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "$" + "`" * 80_000,
+        "$" + "".join("`" * n + "a" for n in range(400)),
+        "[a](" * 20_000,
+        "![" * 20_000,
+        "|a" * 20_000,
+        "<!--" * 20_000,
+        "> " * 5_000,
+        "\n".join("  " * n + "- a" for n in range(300)),
+    ],
+    ids=["ticks", "runs", "links", "pictures", "pipes", "comments", "quotes", "lists"],
+)
+def test_a_heavy_text_does_not_block_the_page(text: str) -> None:
+    """The server draws in its event loop, so a slow text would stop every chat."""
+    start = time.monotonic()
+    html = safe_html(prepare_content(prepare(text), EXTRAS))
+    assert time.monotonic() - start < 2
+    assert html
 
 
 def _same(html: str) -> str:
