@@ -97,7 +97,6 @@ _MAX_ID = 200
 _MAX_LINE = 120
 _MAX_NAME = 40
 _PICTURE_DATA = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+")
-_HEADING = re.compile(r"(#{1,6})\s+([^\n]+?)\s*#*\s*")
 _URL_SIGNS = "%/:?#@!$&'*+,;=~-._"
 _CHILD_KEYS = ("child", "content", "header", "body", "footer", "trigger", "children")
 _SKIPPED_KEYS = frozenset(
@@ -180,12 +179,24 @@ class _Surface:
     data: Any = field(default_factory=dict)
     typed: dict[str, Any] = field(default_factory=dict)
     """The values of the inputs that are not bound to the data, by widget."""
+    secret_ids: set[str] = field(default_factory=set)
+    """The inputs that hid what the user typed, in any drawing since the last button."""
+    secret_paths: set[Path] = field(default_factory=set)
+    """The places in the data of those that are bound to it."""
     problems: dict[str, str] = field(default_factory=dict)
     """What is wrong with an input or a button, by widget, since the last click."""
 
     @property
     def is_v1(self) -> bool:
         return self.version.lstrip("v").startswith("1")
+
+    def without_secrets(self) -> tuple[Any, dict[str, Any]]:
+        """Return the data and the typed values, with every password empty."""
+        data = deepcopy(self.data)
+        for path in self.secret_paths:
+            data = write(data, path, "")
+        typed = {k: v for k, v in self.typed.items() if k not in self.secret_ids}
+        return data, typed
 
 
 _MISSING: Any = object()
@@ -203,7 +214,6 @@ class _Control:
     event: dict[str, Any] | None = None
     read: Callable[[Any], Any] = lambda value: value
     """Turns the value of the widget into the one that the agent expects."""
-    is_secret: bool = False
     is_given: bool = False
     """Whether the agent or the user gave it a value."""
     drawn: Any = _MISSING
@@ -443,12 +453,7 @@ class Interfaces:
         made: list[dict[str, Any]] = []
         for surface in self._surfaces.values():
             name = {"surfaceId": surface.id}
-            data, typed = deepcopy(surface.data), dict(surface.typed)
-            for key, control in self._controls.items():
-                if control.is_secret and control.surface is surface:
-                    typed.pop(key, None)
-                    if control.path is not None:
-                        data = write(data, control.path, "")
+            data, typed = surface.without_secrets()
             changes: list[dict[str, Any]] = [
                 {"createSurface": name | surface.created},
                 {
@@ -526,17 +531,19 @@ class Interfaces:
 
     def forget_secrets(self) -> None:
         """Empty the fields whose text the browser hides, once they are sent."""
-        for key, control in self._controls.items():
-            if control.is_secret:
-                control.surface.typed.pop(key, None)
-                if control.path is not None:
-                    control.surface.data = write(control.surface.data, control.path, "")
+        for surface in self._surfaces.values():
+            surface.data, surface.typed = surface.without_secrets()
+            surface.secret_ids.clear()
+            surface.secret_paths.clear()
 
     def _passes(self, widget_id: str, pressed: _Control, work: Work) -> bool:
         """Check the button and the inputs whose values it sends."""
         surface, event = pressed.surface, pressed.event or {}
         values = Values(surface.data, is_v1=surface.is_v1, work=work)
         sent = _bindings(event.get("context"), values, pressed.scope)
+        if surface.created.get("sendDataModel") is True:
+            # The empty path stands for all of the data
+            sent.append(())
         for key, control in self._controls.items():
             if key != widget_id:
                 path = control.path
@@ -809,13 +816,12 @@ class _Drawing:
         variant = component.get("variant")
         if variant == "caption":
             return [Text(text=_plain(text), style="muted")]
-        heading = _HEADING.fullmatch(text.strip())
-        level = len(heading.group(1)) if heading else 0
+        level, title = _heading(text.strip())
         if isinstance(variant, str) and re.fullmatch(r"h[1-6]", variant):
             level = int(variant[1])
         if not level or "\n" in text.strip():
             return [Markdown(text=text)]
-        words = _plain(heading.group(2) if heading else text)
+        words = _plain(title)
         return [Header(text=words) if level <= 3 else Section(title=words)]
 
     def _title(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
@@ -887,9 +893,18 @@ class _Drawing:
 
     # Components that the user acts on
 
-    def _add(self, control: _Control) -> str:
-        """Remember a widget, and return its id."""
-        name = [control.surface.id, control.component["id"], *control.scope.path]
+    def _add(self, control: _Control, part: str = "") -> str:
+        """Remember a widget, and return its id.
+
+        Args:
+            control: The widget.
+            part: Which one it is, for a component that has several.
+        """
+        name: list[Any] = [control.surface.id, control.component["id"]]
+        name += control.scope.path
+        if part:
+            # In a list of its own, so it is never taken for a step of the path
+            name.append([part])
         widget_id = f"a2ui{json.dumps(name)}"
         self._controls[widget_id] = control
         return widget_id
@@ -926,7 +941,12 @@ class _Drawing:
         return self._press(component, component.get("action"), label, scope)
 
     def _press(
-        self, component: dict[str, Any], action: Any, label: str, scope: Scope
+        self,
+        component: dict[str, Any],
+        action: Any,
+        label: str,
+        scope: Scope,
+        part: str = "",
     ) -> list[Any]:
         """Draw a button that tells the agent something, or a link that opens a page."""
         event = action.get("event") if isinstance(action, dict) else None
@@ -935,7 +955,7 @@ class _Drawing:
             control = _Control(
                 self._surface, component, scope, label=label[:_MAX_ID], event=event
             )
-            widget_id = self._add(control)
+            widget_id = self._add(control, part)
             is_primary = component.get("variant") == "primary"
             button = Button(
                 id=widget_id, label=label, style="primary" if is_primary else "default"
@@ -951,8 +971,13 @@ class _Drawing:
 
     def _text_field(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         variant = component.get("variant")
-        is_secret = variant == "obscured"
-        widget_id, label, value = self._field(component, scope, is_secret=is_secret)
+        widget_id, label, value = self._field(component, scope)
+        if variant == "obscured":
+            path = self._controls[widget_id].path
+            if path is None:
+                self._surface.secret_ids.add(widget_id)
+            else:
+                self._surface.secret_paths.add(path)
         kinds: dict[Any, Any] = {"number": "number", "obscured": "password"}
         words = as_words(value)
         self._work.count(len(words))
@@ -1070,7 +1095,7 @@ class _Drawing:
             if isinstance(value, dict) and (
                 "event" in value or "functionCall" in value
             ):
-                buttons += self._press(component, value, "", scope)
+                buttons += self._press(component, value, "", scope, part=key)
                 continue
             if key in _CHILD_KEYS and self._is_reference(value):
                 for child, place in self._children(value, scope):
@@ -1234,6 +1259,18 @@ def _as_markdown(widget: Any) -> str:
 def _item(text: str) -> str:
     """Take the sign of a list from a line that becomes a part of another one."""
     return text.strip().removeprefix("- ")
+
+
+def _heading(text: str) -> tuple[int, str]:
+    """Return the level of a heading in Markdown and its words, or 0 and the text.
+
+    A regular expression would try every way to divide a long row of spaces.
+    """
+    rest = text.lstrip("#")
+    level, words = len(text) - len(rest), rest.strip()
+    if not 1 <= level <= 6 or not rest[:1].isspace() or not words:
+        return 0, text
+    return level, words.rstrip("#").rstrip() or words
 
 
 def _merged(widgets: list[Any]) -> list[Any]:

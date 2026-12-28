@@ -1,6 +1,7 @@
 """Tests of the interfaces that an agent draws with A2UI."""
 
 import asyncio
+import contextlib
 import json
 import time
 from functools import partial
@@ -385,6 +386,65 @@ def test_a_check_with_an_unknown_function_lets_the_user_go_on() -> None:
     assert shown.act(_id("root"), {}) is not None
 
 
+def test_each_action_of_an_unknown_component_has_its_own_button() -> None:
+    """A press on one must not send the event of the other."""
+    shown = _drawn(
+        _root(
+            "Offer",
+            title="A trip",
+            onAccept={"event": {"name": "accept"}},
+            onReject={"event": {"name": "reject"}},
+        )
+    )
+    card = shown.draw()
+    assert card is not None
+    buttons = {w.label: w.id for w in card.widgets if w.type == "button"}
+    assert list(buttons) == ["Accept", "Reject"]
+    for label, widget_id in buttons.items():
+        action = shown.act(widget_id, {})
+        assert action is not None
+        sent = json.loads(action.content.removeprefix(ACTION_PREFIX))
+        assert sent["name"] == label.lower()
+
+
+def test_all_inputs_are_checked_when_all_data_is_sent() -> None:
+    """A button without a context sends the whole data model too."""
+    form = [
+        part | {"action": _send()} if part["id"] == "send" else part for part in FORM
+    ]
+    shown = _drawn(*form, sendDataModel=True)
+    shown.draw()
+    assert shown.act(_id("send"), {_id("name"): ""}) is None
+    shown.draw()
+    assert shown.act(_id("send"), {_id("name"): "Ada"}) is not None
+
+
+@pytest.mark.parametrize(
+    ("text", "kind", "words"),
+    [
+        ("# Trip", "header", "Trip"),
+        ("### Trip ###", "header", "Trip"),
+        ("#### Trip", "section", "Trip"),
+        ("####### Trip", "markdown", "####### Trip"),
+        ("#Trip", "markdown", "#Trip"),
+        ("#", "markdown", "#"),
+    ],
+)
+def test_a_heading_in_markdown(text: str, kind: str, words: str) -> None:
+    """Up to six signs and a space make one."""
+    widget = _first(_drawn(_root("Text", text=text)).draw())
+    assert widget.type == kind
+    assert (getattr(widget, "text", "") or getattr(widget, "title", "")) == words
+
+
+def test_a_long_row_of_spaces_takes_no_time() -> None:
+    """A regular expression took hours for it."""
+    text = "# a" + " " * 50_000 + "b"
+    started = time.perf_counter()
+    _drawn(_root("Text", text=text)).draw()
+    assert time.perf_counter() - started < 2
+
+
 def test_an_agent_cannot_write_what_the_user_typed() -> None:
     """Only a saved chat holds such a change."""
     shown = _drawn(_root("TextField", label="Name"))
@@ -454,6 +514,43 @@ def test_a_password_is_not_saved() -> None:
         card = shown.draw()
         assert card is not None
         assert "hunter2" not in card.model_dump_json()
+
+
+@pytest.mark.parametrize("more", [{}, {"value": {"path": "/deep/secret"}}])
+@pytest.mark.parametrize(
+    "change",
+    [
+        # The field shows its text from now on, is gone, or cannot be drawn any more
+        {"id": "secret", "component": "TextField", "label": "Name"},
+        {"id": "root", "component": "Column", "children": ["send"]},
+        {"id": "root", "component": "Column", "child": "root"},
+    ],
+)
+def test_a_password_is_not_saved_after_a_change(
+    more: dict[str, Any], change: dict[str, Any]
+) -> None:
+    """The last drawing does not decide what was a password."""
+    if change["id"] == "secret":
+        change = change | more
+    shown = _drawn(
+        _root("Column", children=["secret", "send"]),
+        {"id": "secret", "component": "TextField", "variant": "obscured", **more},
+        {
+            "id": "send",
+            "component": "Button",
+            "label": "Go",
+            "action": _send(),
+            "checks": [{"condition": False, "message": "No."}],
+        },
+    )
+    shown.draw()
+    assert shown.act(_id("send"), {_id("secret"): "hunter2"}) is None
+    shown.apply([{"updateComponents": {"surfaceId": "s", "components": [change]}}])
+    with contextlib.suppress(InterfaceError):
+        shown.draw()
+    assert "hunter2" not in json.dumps(shown.operations())
+    shown.forget_secrets()
+    assert "hunter2" not in str(shown._surfaces)
 
 
 # The chat

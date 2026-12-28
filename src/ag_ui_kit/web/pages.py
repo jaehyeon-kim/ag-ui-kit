@@ -357,5 +357,5 @@ def _message(params: dict[str, Any]) -> str:
     )
     text = _EMOJI_SIGN.sub("", _UNSEEN.sub("", text))
     # Empty lines would push the end of a text out of the sight of the user
-    text = re.sub(r"\s*\n\s*", "\n", text).strip()
+    text = "\n".join(line.strip() for line in text.split("\n") if line.strip())
     return text if len(text) <= MAX_PAGE_TEXT else ""
