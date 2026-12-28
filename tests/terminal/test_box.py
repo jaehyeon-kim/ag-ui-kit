@@ -356,6 +356,22 @@ async def test_a_refused_file_says_why_and_the_line_stays_open(tmp_path):
         assert app.focused is _box(app)
 
 
+@pytest.mark.parametrize("typed", ["x" * 3000, "~nobody-here/orders.txt"])
+async def test_a_path_that_no_computer_has_is_refused(typed):
+    """The system refuses the question itself, which ended the program. Enter came before
+    the list of the new text, so a file of the list before was added."""
+    app = ChatApp(ScriptedAgent([]), attachments=Attachments())
+    async with app.run_test(size=(80, 24), notifications=True) as pilot:
+        await pilot.press("ctrl+p")
+        app.query_one("#path Input", Input).value = typed
+        await pilot.press("enter")
+        await _until(pilot, lambda: bool(app._notifications))
+        (told,) = app._notifications
+        assert told.message.endswith("cannot be read.")
+        assert app.query_one("#path").display
+        assert not app.query(FileLine)
+
+
 async def test_a_dropped_file_has_a_path_for_a_shell(tmp_path):
     (tmp_path / "late orders.txt").write_text("1042")
     app = ChatApp(ScriptedAgent([]), attachments=Attachments())
