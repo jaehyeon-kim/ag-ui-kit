@@ -188,6 +188,9 @@ class _Surface:
         return self.version.lstrip("v").startswith("1")
 
 
+_MISSING: Any = object()
+
+
 @dataclass
 class _Control:
     """A widget that the user acts on, and the component behind it."""
@@ -201,6 +204,10 @@ class _Control:
     read: Callable[[Any], Any] = lambda value: value
     """Turns the value of the widget into the one that the agent expects."""
     is_secret: bool = False
+    is_given: bool = False
+    """Whether the agent or the user gave it a value."""
+    drawn: Any = _MISSING
+    """The value that the channel sends back when the user changes nothing."""
 
 
 def new_surface(
@@ -472,7 +479,16 @@ class Interfaces:
         groups = [drawing.surface(surface) for surface in self._surfaces.values()]
         widgets = _merged(_divided([group for group in groups if group]))
         self._controls = controls
-        return Card(widgets=widgets) if widgets else None
+        card = Card(widgets=widgets)
+        for widget in card.actions():
+            control = controls.get(widget.id)
+            if control is None or not control.is_given or isinstance(widget, Button):
+                continue
+            if isinstance(widget, Select) and widget.multiple:
+                control.drawn = widget.values
+            else:
+                control.drawn = widget.value
+        return card if widgets else None
 
     def act(self, widget_id: str, values: dict[str, Any]) -> UserAction | None:
         """Take what the user typed and pressed.
@@ -490,6 +506,9 @@ class Interfaces:
         for key, value in values.items():
             control = self._controls.get(key)
             if control is None or control.event is not None:
+                continue
+            if value == control.drawn:
+                # The widget may show less than the value holds, such as a time zone
                 continue
             read = control.read(value)
             if control.path is None:
@@ -523,6 +542,7 @@ class Interfaces:
                 path = control.path
                 if control.surface is not surface or path is None:
                     continue
+                work.count(len(sent))
                 if not any(path[: len(p)] == p or p[: len(path)] == path for p in sent):
                     continue
             problem = self._problem(control, values, work)
@@ -889,8 +909,11 @@ class _Drawing:
         )
         widget_id = self._add(control)
         if path is None and widget_id in self._surface.typed:
-            return widget_id, label, self._surface.typed[widget_id]
-        return widget_id, label, self._value(component, "value", scope)
+            value = self._surface.typed[widget_id]
+        else:
+            value = self._value(component, "value", scope)
+        control.is_given = value is not None
+        return widget_id, label, value
 
     def _with_problem(self, widget_id: str, widget: Any) -> list[Any]:
         """Draw a widget with what is wrong with it."""

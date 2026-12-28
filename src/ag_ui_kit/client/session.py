@@ -130,6 +130,7 @@ from ag_ui_kit.client.saved import SavedChat, read_chat, write_chat
 from ag_ui_kit.client.store import Conversation, ConversationStore, short_title
 from ag_ui_kit.client.tools import FrontendTool, as_text, parse_arguments, parse_result
 from ag_ui_kit.config import (
+    CAPABILITIES_TIMEOUT,
     DEFAULT_TITLE,
     MAX_PAGE_SIZE,
     MAX_SUBAGENT_DEPTH,
@@ -405,6 +406,7 @@ class ChatSession:
         that failed or was stopped they stay here, see `take_waiting`."""
         self._ended_well = False
         self._goes_on = False
+        self._is_closed = False
         self._listeners: list[SessionListener] = []
         self._task: asyncio.Task[None] | None = None
         # What must not stay half done, such as saving a run that ended
@@ -503,7 +505,15 @@ class ChatSession:
         """Ask an agent what it is called and what it supports, once."""
         seat.is_started = True
         try:
-            capabilities = await seat.agent.get_capabilities()
+            async with asyncio.timeout(CAPABILITIES_TIMEOUT):
+                capabilities = await seat.agent.get_capabilities()
+        except TimeoutError:
+            _log.warning(
+                "the agent did not say within %g seconds what it supports, so the chat "
+                "goes on without that",
+                CAPABILITIES_TIMEOUT,
+            )
+            return
         except asyncio.CancelledError:
             seat.is_started = False
             raise
@@ -974,10 +984,13 @@ class ChatSession:
 
         Args:
             state: The new state, any JSON value.
+
+        Raises:
+            ChatBusyError: Another window has a run in this conversation.
         """
-        self._run_state.state = state
-        await self._show_state()
-        await self._save_small_change()
+        async with self._newest():
+            self._run_state.state = state
+            await self._show_state()
 
     async def list_conversations(
         self, *, limit: int | None = None
@@ -1113,7 +1126,11 @@ class ChatSession:
             await self._tell_status()
 
     async def close(self) -> None:
-        """Stop the run that is going, without telling the agent or the listeners."""
+        """Stop the run that is going, without telling the agent or the listeners.
+
+        A closed session asks for no more suggestions.
+        """
+        self._is_closed = True
         self._listeners.clear()
         self._stop_suggesting()
         self.waiting.clear()
@@ -1245,20 +1262,31 @@ class ChatSession:
     ) -> None:
         """Add a message of the user, and let the agent answer it.
 
-        The message leaves `waiting` at the moment it is in the chat, so that a stop before
-        that loses nothing.
+        The message leaves `waiting` first, because a channel may take what waits at each
+        change of the status. A stop before it is in the chat puts it back.
         """
-        await self._show_state()
-        content: Any = pressed.content if pressed else text
-        if files:
-            await self._set_status("running")
-            parts = await asyncio.to_thread(lambda: [to_part(file) for file in files])
-            written = [TextInputContent(text=text)] if text.strip() else []
-            content = [*written, *parts]
+        if waiting is not None:
+            if waiting not in self.waiting:
+                # The user took it back meanwhile
+                self._ended_well = True
+                return
+            self.waiting.remove(waiting)
+        try:
+            await self._show_state()
+            content: Any = pressed.content if pressed else text
+            if files:
+                await self._set_status("running")
+                parts = await asyncio.to_thread(
+                    lambda: [to_part(file) for file in files]
+                )
+                written = [TextInputContent(text=text)] if text.strip() else []
+                content = [*written, *parts]
+        except BaseException:
+            if waiting is not None:
+                self.waiting.insert(0, waiting)
+            raise
         message = UserMessage(id=str(uuid4()), content=content)
         self.messages.append(message)
-        if waiting in self.waiting:
-            self.waiting.remove(waiting)
         await self._add(
             MessageItem(
                 id=message.id,
@@ -1693,7 +1721,13 @@ class ChatSession:
     async def _close_calls(self, reason: str, names: set[str] | None = None) -> None:
         """Answer the calls that a stopped run left open, of all tools or of these."""
         for call in self._run_state.unanswered_calls():
-            if names is None or call.function.name in names:
+            if names is not None and call.function.name not in names:
+                continue
+            item = self._find(ToolItem, call.id)
+            if item is not None and item.status == "denied":
+                # Its agent said nothing about the call, and it still did not fail
+                await self._refuse(call, "The user denied this call.", "denied")
+            else:
                 await self._refuse(call, reason)
 
     # Conversations that are kept
@@ -1860,12 +1894,33 @@ class ChatSession:
         """Show another conversation in place of the one that is open."""
         self.status = "running"
         try:
-            await self.start()
+            await self._start_or_stop()
             await self._to_the_end(
                 self._fill(chat, thread_id or str(uuid4()), revision)
             )
         finally:
             await self._set_status("waiting" if self._open_approvals() else "idle")
+
+    async def _start_or_stop(self) -> None:
+        """Ask a new agent for its capabilities, until the user stops that.
+
+        The chat then goes on without them, and the next message asks again.
+        """
+        if not self._seats[self.agent_name].is_started:
+            # A channel offers to stop only while something runs
+            await self._set_status("running")
+
+        async def inside() -> None:
+            with self._inside():
+                await self.start()
+
+        self._task = task = asyncio.create_task(inside())
+        try:
+            await asyncio.wait({task})
+        finally:
+            task.cancel()
+        if not task.cancelled():
+            task.result()
 
     async def _fill(self, chat: SavedChat, thread_id: str, revision: int) -> None:
         """Take a conversation as it was saved, and show its items."""
@@ -2474,6 +2529,8 @@ class ChatSession:
         if action is None:
             await self._save_small_change()
             return
+        # A second click may have come while a slow channel drew the change
+        self._check_idle()
         await self._work(self._say(action.text, pressed=action))
         await self._send_waiting()
 
@@ -2803,7 +2860,7 @@ class ChatSession:
         self.suggestions = []
         if status == "idle" and not callable(self._suggest):
             self.suggestions = list(self._suggest or [])
-        elif status == "idle":
+        elif status == "idle" and not self._is_closed:
             try:
                 offered = self._suggest(self)  # type: ignore[operator]
             except Exception as error:  # noqa: BLE001

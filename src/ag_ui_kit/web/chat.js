@@ -184,8 +184,8 @@ window.agk ??= {
       try {
         const url = `${window.path_prefix ?? ""}${address}`;
         const answer = await fetch(url, { method: "POST", body });
-        // What the server refuses, it says itself
-        if (answer.status === 404) say("lost");
+        // 409 means that the user gave up. A server in front of the chat has its own answers
+        if (![202, 409].includes(answer.status)) say("lost");
       } catch {
         say("lost");
       }
@@ -297,6 +297,9 @@ window.agk ??= {
   // The open pages of the agent, by the window of their frame
   pages: new Map(),
 
+  // Counts the requests of all pages, so that no page gets the answer to another one
+  requests: 0,
+
   // Opens a page in a frame without an origin. What the page says reaches the server as an event
   // of its place, and only when it has the shape of a message of MCP Apps.
   openPage(place, page) {
@@ -315,7 +318,7 @@ window.agk ??= {
     frame.title = page.title;
     frame.src = `${window.path_prefix ?? ""}${page.address}?${query}`;
     place.replaceChildren(frame);
-    const entry = { place, frame, page, isReady: false, waiting: new Map(), last: 0 };
+    const entry = { place, frame, page, isReady: false, waiting: new Map() };
     pages.set(frame.contentWindow, entry);
     setTimeout(() => {
       if (!entry.isShown && frame.isConnected) window.agk.tellPlace(entry, { state: "failed" });
@@ -472,9 +475,9 @@ window.agk ??= {
     if (entry.waiting.size >= 8) {
       return send({ id, error: { code: -32000, message: "Too many requests are open" } });
     }
-    entry.last += 1;
-    entry.waiting.set(entry.last, id);
-    window.agk.tellPlace(entry, { key: entry.last, method, params });
+    const key = (window.agk.requests += 1);
+    entry.waiting.set(key, id);
+    window.agk.tellPlace(entry, { key, method, params });
   },
 
   answerPage(place, key, result, error) {

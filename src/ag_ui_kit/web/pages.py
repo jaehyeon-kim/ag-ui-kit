@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
@@ -127,19 +128,23 @@ def _serve_frame() -> None:
 class PageView:
     """One page of the agent in the chat, with its title and the questions that it asks."""
 
-    def __init__(self, session: ChatSession, item: ActivityItem) -> None:
+    def __init__(
+        self, session: ChatSession, item: ActivityItem, refusals: Counter[str]
+    ) -> None:
         """Draw the title at the current place, and load the page.
 
         Args:
             session: The conversation.
             item: The item, for which `session.is_page` is true.
+            refusals: How often the user said no, by the id of the item. It belongs to
+                the chat, because a page that changes gets a new view.
         """
         _serve_frame()
         self._session = session
         self._item = item
         self._labels = session.labels
         self._calls = 0
-        self._refusals = 0
+        self._refusals = refusals
         self._refuse_open: Callable[[], None] | None = None
         title = title_of(item, session.labels)
         with ui.column().classes("agk-app") as self._root:
@@ -283,12 +288,13 @@ class PageView:
 
     def _ask(self, key: int, question: str, text: str, *, address: str = "") -> None:
         """Ask the user, because a page can send a message without a click."""
-        if self._refuse_open is not None or self._refusals >= _MAX_REFUSALS:
+        refusals = self._refusals[self._item.id]
+        if self._refuse_open is not None or refusals >= _MAX_REFUSALS:
             self._refuse(key, "the user was asked already")
             return
 
         def refuse() -> None:
-            self._refusals += 1
+            self._refusals[self._item.id] += 1
             self._close_question()
             self._refuse(key, "the user said no")
 

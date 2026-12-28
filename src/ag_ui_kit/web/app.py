@@ -6,6 +6,7 @@ import inspect
 import ipaddress
 import json
 import logging
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from functools import partial
@@ -412,6 +413,7 @@ class _Chat:
         self._files: Files | None = None
         self._command_list: CommandList | None = None
         self._voice: VoiceControl | None = None
+        self._refusals: Counter[str] = Counter()
         load_styles(theme)
         with (
             self._draw_frame(theme),
@@ -561,7 +563,7 @@ class _Chat:
         """Draw an activity as a page of the agent, if it is one."""
         if not self._session.is_page(item):
             return False
-        PageView(self._session, item)
+        PageView(self._session, item, self._refusals)
         return True
 
     def _rate(self, message_id: str, rating: Literal["up", "down"] | None) -> None:

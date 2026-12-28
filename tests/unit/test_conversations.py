@@ -441,6 +441,24 @@ async def test_a_rating_in_an_older_window_is_kept(store: ConversationStore) -> 
     assert ratings == [None, "up", None, "down"]
 
 
+async def test_a_state_in_an_older_window_is_kept(store: ConversationStore) -> None:
+    """The window reads what the other one added before it saves the state."""
+    one = ChatSession(_says("Yes."), conversations=store)
+    await one.send("One")
+    two = ChatSession(_says("Yes."), conversations=store)
+    await two.open(one.thread_id)
+    await one.send("Two")
+    await two.set_state({"n": 1})
+    assert (two.status, two.state, len(two.messages)) == ("idle", {"n": 1}, 4)
+    again = ChatSession(_says("Yes."), conversations=store)
+    await again.open(one.thread_id)
+    assert (again.state, len(again.messages)) == ({"n": 1}, 4)
+    assert store.hold("", one.thread_id, one)
+    with pytest.raises(ChatBusyError, match="another window"):
+        await two.set_state({"n": 2})
+    assert (two.status, two.state) == ("idle", {"n": 1})
+
+
 async def test_a_rating_during_the_run_of_another_window(
     store: ConversationStore,
 ) -> None:

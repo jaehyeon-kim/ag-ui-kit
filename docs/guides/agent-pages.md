@@ -110,6 +110,7 @@ Every server in the list can receive what the page knows, such as the result of 
 - **Browsers:** Chrome 152 and later refuse every connection to a server that you do not allow. Other browsers do not know that rule ([`Connection-Allowlist`](https://developer.chrome.com/blog/connection-allowlist-announcement)), and a hostile page may still send data out there over WebRTC or by a link that loads ahead. Show only pages of servers that you trust when your users have other browsers.
 - **Storage:** a page keeps nothing. An app that needs cookies, `localStorage`, a camera, a microphone or a frame of another site does not work.
 - **MCP Apps:** a page stays inside the chat, without a full screen. It cannot read other resources of its server, and cannot change what the model knows without a message. The chat does not tell a page before it removes it (`ui/resource-teardown`), so an app must not wait for that notice.
+- **Writing:** a page that calls `document.write` after it has loaded is closed, because the chat cannot tell this from another address. Change the elements of the page instead.
 - **Size:** a page has at most 4 million characters. A page higher than 800 pixels scrolls.
 - **Terminal:** give each page a text that is enough by itself, because the terminal shows nothing else of it.
 

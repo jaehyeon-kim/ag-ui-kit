@@ -332,3 +332,26 @@ async def test_an_answer_can_be_read_aloud() -> None:
         assert "no voice for the language" in _line(user)
         _tell(user, "reading")
         assert _line(user) == ""
+
+
+async def test_a_chat_that_left_the_page_is_forgotten() -> None:
+    """The page may stay open and draw another chat."""
+    voice = web.Voice(transcribe=lambda _: "x")
+    agent = ScriptedAgent([say("Yes.")])
+    places: list[ui.column] = []
+
+    def page() -> None:
+        places.append(ui.column())
+        with places[0]:
+            web.chat(agent, voice=voice)
+
+    async with user_simulation(page) as user:
+        await user.open("/")
+        first = set(voices._open)
+        places[0].clear()
+        with places[0]:
+            web.chat(agent, voice=voice)
+        assert first
+        assert not first & set(voices._open)
+        # The new chat begins
+        await asyncio.sleep(0.01)

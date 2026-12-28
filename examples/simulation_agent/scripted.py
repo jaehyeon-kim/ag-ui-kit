@@ -6,6 +6,23 @@ from typing import Any
 from examples.models import Call, Turn
 
 _HELP = "Ask me how long an order waits with 2, 3 and 4 packers."
+# The numbers before the word, so that "in 1 hour" is none of them
+_PACKERS = re.compile(
+    r"((?:\d+(?:\s*,?\s*(?:and|or)\s+|\s*,\s*|\s+))+)packers?\b", re.IGNORECASE
+)
+
+
+def packers_in(question: str) -> list[str]:
+    """
+    Find how many packers the user asks for.
+
+    Args:
+        question (str): The question, such as "2, 3 and 4 packers in 1 hour".
+
+    Returns:
+        list[str]: Each number that belongs to the word "packers".
+    """
+    return re.findall(r"\d+", " ".join(_PACKERS.findall(question)))
 
 
 def answer(turn: Turn, file: str = "shop.yaml") -> str | list[Call]:
@@ -19,7 +36,7 @@ def answer(turn: Turn, file: str = "shop.yaml") -> str | list[Call]:
     Returns:
         str | list[Call]: The next tool to call, or the text that ends the turn.
     """
-    packers = re.findall(r"\d+", turn.question)
+    packers = packers_in(turn.question)
     if not packers:
         return _HELP
     if turn.result("check") is None:

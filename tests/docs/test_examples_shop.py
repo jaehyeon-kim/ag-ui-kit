@@ -56,6 +56,19 @@ async def test_the_order_stays_after_deny():
     assert session.messages[-1].content == "I left order 1042 as it is."
 
 
+@pytest.mark.parametrize("approve", [True, False])
+async def test_each_question_to_cancel_is_asked(approve):
+    """The answer about one order is not taken for the next one."""
+    session = session_of(shop, cards)
+    await session.send("Cancel order 1042")
+    await answer(session, approve=approve)
+    await session.send("Cancel order 1041")
+    assert session.status == "waiting"
+    await answer(session, approve=True)
+    assert session.messages[-1].content == "Order 1041 is cancelled."
+    assert shop.ORDERS[1042].status == ("cancelled" if approve else "late")
+
+
 async def test_an_order_that_does_not_exist():
     session = session_of(shop, cards)
     await session.send("Show order 9999")

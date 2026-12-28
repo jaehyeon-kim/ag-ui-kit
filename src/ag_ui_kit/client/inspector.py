@@ -57,11 +57,12 @@ _watcher: ContextVar[Callable[[str], None] | None] = ContextVar(
 
 
 @contextmanager
-def watched(take: Callable[[str], None]) -> Iterator[None]:
+def watched(take: Callable[[str], None] | None) -> Iterator[None]:
     """Give the text of each event that is read inside the block to a function.
 
     Args:
-        take: Takes the JSON text of an event before anything checks it.
+        take: Takes the JSON text of an event before anything checks it. With None,
+            nobody sees the events.
 
     Yields:
         Nothing.

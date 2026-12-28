@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import threading
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -262,9 +263,10 @@ async def test_an_app_as_base64() -> None:
     answer: dict[str, Any] = _resource(blob=blob)
     del answer["contents"][0]["text"]
     assert (await _open_app(answer)).html == "<p>Map</p>"
-    answer["contents"][0]["blob"] = "%%%"
-    with pytest.raises(PageError, match="empty"):
-        await _open_app(answer)
+    for wrong in ("%%%", "\u00e9", "/w=="):
+        answer["contents"][0]["blob"] = wrong
+        with pytest.raises(PageError, match="empty"):
+            await _open_app(answer)
 
 
 @pytest.mark.parametrize("address", ["https://example.com/x", "file:///etc/passwd", 7])
@@ -416,3 +418,17 @@ def test_the_tool_exists_once() -> None:
     with pytest.raises(ValueError, match="show_html"):
         ChatSession(ScriptedAgent([]), apps=Apps(tool=True), tools=[show_html])
     ChatSession(ScriptedAgent([]), apps=Apps(), tools=[show_html])
+
+
+async def test_a_function_that_is_not_async_holds_up_nobody() -> None:
+    """Every chat of the server shares the loop."""
+    threads: list[int] = []
+
+    def request(_: AppRequest) -> dict[str, Any]:
+        threads.append(threading.get_ident())
+        return _resource()
+
+    session, item = await _shown("mcp-apps", APP, Apps(request=request))
+    assert (await session.open_page(item)).html == "<p>Map</p>"
+    assert threads
+    assert threads[0] != threading.get_ident()

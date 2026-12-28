@@ -15,11 +15,13 @@ def kafka_port(containers: list[dict[str, Any]]) -> int | None:
         containers (list[dict[str, Any]]): The containers, as odctl describes them.
 
     Returns:
-        int | None: The port on this computer, or None when Kafka does not run.
+        int | None: The port on this computer, 0 when Kafka runs without one, or None
+            when it does not run.
     """
     for container in containers:
         if container["service"] == "kafka" and container["state"] == "running":
-            return int(container["ports"][0]["host"])
+            ports = container["ports"]
+            return int(ports[0]["host"]) if ports else 0
     return None
 
 
@@ -42,6 +44,8 @@ def answer(turn: Turn) -> str | list[Call]:
     if not called or called[-1] == "up" and not turn.denied("up"):
         return [look]
     port = kafka_port(turn.result("ps")["containers"])
+    if port == 0:
+        return "Kafka is running, but it has no port on this computer."
     if port:
         return f"Kafka is running at 127.0.0.1:{port}."
     if turn.denied("up"):

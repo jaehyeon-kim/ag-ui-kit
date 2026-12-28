@@ -19,7 +19,11 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-_LINK = re.compile(r"\]\(([^)\s]+)|(?:src|href)=\"([^\"]+)\"")
+_LINK = re.compile(
+    r"\]\(([^)\s]+)|(?:src|href)=\"([^\"]+)\"|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)",
+    re.MULTILINE,
+)
+_FULL_ADDRESS = re.compile(r"[A-Za-z][A-Za-z0-9+.-]+:|#")
 
 
 def sources(root: Path = ROOT) -> set[str]:
@@ -51,8 +55,8 @@ def relative_links(readme: str) -> list[str]:
         list[str]: Each target that is no full address and no anchor of the page.
     """
     text = re.sub(r"^```.*?^```", "", readme, flags=re.DOTALL | re.MULTILINE)
-    targets = [first or second for first, second in _LINK.findall(text)]
-    return [t for t in targets if not t.startswith(("https://", "http://", "#"))]
+    targets = ["".join(found) for found in _LINK.findall(text)]
+    return [target for target in targets if not _FULL_ADDRESS.match(target)]
 
 
 def mistakes(names: set[str], prefix: str, licence: str, wanted: set[str]) -> list[str]:
@@ -85,10 +89,13 @@ def main() -> None:
     wheels, archives = list(folder.glob("*.whl")), list(folder.glob("*.tar.gz"))
     if len(wheels) != 1 or len(archives) != 1:
         sys.exit(f"{folder} must hold one wheel and one source archive, of one build")
+    release = "-".join(wheels[0].name.split("-")[:2])
+    if archives[0].name != f"{release}.tar.gz":
+        sys.exit(f"{wheels[0].name} and {archives[0].name} are not of one build")
     wanted, found = sources(), []
     with zipfile.ZipFile(wheels[0]) as wheel:
         names = {name for name in wheel.namelist() if not name.endswith("/")}
-        info = "-".join(wheels[0].name.split("-")[:2]) + ".dist-info"
+        info = f"{release}.dist-info"
         for text in mistakes(names, "", f"{info}/licenses/LICENSE", wanted):
             found.append(f"{wheels[0].name}: {text}")
         readme = wheel.read(f"{info}/METADATA").decode()

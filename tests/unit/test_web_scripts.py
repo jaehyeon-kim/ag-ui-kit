@@ -97,7 +97,7 @@ def _run(stage: str, script: str, test: str) -> Any:
     code = stage.replace("SCRIPT", script) + f"\nconsole.log(JSON.stringify({test}));"
     assert NODE is not None
     done = subprocess.run(
-        [NODE, "-"],
+        [NODE, "--input-type=module", "-"],
         input=code,
         capture_output=True,
         text=True,
@@ -247,3 +247,70 @@ def test_the_frame_passes_on_only_what_the_server_can_read(
 ) -> None:
     """The server otherwise fails, and one place for a request of the page stays taken."""
     assert _send(f"say({value})") is is_passed
+
+
+# A microphone that hears one piece, and a server with an answer of its own
+VOICE = """
+globalThis.window = globalThis;
+window.isSecureContext = true;
+window.addEventListener = window.removeEventListener = () => {};
+globalThis.document = { addEventListener() {}, removeEventListener() {} };
+globalThis.CustomEvent = class { constructor(name, { detail }) { this.detail = detail; } };
+const mediaDevices = { getUserMedia: async () => ({ getTracks: () => [] }) };
+Object.defineProperty(globalThis, "navigator", { value: { mediaDevices } });
+globalThis.MediaRecorder = class {
+  static isTypeSupported() { return true; }
+  mimeType = "audio/webm";
+  start() {}
+  stop() { this.ondataavailable({ data: "x" }); this.onstop(); }
+};
+SCRIPT
+const record = async (status) => {
+  globalThis.fetch = async () => ({ status });
+  const states = [];
+  const button = { getClientRects: () => [1] };
+  const line = { dispatchEvent: (event) => states.push(event.detail) };
+  await window.agk.record(button, line, "/x", 120);
+  await window.agk.record(button, line, "/x", 120);
+  await new Promise((done) => setTimeout(done, 10));
+  return states.at(-1);
+};
+"""
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [
+        (202, "sending"),
+        (409, "sending"),
+        (401, "lost"),
+        (404, "lost"),
+        (413, "lost"),
+        (502, "lost"),
+    ],
+)
+def test_a_recording_that_did_not_arrive_is_lost(status: int, state: str) -> None:
+    """A server in front of the chat may refuse it, and the chat would wait for ever."""
+    script = (FOLDER / "chat.js").read_text(encoding="utf-8")
+    assert _run(VOICE, script, f"await record({status})") == state
+
+
+def test_a_late_answer_does_not_reach_the_next_page() -> None:
+    """A page that is loaded again asks before the call of the first one has ended."""
+    found = _ask(
+        """const got = [];
+        const keys = [];
+        place.dispatchEvent = ({ detail }) => keys.push(detail.key);
+        const open = () => {
+          agk.pages.clear();
+          const contentWindow = { postMessage: ({ result }) => got.push(result) };
+          const page = { frame: { contentWindow }, place, page: {}, waiting: new Map() };
+          agk.pages.set(contentWindow, { ...page, last: 0 });
+          return agk.pages.get(contentWindow);
+        };
+        for (const id of [1, 2]) agk.hearPage(open(), { id, method: "tools/call" });
+        agk.answerPage(place, keys[0], "old", null);
+        agk.answerPage(place, keys[1], "new", null);
+        return got;"""
+    )
+    assert found == ["new"]

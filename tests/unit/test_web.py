@@ -702,7 +702,8 @@ async def test_a_question_shows_a_command_in_its_own_order() -> None:
     async with _chat(agent) as user:
         _send(user, "Go")
         await user.should_see("delete knil.on")
-        assert "\u202e" not in str([e.text for e in _elements(user, ui.label)])
+        # In the text of a list, Python would write the sign as an escape
+        assert not [e for e in _elements(user, ui.label) if "\u202e" in e.text]
 
 
 async def test_calls_in_a_row_are_one_line() -> None:
@@ -821,3 +822,24 @@ def test_every_entry_point_has_the_same_options() -> None:
     # A page has many users, so it takes a function that names one
     server = {"host": "127.0.0.1", "port": 8080, "show": True, "user": None}
     assert options(web.run) == {**expected, **look, **server}
+
+
+async def test_a_refused_tick_goes_back() -> None:
+    """The boxes show what the agent knows, and the tick can be made again later."""
+    options = [Option(label="Late", value="late"), Option(label="Lost", value="lost")]
+    pick = Select(id="why", label="Why", options=options, multiple=True)
+    cards = ComponentRegistry()
+    cards.tool("ask")(lambda result: Card(widgets=[pick]))
+    asked = [call_tool("ask", result=1), ask_approval("wipe", {"id": 1})]
+    agent = ScriptedAgent([asked, say("Kept."), say("Here.")])
+    async with _chat(agent, cards=cards) as user:
+        _send(user, "Go")
+        await user.should_see("Wipe?")
+        late, _ = _elements(user, ui.checkbox)
+        late.set_value(True)
+        assert late.value is False
+        user.find("Deny").click()
+        await user.should_see("Kept.")
+        late.set_value(True)
+        await user.should_see("Here.")
+        assert late.value is True

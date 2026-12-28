@@ -88,4 +88,5 @@ def test_the_logo_is_a_square_picture(manifest):
     header = (PLUGIN / logo).read_bytes()[:24]
     assert header[:8] == b"\x89PNG\r\n\x1a\n"
     width, height = struct.unpack(">II", header[16:24])
-    assert width == height >= 512
+    assert width == height
+    assert 512 <= width <= 2048
