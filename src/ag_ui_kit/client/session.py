@@ -2444,6 +2444,8 @@ class ChatSession:
         if action is None:
             await self._save_small_change()
             return
+        # A second click may have come while a slow channel drew the change
+        self._check_idle()
         await self._work(self._say(action.text, pressed=action))
         await self._send_waiting()
 

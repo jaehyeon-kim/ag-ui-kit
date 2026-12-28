@@ -13,12 +13,21 @@ from functools import partial
 from importlib.resources import files
 from typing import Any
 
+import httpx
 import pytest
 from nicegui import ElementFilter, ui
 from nicegui.testing import User, user_simulation
 
-from ag_ui_kit import AppRequest, Apps, ChatSession, ScriptedAgent, web
-from ag_ui_kit.client.items import MessageItem
+from ag_ui_kit import (
+    AppRequest,
+    Apps,
+    ChatSession,
+    HttpAgent,
+    ScriptedAgent,
+    check_stream,
+    web,
+)
+from ag_ui_kit.client.items import ActivityItem, MessageItem
 from ag_ui_kit.client.scripted import Step, say, show_activity
 from ag_ui_kit.web.pages import connection_list, content_policy
 
@@ -377,9 +386,9 @@ async def test_the_calls_of_an_app_have_a_limit() -> None:
 
 
 async def test_the_functions_of_the_application_use_the_page() -> None:
-    """`request` and `on_error` can show something with NiceGUI."""
+    """An async `request` and `on_error` can show something with NiceGUI."""
 
-    def request(_: AppRequest) -> dict[str, Any]:
+    async def request(_: AppRequest) -> dict[str, Any]:
         ui.notify("Asking the server")
         raise RuntimeError("no server")
 
@@ -428,3 +437,60 @@ async def test_a_page_that_left_its_frame_is_closed() -> None:
         browser.tell(state="closed")
         await browser.user.should_see("The page was closed")
         assert browser.question() == []
+
+
+async def test_a_page_that_changes_has_no_new_questions() -> None:
+    """The agent could otherwise ask for ever with a page that it sends again."""
+    link = {"url": "https://example.com"}
+    async with _open() as (browser, session):
+        for key in (1, 2, 3):
+            browser.ask(key, "ui/open-link", link)
+            await _until(lambda: bool(browser.question()))
+            browser.press("Cancel")
+            await browser.answer(key)
+        (item,) = (item for item in session.items if isinstance(item, ActivityItem))
+        item.data = {**item.data, "html": "<p>y</p>"}
+        await session._change(item)
+        await _until(lambda: [name for name, _ in browser.calls].count("openPage") == 2)
+        browser.ask(4, "ui/open-link", link)
+        assert (await browser.answer(4))[1]["message"] == "the user was asked already"
+
+
+async def test_the_inspector_keeps_a_page_out_of_the_run() -> None:
+    """The page loads during the run, by a request to the same agent."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        ids = {"threadId": body["threadId"], "runId": body["runId"]}
+        end: dict[str, Any] = {"type": "RUN_FINISHED", **ids}
+        events: list[dict[str, Any]] = [{"type": "RUN_STARTED", **ids}]
+        if body["forwardedProps"]:
+            end["result"] = _weather(AppRequest(method="resources/read", params={}))
+        else:
+            content = {"resourceUri": "ui://weather/map", "result": {}}
+            shown = {"messageId": "m", "activityType": "mcp-apps", "content": content}
+            events.append({"type": "ACTIVITY_SNAPSHOT", **shown})
+            events += [{"type": "CUSTOM", "name": "x", "value": n} for n in range(20)]
+
+        async def stream() -> AsyncIterator[bytes]:
+            for event in [*events, end]:
+                yield f"data: {json.dumps(event)}\n\n".encode()
+                await asyncio.sleep(0.01)
+
+        headers = {"content-type": "text/event-stream"}
+        return httpx.Response(200, headers=headers, content=stream())
+
+    agent = HttpAgent("http://agent.test/", transport=httpx.MockTransport(answer))
+    chats: list[ChatSession] = []
+    async with user_simulation(
+        lambda: chats.append(web.chat(agent, apps=Apps(), inspector=True))
+    ) as user:
+        await user.open("/")
+        browser = _Browser(user)
+        await chats[0].send("Show it")
+        await _until(lambda: any(name == "openPage" for name, _ in browser.calls))
+        assert chats[0].inspector is not None
+        (run,) = chats[0].inspector.runs
+        kinds = [event.type for event in run.events]
+        assert (kinds.count("RUN_STARTED"), kinds.count("RUN_FINISHED")) == (1, 1)
+        assert check_stream(run.as_stream()).valid

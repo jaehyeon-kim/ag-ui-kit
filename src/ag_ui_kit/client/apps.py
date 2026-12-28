@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import binascii
 import inspect
 import json
 import logging
@@ -24,6 +23,7 @@ from ag_ui.core import RunAgentInput, RunErrorEvent, RunFinishedEvent, RunStarte
 
 from ag_ui_kit.client.agent import Agent
 from ag_ui_kit.client.errors import PageError
+from ag_ui_kit.client.inspector import watched
 from ag_ui_kit.client.items import ActivityItem
 from ag_ui_kit.client.json_text import is_too_deep
 from ag_ui_kit.client.labels import Labels, tool_label
@@ -99,7 +99,8 @@ class Apps:
     allowed_tools: Iterable[str] = ()
     """The tools of its MCP server that an app may call by itself, without asking the user."""
     request: Callable[[AppRequest], Any] | None = None
-    """Asks the MCP server, and returns the result as MCP describes it. It may be async.
+    """Asks the MCP server, and returns the result as MCP describes it. It may be async, and
+    only then can it use the page with NiceGUI, because another function runs in a thread.
     Without it, the agent is asked, as AG-UI's middleware for MCP Apps expects it."""
 
     def __post_init__(self) -> None:
@@ -320,11 +321,18 @@ async def ask(
     try:
         async with asyncio.timeout(PAGE_TIMEOUT):
             if apps.request is not None:
-                result = apps.request(request)
+                result = (
+                    apps.request(request)
+                    if inspect.iscoroutinefunction(apps.request)
+                    # It would hold up every chat of the server
+                    else await asyncio.to_thread(apps.request, request)
+                )
                 if inspect.isawaitable(result):
                     result = await result
             else:
-                result = await _ask_agent(agent, request, thread_id)
+                # A page may load during a run, whose events the inspector keeps
+                with watched(None):
+                    result = await _ask_agent(agent, request, thread_id)
     except TimeoutError as error:
         raise PageError(f"no answer within {PAGE_TIMEOUT:.0f} seconds") from error
     if hasattr(result, "model_dump"):
@@ -427,7 +435,8 @@ def _decoded(blob: Any) -> str | None:
         return None
     try:
         return base64.b64decode(blob, validate=True).decode()
-    except (binascii.Error, UnicodeDecodeError):
+    except ValueError:
+        # Also the error for wrong base64 and for wrong UTF-8
         return None
 
 

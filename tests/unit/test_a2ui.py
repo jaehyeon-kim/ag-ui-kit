@@ -1,10 +1,11 @@
 """Tests of the interfaces that an agent draws with A2UI."""
 
+import asyncio
 import json
 import time
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from ag_ui.core import Event, UserMessage
@@ -12,6 +13,7 @@ from pydantic import TypeAdapter
 
 from ag_ui_kit import (
     A2UI,
+    Button,
     Card,
     ChatSession,
     ComponentRegistry,
@@ -20,6 +22,7 @@ from ag_ui_kit import (
     Interaction,
     Labels,
     ScriptedAgent,
+    Select,
     Text,
 )
 from ag_ui_kit.client import a2ui_values
@@ -41,6 +44,7 @@ from ag_ui_kit.client.scripted import (
     say,
     show_activity,
 )
+from ag_ui_kit.client.session import SessionListener
 from ag_ui_kit.config import (
     MAX_PATTERN_LENGTH,
     MAX_PATTERN_STEPS,
@@ -971,3 +975,131 @@ def test_a_picture_host_is_a_name(host: str) -> None:
     """An address would never match."""
     with pytest.raises(ValueError, match="not the name of a server"):
         A2UI(picture_hosts=[host])
+
+
+def _form(*inputs: dict[str, Any], names: list[str], data: Any) -> Interfaces:
+    """Take an interface with inputs and a button that sends the values of some paths."""
+    context = {name: {"path": f"/{name}"} for name in names}
+    return _drawn(
+        {
+            "id": "root",
+            "component": "Column",
+            "children": [*(entry["id"] for entry in inputs), "send"],
+        },
+        *inputs,
+        {
+            "id": "send",
+            "component": "Button",
+            "child": "words",
+            "action": {"event": {"name": "go", "context": context}},
+        },
+        {"id": "words", "component": "Text", "text": "Go"},
+        data=data,
+    )
+
+
+def _press(shown: Interfaces, **typed: Any) -> dict[str, Any]:
+    """Press the button as a channel does, and return the values that the agent gets."""
+    card = shown.draw()
+    assert card is not None
+    values: dict[str, Any] = {}
+    button = ""
+    for widget in card.actions():
+        name = json.loads(widget.id.removeprefix("a2ui"))[1]
+        if isinstance(widget, Button):
+            button = widget.id
+        elif isinstance(widget, Select) and widget.multiple:
+            values[widget.id] = typed.get(name, widget.values)
+        else:
+            values[widget.id] = typed.get(name, widget.value)
+    action = shown.act(button, values)
+    assert action is not None
+    context: dict[str, Any] = json.loads(action.content.removeprefix(ACTION_PREFIX))
+    return context["context"]  # type: ignore[no-any-return]
+
+
+def test_a_value_that_the_user_leaves_alone_stays_as_it_was() -> None:
+    """A widget can show less than the value holds, such as a time without its zone."""
+    data = {
+        "when": "2026-12-29T14:30:45Z",
+        "count": 3,
+        "part": 50,
+        "why": ["gone"],
+        "note": None,
+    }
+    options = [{"label": "Late", "value": "late"}]
+    inputs: list[dict[str, Any]] = [
+        {"id": "when", "component": "DateTimeInput", "enableDate": True}
+        | {"enableTime": True},
+        {"id": "count", "component": "TextField", "variant": "number"},
+        {"id": "part", "component": "Slider", "min": 0, "max": 10},
+        {"id": "why", "component": "ChoicePicker", "options": options},
+        {"id": "note", "component": "TextField"},
+    ]
+    inputs = [
+        entry | {"label": "x", "value": {"path": f"/{entry['id']}"}} for entry in inputs
+    ]
+    shown = _form(*inputs, names=list(data), data=data)
+    assert _press(shown) == data | {"note": ""}
+    changed = _press(shown, when="2026-12-30T09:00", part="7", why="late")
+    assert changed == {
+        "when": "2026-12-30T09:00",
+        "count": 3,
+        "part": 7,
+        "why": ["late"],
+        "note": "",
+    }
+
+
+def test_the_paths_of_a_button_count_as_work() -> None:
+    """Each input is compared with each of them, which would hold up the chat."""
+    inputs = [
+        {"id": f"n{n}", "component": "TextField", "label": "x"}
+        | {"value": {"path": f"/v{n}"}}
+        for n in range(400)
+    ]
+    shown = _form(*inputs, names=[f"c{n}" for n in range(5000)], data={})
+    with pytest.raises(InterfaceError, match="too large"):
+        _press(shown)
+
+
+class _SlowChannel:
+    """A listener that needs a moment to draw a change."""
+
+    async def item_changed(self, _: Any) -> None:
+        await asyncio.sleep(0.01)
+
+    def __getattr__(self, _: str) -> Any:
+        async def nothing(*_: Any) -> None:
+            """Take a change that does not matter here."""
+
+        return nothing
+
+
+async def test_a_second_press_during_the_first_sends_nothing() -> None:
+    operations = _surface(
+        {
+            "id": "root",
+            "component": "Button",
+            "child": "words",
+            "action": {"event": {"name": "go"}},
+        },
+        {"id": "words", "component": "Text", "text": "Go"},
+    )
+    form = call_tool("form", result={"a2ui_operations": operations})
+    agent = ScriptedAgent([form, say("Thanks.")], repeat=True)
+    session = ChatSession(agent, a2ui=A2UI())
+    session.add_listener(cast(SessionListener, _SlowChannel()))
+    await session.send("Go")
+    item = next(item for item in session.items if isinstance(item, ActivityItem))
+    assert item.card is not None
+    press = Interaction(item_id=item.id, widget_id=item.card.actions()[0].id, values={})
+    errors = await asyncio.gather(
+        session.interact(press), session.interact(press), return_exceptions=True
+    )
+    assert sorted(type(error).__name__ for error in errors) == [
+        "ChatBusyError",
+        "NoneType",
+    ]
+    assert len(agent.inputs) == 2
+    assert session.status == "idle"

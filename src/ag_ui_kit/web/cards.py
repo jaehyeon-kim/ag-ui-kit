@@ -262,8 +262,21 @@ def _draw_boxes(
     def read() -> list[str]:
         return [value for value, box in boxes.items() if box.value]
 
+    sent = list(widget.values)
+
     def choose() -> Any:
-        return None if act is None else act(widget, read())
+        nonlocal sent
+        values = read()
+        if act is None or values == sent:
+            return None
+        result = act(widget, values)
+        if result is False:
+            # The choice that the agent knows. It is the same as `sent`, so nothing goes out
+            for value, box in boxes.items():
+                box.value = value in sent
+            return None
+        sent = values
+        return result
 
     with ui.column().classes("agk-control agk-boxes") as place:
         place.props["role"] = "group"

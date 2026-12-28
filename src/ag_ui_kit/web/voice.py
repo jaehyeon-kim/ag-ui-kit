@@ -122,6 +122,11 @@ class VoiceControl:
         if self._voice.transcribe is None:
             return
         _serve_recordings()
+        # A chat may leave a page that stays open
+        for old, control in list(_open.items()):
+            if control._line.is_deleted:
+                del _open[old]
+                control._cancel()
         key = secrets.token_urlsafe(16)
         _open[key] = self
         self._button = icon_button("sym_r_mic", self._labels.record)
