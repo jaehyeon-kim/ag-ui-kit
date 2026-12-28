@@ -905,6 +905,31 @@ TERMINAL = {
         (Typed("/"), Typed("Main Street"), "Where are the parcels?"),
         20,
     ),
+    "agent-interfaces": TerminalScene(
+        _agent_interfaces,
+        (
+            "I want to return order 1042.",
+            Key("shift+tab"),
+            Key("shift+tab", 0.4),
+            Key("shift+tab", 0.4),
+            Typed("The lid is cracked."),
+            "Send the return",
+        ),
+        32,
+    ),
+    "agent-pages": TerminalScene(_agent_pages, ("Where is order 1042?",), 20),
+    "inspector": TerminalScene(
+        _inspector,
+        (
+            "Which orders are late?",
+            Key("f12"),
+            Key("escape", 0.9),
+            "Cancel order 1042.",
+            Key("f12"),
+            Key("end", 0.8),
+        ),
+        28,
+    ),
     "front-end-tool": TerminalScene(
         _guide("front-end-tools"), ("Print the label of order 1042.", "Approve"), 24
     ),

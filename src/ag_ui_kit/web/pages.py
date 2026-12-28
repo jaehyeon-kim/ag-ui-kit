@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
@@ -36,6 +37,14 @@ _ADDRESS = "/_ag_ui_kit/frame"
 _MAX_SERVERS = 100
 _MAX_REFUSALS = 3
 """How often a user says no before the page is not heard any more."""
+
+# Signs that Python calls printable and that nobody sees. A message could carry words in them.
+_UNSEEN = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0e\uffa0"
+    "\U000e0100-\U000e01ef]"
+)
+# This one makes a picture of the sign before it, so it stays behind one that is seen
+_EMOJI_SIGN = re.compile("(?:^|(?<=[\\s\ufe0f]))\ufe0f+")
 
 
 def content_policy(connects_to: list[str], loads_from: list[str]) -> str:
@@ -294,19 +303,23 @@ class PageView:
         self._question.set_visibility(True)
         with self._question:
             ui.label(question).classes("agk-small")
-            ui.label(text).classes("agk-text agk-app-words").props("dir=auto")
+            words = ui.label(text).classes("agk-text agk-app-words")
+            words.props("dir=auto tabindex=0")
+            ui.label(self._labels.page_more).classes("agk-small agk-app-more")
             with ui.row().classes("agk-app-buttons"):
                 no = ui.button(self._labels.cancel, color=None, on_click=refuse)
                 no.classes("agk-button agk-button-default").props("no-caps unelevated")
                 word = self._labels.open_link if address else self._labels.send
                 yes = ui.button(word, color=None, on_click=agree)
-                yes.classes("agk-button agk-button-primary").props("no-caps unelevated")
+                yes.classes("agk-button agk-button-primary agk-app-yes")
+                yes.props("no-caps unelevated")
                 if address:
                     # A link that the user presses, which no browser takes for a popup
                     yes.props["href"] = address
                     yes.props["target"] = "_blank"
                     yes.props["rel"] = "noopener noreferrer"
                     yes.tooltip(urlsplit(address).hostname or "")
+        yes.client.run_javascript(f"agk.askUser(getHtmlElement({yes.id}))")
 
     async def _send(self, text: str) -> None:
         """Send a message that the page wrote and the user agreed to."""
@@ -335,5 +348,8 @@ def _message(params: dict[str, Any]) -> str:
     # What the user cannot see, the agent does not get
     text = "".join(
         sign for sign in "\n".join(texts) if sign.isprintable() or sign == "\n"
-    ).strip()
+    )
+    text = _EMOJI_SIGN.sub("", _UNSEEN.sub("", text))
+    # Empty lines would push the end of a text out of the sight of the user
+    text = re.sub(r"\s*\n\s*", "\n", text).strip()
     return text if len(text) <= MAX_PAGE_TEXT else ""

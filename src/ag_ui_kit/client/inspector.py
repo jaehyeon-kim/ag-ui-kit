@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from typing import Any, Literal
 
@@ -46,6 +47,7 @@ _ABOUT = (
     "role",
 )
 _MAX_ABOUT = 200
+_IN_LIST = 8
 # Python ends a line at these too. In JSON they stand only inside a text
 _LINE_ENDS = re.compile("[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
 
@@ -98,7 +100,7 @@ def text_of(event: BaseEvent) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-@dataclass(frozen=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True, slots=True)
 class InspectedEvent:
     """One event of an agent."""
 
@@ -180,6 +182,7 @@ class InspectedRun:
     left_out: int = 0
     """How many events were not kept, because the run passed the limit on its size."""
     size: int = 0
+    """How many bytes the events take in memory."""
 
     def lines(self) -> list[InspectedLine]:
         """Put the pieces of one text that follow each other into one line.
@@ -306,28 +309,31 @@ class Inspector:
             data: Its JSON text.
         """
         self.version += 1
+        # Once an event is missing, those behind it would make no sense to a check
+        if run.left_out:
+            run.left_out += 1
+            return
+        kind, about, piece_of = _read(data)
+        event = InspectedEvent(
+            number=len(run.events) + 1,
+            seconds=(self._clock() - run.started).total_seconds(),
+            type=kind,
+            about=about,
+            text=data,
+            piece_of=piece_of,
+        )
+        size = _size_of(event)
         while (
             len(self.runs) > 1
             and self.runs[0] is not run
-            and sum(kept.size for kept in self.runs) + len(data) > MAX_INSPECTED_SIZE
+            and sum(kept.size for kept in self.runs) + size > MAX_INSPECTED_SIZE
         ):
             del self.runs[0]
-        # Once an event is missing, those behind it would make no sense to a check
-        if run.left_out or run.size + len(data) > MAX_INSPECTED_SIZE:
+        if run.size + size > MAX_INSPECTED_SIZE:
             run.left_out += 1
             return
-        run.size += len(data)
-        kind, about, piece_of = _read(data)
-        run.events.append(
-            InspectedEvent(
-                number=len(run.events) + 1,
-                seconds=(self._clock() - run.started).total_seconds(),
-                type=kind,
-                about=about,
-                text=data,
-                piece_of=piece_of,
-            )
-        )
+        run.size += size
+        run.events.append(event)
 
 
 def as_json(value: Any) -> str:
@@ -343,6 +349,12 @@ def as_json(value: Any) -> str:
         return _cut(json.dumps(value, ensure_ascii=False, indent=2, default=str))
     except (ValueError, RecursionError):
         return _cut(str(value))
+
+
+def _size_of(event: InspectedEvent) -> int:
+    """Return the bytes that an event takes: a short one is mostly the objects around it."""
+    parts = (getattr(event, field.name) for field in fields(event))
+    return sys.getsizeof(event) + sum(map(sys.getsizeof, parts)) + _IN_LIST
 
 
 def _read(data: str) -> tuple[str, str, str]:

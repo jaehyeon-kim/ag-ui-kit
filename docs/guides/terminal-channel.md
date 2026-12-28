@@ -35,6 +35,8 @@ The chat shows text, tool calls and approvals. Cards for results and state need 
 | Ctrl+P | [adds a file](attachments.md) to the message, when the chat takes files |
 | Ctrl+L | shows [the conversations](conversations.md), when the chat keeps them |
 | Ctrl+G | shows [the agents](several-agents.md) to choose from, when there are several |
+| Space, Enter | ticks a check box in a card |
+| F12 | opens [the inspector](inspector.md), when the chat has it |
 | Escape | stops the agent, cancels an open question, or goes back to the message box |
 | Ctrl+R | starts a failed run again |
 | Ctrl+T | changes between the dark and the light theme |

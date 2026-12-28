@@ -931,10 +931,12 @@ class _Drawing:
         is_secret = variant == "obscured"
         widget_id, label, value = self._field(component, scope, is_secret=is_secret)
         kinds: dict[Any, Any] = {"number": "number", "obscured": "password"}
+        words = as_words(value)
+        self._work.count(len(words))
         box = Input(
             id=widget_id,
             label=label,
-            value=as_words(value),
+            value=words,
             placeholder=self._text(component, "placeholder", scope),
             multiline=variant == "longText",
             kind=kinds.get(variant, "text"),
@@ -1002,6 +1004,7 @@ class _Drawing:
             elif option is not None:
                 options.setdefault(as_words(option), as_words(option))
         self._count(len(options))
+        self._work.count(sum(len(k) + len(text) for k, text in options.items()))
         if not options:
             del self._controls[widget_id]
             return [Text(text=label, style="muted")]
@@ -1060,7 +1063,7 @@ class _Drawing:
                 and all(isinstance(entry, dict) for entry in shown)
             ):
                 self._count(len(shown))
-                widgets.append(_as_table(shown, None, tool_label(key)))
+                widgets.append(self._as_table(shown, None, tool_label(key)))
             elif shown not in (None, "", [], {}) and len(fields) < 50:
                 text = as_words(shown)
                 if isinstance(shown, list):
@@ -1073,6 +1076,16 @@ class _Drawing:
         elif fields:
             widgets.append(Fields(fields=fields))
         return [*widgets, *buttons] or [Text(text=tool_label(kind), style="muted")]
+
+    def _as_table(self, rows: list[Any], columns: Any, caption: str | None) -> Table:
+        """Build a table, and count the words that it shows."""
+        table = _as_table(rows, columns, caption)
+        lines: list[Sequence[object]] = [table.columns, *table.rows]
+        for cells in lines:
+            self._work.count(
+                sum(len(c) if isinstance(c, str) else 1 for c in cells) + len(cells)
+            )
+        return table
 
     def _is_reference(self, value: Any) -> bool:
         """Tell whether a property names components."""
@@ -1098,8 +1111,7 @@ class _Drawing:
         if not isinstance(rows, list) or not rows:
             return None
         self._count(len(rows))
-        table = _as_table(rows, columns, _plain(name) or None)
-        self._work.count(len(table.rows) * len(table.columns))
+        table = self._as_table(rows, columns, _plain(name) or None)
         if "chart" not in kind and "graph" not in kind:
             return table
         if not any(table.is_numeric(n) for n in range(len(table.columns))):
@@ -1246,7 +1258,8 @@ def web_address(url: str) -> str:
         return ""
     if parts.scheme.lower() not in ("http", "https") or not host or "@" in parts.netloc:
         return ""
-    if not host.isascii():
+    # A browser goes to another name than the one shown: ev%69l.example is evil.example
+    if not host.isascii() or "%" in parts.netloc:
         return ""
     return quote(url, safe=_URL_SIGNS)
 

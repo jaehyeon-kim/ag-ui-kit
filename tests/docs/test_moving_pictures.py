@@ -18,6 +18,9 @@ SUBJECTS = {
     "conversations": ["guides/conversations.md"],
     "several-agents": ["guides/several-agents.md"],
     "attachments": ["guides/attachments.md"],
+    "agent-interfaces": ["guides/agent-interfaces.md"],
+    "agent-pages": ["guides/agent-pages.md"],
+    "inspector": ["guides/inspector.md"],
     "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
     "shop-operations": ["examples/shop-operations.md"],
     "simulation-agent": ["examples/simulation-agent.md"],
@@ -31,10 +34,7 @@ PAGES = {
     "messages-web": ["guides/web-channel.md"],
     "messages-terminal": ["guides/terminal-channel.md"],
     "commands-web": ["guides/web-channel.md"],
-    "agent-interfaces-web": ["guides/agent-interfaces.md"],
-    "agent-pages-web": ["guides/agent-pages.md"],
     "voice-web": ["guides/web-channel.md"],
-    "inspector-web": ["guides/inspector.md"],
     "commands-terminal": ["guides/terminal-channel.md"],
 }
 

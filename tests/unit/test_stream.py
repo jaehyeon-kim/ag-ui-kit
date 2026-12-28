@@ -73,6 +73,15 @@ async def test_an_endless_event_is_refused(monkeypatch: pytest.MonkeyPatch) -> N
     assert len(await _read(*many)) == 100
     with pytest.raises(StreamError, match="larger than 50 characters"):
         await _read("data: ", *["1" * 10] * 10)
+    # Also one that arrives whole, and one that ends in the chunk that is too much
+    whole = f"data: {'1' * 60}\n\n"
+    for chunks in (
+        [whole],
+        ["data: 1\n\n" + whole],
+        [whole[:40], whole[40:] + "data: 2"],
+    ):
+        with pytest.raises(StreamError, match="larger than 50 characters"):
+            await _read(*chunks)
     # An empty line split over two chunks still ends its event
     twos = "2" * 35
     assert await _read("data: 1\n", f"\ndata: {twos}\n", "\n") == [1, int(twos)]
@@ -247,6 +256,7 @@ def test_an_address_needs_its_scheme() -> None:
     """The error shows the address as it was given."""
     with pytest.raises(AgentError, match="'localhost:8000' must start with http://"):
         HttpAgent("localhost:8000")
+    assert HttpAgent("HTTPS://localhost/A").url == "HTTPS://localhost/A"
 
 
 @pytest.mark.parametrize(
@@ -335,3 +345,40 @@ def test_an_error_shows_a_long_value_cut(value: str, shown: str) -> None:
     with pytest.raises(StreamError) as raised:
         parse_event(value, lambda text: None)
     assert str(raised.value).endswith(f"with a type: {shown}")
+
+
+@pytest.mark.parametrize(
+    ("event", "kept", "warning"),
+    [
+        (
+            {"type": "TEXT_MESSAGE_START", "messageId": "m", "role": "critic"},
+            True,
+            "removed /role from TEXT_MESSAGE_START",
+        ),
+        (
+            {
+                "type": "REASONING_ENCRYPTED_VALUE",
+                "subtype": "new",
+                "entityId": "e",
+                "encryptedValue": "x",
+            },
+            False,
+            "dropped an event REASONING_ENCRYPTED_VALUE",
+        ),
+    ],
+)
+def test_a_name_of_a_newer_protocol_does_not_end_the_run(
+    event: Any, kept: bool, warning: str
+) -> None:
+    """An optional field goes, and an event goes whose needed field has the new name."""
+    warnings: list[str] = []
+    assert (parse_event(event, warnings.append) is not None) == kept
+    assert [text.startswith(warning) for text in warnings] == [True]
+
+
+def test_a_role_that_is_no_text_is_an_error() -> None:
+    """A wrong kind of value is a defect of the agent, not a newer protocol."""
+    with pytest.raises(StreamError, match="role"):
+        parse_event(
+            {"type": "TEXT_MESSAGE_START", "messageId": "m", "role": 1}, lambda _: None
+        )

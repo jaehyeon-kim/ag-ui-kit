@@ -1322,7 +1322,7 @@
   /* Lists and boxes, each with its label above */
   .agk-control {
     gap: 4px;
-    min-width: 14rem;
+    min-width: min(14rem, 100%);
     max-width: 100%;
   }
   .agk-control-wide {
@@ -1628,6 +1628,18 @@
     max-height: 160px;
     overflow-y: auto;
     overflow-wrap: anywhere;
+  }
+  .agk-app-more {
+    display: none;
+    font-weight: 600;
+  }
+  .agk-app-long .agk-app-more {
+    display: block;
+  }
+  /* The button waits until the user has had the time to read the question */
+  .agk-app-yes[aria-disabled="true"] {
+    opacity: 0.45 !important;
+    cursor: default !important;
   }
   .agk-app-buttons {
     gap: 8px;

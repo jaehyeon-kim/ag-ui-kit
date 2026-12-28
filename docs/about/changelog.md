@@ -11,8 +11,8 @@ Each release has one section, with the newest first.
 ## 0.3.0
 
 - **Interfaces made by the agent:** the agent describes a form, a table or a chart with A2UI, and the chat draws it with its own widgets. See [Interfaces Made by the Agent](../guides/agent-interfaces.md).
-- **Pages of the agent:** the web chat shows MCP Apps, and HTML that the agent writes, in a frame without access to the chat. See [Pages of the Agent](../guides/agent-pages.md).
-- **Inspector:** a panel shows the events, the tools and the state while you build an agent, and saves the events for `ag-ui-kit check`. See [Inspector](../guides/inspector.md).
+- **Pages of the agent:** the web chat shows MCP Apps, and HTML that the agent writes, in a frame without access to the chat. The terminal shows their text. See [Pages of the Agent](../guides/agent-pages.md).
+- **Inspector:** a panel, or F12 in the terminal, shows the events, the tools and the state while you build an agent, and saves the events for `ag-ui-kit check`. See [Inspector](../guides/inspector.md).
 - **Speech:** on the web, the user speaks a message and hears an answer. See [Speak and Listen](../guides/web-channel.md#speak-and-listen).
 - **Widgets:** a `Select` can take several options, an `Input` can take a date, a number or a password, and a `Table` can be drawn as a chart. See [Widgets](../widgets.md).
 

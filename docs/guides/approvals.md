@@ -143,7 +143,7 @@ The interface sees the same interrupt, so the card and the buttons are the same.
 
 ## Questions with a Form
 
-An agent can ask for more than yes or no. When an interrupt brings a JSON Schema for its answer, the card has a field for each property, and the buttons Send and Cancel. A property with fixed values becomes a list.
+An agent can ask for more than yes or no. When an interrupt brings a JSON Schema for its answer, the card has a field for each property, and the buttons Send and Cancel. A property with fixed values becomes a list. The user writes an array or an object as JSON, such as `["a", "b"]`. A schema whose only required property is `approved` gets the buttons Approve and Deny instead.
 
 ## What the Agent Receives
 

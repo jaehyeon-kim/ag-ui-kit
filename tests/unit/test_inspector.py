@@ -1,6 +1,7 @@
 """Tests of what the inspector keeps, and of the file that `ag-ui-kit check` reads."""
 
 import json
+import tracemalloc
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -211,6 +212,20 @@ async def test_old_runs_and_long_runs_are_left_out(
     assert run.size <= 2000
     assert run.left_out > 50
     assert f": {run.left_out} events are left out" in run.as_stream()
+
+
+@pytest.mark.parametrize("name", ["x", "\u4e2d" * 200])
+def test_the_size_is_what_the_events_take(name: str) -> None:
+    """A short event is mostly the objects around its text."""
+    inspector = Inspector()
+    text = json.dumps({"type": "CUSTOM", "name": name}, ensure_ascii=False)
+    tracemalloc.start()
+    with inspector.run("") as run:
+        for _ in range(5000):
+            inspector.add(run, f"{text} ")
+    used, _ = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert used * 0.8 < run.size < used * 1.5
 
 
 def test_a_name_cannot_add_an_event() -> None:

@@ -4,11 +4,14 @@ The text of a card can come from an agent, so it is never read as Textual markup
 string becomes a `Content` or a Rich `Text` as it is, without its control characters.
 """
 
+import contextlib
 import os
 import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime, time
+from functools import partial
 from typing import Any, ClassVar
 
 from markdown_it.token import Token
@@ -21,16 +24,21 @@ from rich.table import Table as RichTable
 from rich.text import Text as RichText
 from textual.app import App, ComposeResult
 from textual.await_complete import AwaitComplete
+from textual.binding import Binding, BindingType
 from textual.containers import HorizontalGroup, VerticalGroup
+from textual.content import Content
 from textual.geometry import Offset, Size
 from textual.layout import ArrangeResult, Layout, WidgetPlacement
 from textual.layouts.horizontal import HorizontalLayout
+from textual.message import Message
+from textual.validation import Function
 from textual.widget import Widget
 from textual.widgets import (
     Button,
     Input,
     Label,
     Markdown,
+    OptionList,
     Rule,
     Select,
     Static,
@@ -48,6 +56,12 @@ _BUTTON_VARIANTS: dict[str, ButtonVariant] = {
     "default": "default",
     "primary": "primary",
     "danger": "error",
+}
+# How to write a value that a browser takes with a control of its own
+_FORMS: dict[str, tuple[str, Callable[[str], Any]]] = {
+    "date": ("YYYY-MM-DD", date.fromisoformat),
+    "time": ("HH:MM", time.fromisoformat),
+    "datetime": ("YYYY-MM-DDTHH:MM", datetime.fromisoformat),
 }
 
 
@@ -88,6 +102,85 @@ class CardSelect(Select[str]):
             compact=True,
         )
         self.sent = select.value
+
+
+class CardBoxes(OptionList):
+    """The check boxes of a card. `sent` is the choice that the agent or the card knows."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("space", "select", show=False)]
+
+    class Changed(Message):
+        """The user ticked a box, or took the tick away."""
+
+        def __init__(self, boxes: "CardBoxes") -> None:
+            """
+            Hold the boxes.
+
+            Args:
+                boxes (CardBoxes): The boxes.
+            """
+            super().__init__()
+            self.boxes = boxes
+
+    def __init__(self, select: models.Select) -> None:
+        """
+        Draw a box for each option.
+
+        Args:
+            select (models.Select): The select of the card, with `multiple`.
+        """
+        self._options_of_card = select.options
+        self.sent = list(select.values)
+        self._chosen = set(select.values)
+        super().__init__(
+            *self._prompts(),
+            name=select.id,
+            classes="card-field",
+            markup=False,
+            compact=True,
+        )
+
+    @property
+    def chosen(self) -> list[str]:
+        """The values of the ticked boxes, in the order of the options."""
+        values = [option.value for option in self._options_of_card]
+        return [value for value in values if value in self._chosen]
+
+    def choose(self, values: list[str]) -> None:
+        """
+        Tick these boxes and no others, without a message.
+
+        Args:
+            values (list[str]): The values of the options.
+        """
+        self._chosen = set(values)
+        for number, line in enumerate(self._prompts()):
+            self.replace_option_prompt_at_index(number, line)
+
+    def _prompts(self) -> list[Content]:
+        # A letter and not only a colour, which some terminals and users do not have
+        return [
+            Content(f"[{'x' if option.value in self._chosen else ' '}] ")
+            + content(" ".join(option.label.split()))
+            for option in self._options_of_card
+        ]
+
+    def on_focus(self) -> None:
+        """Start at the first box."""
+        if self.highlighted is None:
+            self.highlighted = 0
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        """
+        Turn the box that the user pressed.
+
+        Args:
+            event (OptionList.OptionSelected): The key or the click.
+        """
+        event.stop()
+        value = self._options_of_card[event.option_index].value
+        self.choose(list(self._chosen ^ {value}))
+        self.post_message(self.Changed(self))
 
 
 class _MarkdownRows(MarkdownTable):
@@ -161,7 +254,11 @@ def copy_text(app: App[Any], text: str, done: str) -> None:
     if program and "SSH_CONNECTION" not in os.environ and not app.is_headless:
         # Without it, a shell that sets no language would damage other letters than a to z
         language = {**os.environ, "LC_ALL": "en_US.UTF-8"}
-        subprocess.run([program], input=text.encode(), check=False, env=language)
+        # The chat stands still during the call
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run(
+                [program], input=text.encode(), check=False, env=language, timeout=2
+            )
     app.notify(plain(done), timeout=2, markup=False)
 
 
@@ -220,7 +317,7 @@ class SafeMarkdown(Markdown):
         Returns:
             AwaitComplete: Ends when the text is on the screen.
         """
-        return AwaitComplete(self._mark_last(super().update(markdown)))
+        return AwaitComplete(self._mark_last(super().update(plain(markdown))))
 
     def append(self, markdown: str) -> AwaitComplete:
         """
@@ -232,7 +329,7 @@ class SafeMarkdown(Markdown):
         Returns:
             AwaitComplete: Ends when the text is on the screen.
         """
-        return AwaitComplete(self._mark_last(super().append(markdown)))
+        return AwaitComplete(self._mark_last(super().append(plain(markdown))))
 
     async def _mark_last(self, change: AwaitComplete) -> None:
         """Give the last part a class. With `:last-child`, each new part styles all again."""
@@ -308,6 +405,19 @@ class CardGroup(VerticalGroup):
         CardButton.-primary:ansi { text-style: bold reverse; }
         CardButton:ansi:focus { text-style: bold reverse underline; }
         SelectCurrent, Input { background: $panel; padding: 0 1; }
+        Input.-invalid { color: $text-error; }
+        CardBoxes { height: auto; max-height: 10; background: transparent; }
+        CardBoxes:focus { background-tint: transparent; }
+        CardBoxes > .option-list--option { padding: 0 1; }
+        CardBoxes > .option-list--option-highlighted {
+            background: transparent;
+            color: $foreground;
+            text-style: none;
+        }
+        CardBoxes:focus > .option-list--option-highlighted {
+            background: $primary 30%;
+            text-style: bold;
+        }
         Label { color: $text-muted; }
         .card-control { width: 1fr; min-width: 20; max-width: 60; }
         .card-actions .card-control { margin: 0 2 0 0; }
@@ -386,13 +496,15 @@ def card_values(card: Widget) -> dict[str, JsonValue]:
 
     Returns:
         dict[str, JsonValue]: The value of each select and input by its id. A select with
-            no choice is None.
+            no choice is None, and one with `multiple` is a list.
     """
     values: dict[str, JsonValue] = {}
     for field in card.query(".card-field"):
         name = field.name or ""
         if isinstance(field, Select):
             values[name] = None if field.is_blank() else str(field.value)
+        elif isinstance(field, CardBoxes):
+            values[name] = list[JsonValue](field.chosen)
         elif isinstance(field, TextArea):
             values[name] = field.text
         elif isinstance(field, Input):
@@ -591,6 +703,7 @@ def _divider(widget: models.Divider, labels: Labels) -> Widget:
 
 
 def _table(widget: models.Table, labels: Labels) -> Widget:
+    # A table with a `chart` shows its rows, which hold the same numbers
     lines: list[Widget] = [CardTable(widget)]
     if not widget.rows:
         lines.append(Static(content(labels.no_rows), classes="card-text -muted"))
@@ -604,8 +717,8 @@ def _button(widget: models.Button, labels: Labels) -> Widget:
 
 
 def _select(widget: models.Select, labels: Labels) -> Widget:
-    select = CardSelect(widget, labels)
-    return VerticalGroup(Label(content(widget.label)), select, classes="card-control")
+    box = CardBoxes(widget) if widget.multiple else CardSelect(widget, labels)
+    return _labelled(widget.label, box)
 
 
 def _input(widget: models.Input, labels: Labels) -> Widget:
@@ -618,14 +731,33 @@ def _input(widget: models.Input, labels: Labels) -> Widget:
             classes="card-field",
         )
     else:
+        form, read = _FORMS.get(widget.kind, ("", str))
         box = Input(
             plain(widget.value),
-            placeholder=plain(widget.placeholder),
+            placeholder=plain(widget.placeholder) or form,
+            type="number" if widget.kind == "number" else "text",
+            password=widget.kind == "password",
+            validators=[Function(partial(_can_read, read))],
+            valid_empty=True,
             name=widget.id,
             classes="card-field",
             compact=True,
         )
-    return VerticalGroup(Label(content(widget.label)), box, classes="card-control")
+    return _labelled(widget.label, box)
+
+
+def _can_read(read: Callable[[str], Any], text: str) -> bool:
+    try:
+        read(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _labelled(label: str, field: Widget) -> Widget:
+    """Put the label above a field. A single check box has its text beside it."""
+    lines = [Label(content(label))] if label.strip() else []
+    return VerticalGroup(*lines, field, classes="card-control")
 
 
 def _actions(widget: models.Actions, labels: Labels) -> Widget:

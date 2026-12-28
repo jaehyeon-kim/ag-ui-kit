@@ -152,6 +152,9 @@ class Labels:
     inspector_run: str = "Run {number}"
     """The name of one run in it."""
     inspector_save: str = "Save the events"
+    inspector_saved: str = "Saved as {file}"
+    """Where the terminal has written the events."""
+    inspector_not_saved: str = "The events were not saved: {reason}"
     inspector_failed: str = "The run failed: {error}"
     inspector_stopped: str = "The run was stopped."
     inspector_left_out: str = (
@@ -196,6 +199,7 @@ class Labels:
     """Stands in a list without a choice."""
     value_missing: str = "{field} is missing"
     value_no_number: str = "{field} takes a number, not {value}"
+    value_no_json: str = "{field} takes JSON such as {example}, not {value}"
     value_invalid: str = "{field} is not valid"
 
     # An interface that the agent draws
@@ -214,6 +218,7 @@ class Labels:
     page_closed: str = "The page was closed, because it tried to leave its frame or sent too many messages."
     page_open_link: str = "The page wants to open this address:"
     page_send: str = "The page wants to send this message for you:"
+    page_more: str = "There is more. Scroll to read all of it."
     open_link: str = "Open"
     page_not_shown: str = "A page that only the web chat shows."
 
