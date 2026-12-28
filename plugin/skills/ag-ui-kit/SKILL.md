@@ -2,9 +2,9 @@
 name: ag-ui-kit
 description: Put an AG-UI agent, such as a Pydantic AI agent, on the web or in the terminal from Python with ag-ui-kit, show its tool results and state as cards, ask for approvals, and check its AG-UI stream. Use when a task mentions ag-ui-kit or AG-UI in Python, a chat interface for a Python agent, or an AG-UI endpoint that a client refuses.
 license: MIT
-compatibility: ag-ui-kit 0.1.0 or later, Python 3.11 or later
+compatibility: ag-ui-kit 0.3.0 or later, Python 3.11 or later
 metadata:
-  ag-ui-kit-version: "0.1.0"
+  ag-ui-kit-version: "0.3.0"
 ---
 
 # ag-ui-kit
