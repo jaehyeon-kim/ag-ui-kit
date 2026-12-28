@@ -1026,8 +1026,8 @@ class ChatSession:
     async def choose_agent(self, name: str) -> None:
         """Talk to another agent, and go on with the conversation that it had.
 
-        Each agent has a conversation, a state and a thread of its own, and learns nothing
-        of the others.
+        Each agent has a conversation, a state and a thread of its own, and the chat sends it
+        nothing of the others.
 
         Args:
             name: The agent, from `agent_names`.
@@ -2305,12 +2305,19 @@ class ChatSession:
             await self._show_result_interface(item)
 
     async def _show_state(self) -> None:
-        """Show each registered part of the state whose value changed."""
+        """Show each registered part of the state whose value changed.
+
+        The card of a part that the state no longer has goes away.
+        """
         paths = [*self.cards.names("state"), *self.components.names("state")]
         for path in dict.fromkeys(paths):
             value = jsonpointer.resolve_pointer(self.state, path, _MISSING)
             item = self._find(StateItem, f"state-{path}")
-            if value is _MISSING or (item is not None and item.data == value):
+            if value is _MISSING:
+                if item is not None:
+                    await self._remove(item)
+                continue
+            if item is not None and item.data == value:
                 continue
             # A copy, so that a change made in place is still seen as a change
             value = deepcopy(value)
