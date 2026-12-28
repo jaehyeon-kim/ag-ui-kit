@@ -187,11 +187,13 @@ def test_the_agent_gets_headers(started: list[dict[str, Any]], tmp_path: Path) -
     wanted = {"Authorization": "Bearer a:b=#1", "X-Team": "shop one"}
     file = tmp_path / "headers"
     file.write_text(lines, newline="")
-    for result in (
-        _serve(AGENT, HEADERS=lines),
-        _serve(AGENT, "--headers-file", file),
-        _serve(AGENT, HEADERS_FILE=str(file), HEADERS="\n"),
-    ):
+    ways: list[tuple[list[Any], dict[str, str]]] = [
+        ([], {"HEADERS": lines}),
+        (["--headers-file", file], {}),
+        ([], {"HEADERS_FILE": str(file), "HEADERS": "\n"}),
+    ]
+    for options, variables in ways:
+        result = _serve(AGENT, *options, **variables)
         assert result.exit_code == 0, result.output
         assert started[-1]["headers"] == wanted
         assert "a:b" not in result.output
@@ -599,16 +601,20 @@ async def test_a_websocket_needs_the_login_until_it_ends() -> None:
     refused = [{"type": "websocket.close", "code": 1008}]
     host = {"host": "chat:8080"}
     task, sent, _ = await _connect(gate, host)
-    assert (task.done(), sent) == (True, refused)
+    await asyncio.wait_for(task, 1)
+    assert sent == refused
     async with _browser(gate) as browser:
         await browser.post("/", data={"user": "ann", "password": PASSWORD})
         cookie = f"ag_ui_kit_8080={browser.cookies['ag_ui_kit_8080']}"
     evil = {**host, "cookie": cookie, "origin": "http://evil"}
     task, sent, _ = await _connect(gate, evil)
-    assert (task.done(), sent) == (True, refused)
+    await asyncio.wait_for(task, 1)
+    assert sent == refused
     task, sent, coming = await _connect(gate, {**host, "cookie": cookie})
     await coming.put({"type": "websocket.receive", "text": "hello"})
-    await asyncio.sleep(0.01)
+    async with asyncio.timeout(1):
+        while len(heard) < 2:
+            await asyncio.sleep(0.01)
     assert [message["type"] for message in heard] == [
         "websocket.connect",
         "websocket.receive",
@@ -635,7 +641,8 @@ async def test_a_websocket_closes_at_the_end_of_the_time(
         answer = await browser.post("/", data={"user": "ann", "password": PASSWORD})
     cookie = answer.headers["set-cookie"].partition(";")[0]
     task, sent, coming = await _connect(gate, {"host": "chat:8080", "cookie": cookie})
-    for _ in range(80):
+    # Well before its end, also on a slow computer
+    for _ in range(20):
         await asyncio.sleep(0.01)
         if sends:
             coming.put_nowait({"type": "websocket.receive", "text": "hello"})

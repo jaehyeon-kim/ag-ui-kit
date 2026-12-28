@@ -144,7 +144,7 @@ async def test_the_chat_says_what_the_microphone_does() -> None:
             (button,) = _find(user, ui.button, "agk-mic")
             assert button.props["aria-label"] == name
             assert button.props["aria-pressed"] == is_pressed
-            assert words in _line(user)
+            assert words in _line(user) if words else _line(user) == ""
         _tell(user, "listening")
         _tell(user, "reading")
         assert _line(user).startswith("Listening.")

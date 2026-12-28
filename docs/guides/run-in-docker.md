@@ -36,7 +36,7 @@ volumes:
   chats:
 ```
 
-The example agent needs a language model that can call tools. `LLM_MODEL` names it, and `LLM_BASE_URL` is a server with the API of OpenAI. Without `LLM_BASE_URL`, that is [Ollama](https://ollama.com/) on your computer. Put the name of a model that Ollama has into a file `.env` beside `compose.yaml`:
+The example agent needs a language model that can call tools. `LLM_MODEL` names it, and `LLM_BASE_URL` is a server with the API of OpenAI. Without `LLM_BASE_URL`, that is [Ollama](https://ollama.com/) on your computer. On Linux, Ollama has to listen on more than `127.0.0.1` for a container to reach it: start it with `OLLAMA_HOST=0.0.0.0:11434`, and keep other computers out with a firewall. Put the name of a model that Ollama has into a file `.env` beside `compose.yaml`:
 
 ```bash
 LLM_MODEL=qwen3:4b

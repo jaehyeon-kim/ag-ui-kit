@@ -55,7 +55,11 @@ jobs:
 
       - name: Read the version
         id: version
-        run: echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+        run: |
+          # An error inside `echo` would pass, and the image would be left out
+          version=$(uv version --short)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build the wheel and the source archive
         run: uv build
