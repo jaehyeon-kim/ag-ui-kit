@@ -402,7 +402,8 @@ Example:
 
 Args:
     url: Address of the agent's AG-UI endpoint.
-    headers: Headers for every request, such as an authorization.
+    headers: Headers for every request, such as an authorization. No error and no
+        warning shows their values, also when the agent repeats one.
     capabilities: What the agent supports, when the application knows it.
     capabilities_url: Address that answers with the capabilities as JSON. AG-UI
         defines their shape and no address, so the agent has to name one.

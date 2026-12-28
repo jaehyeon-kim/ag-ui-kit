@@ -1,0 +1,29 @@
+# --8<-- [start:compose]
+services:
+  chat:
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.4.0
+    environment:
+      AG_UI_KIT_AGENT: ${AG_UI_KIT_AGENT:-http://shop-assistant:8000/}
+      AG_UI_KIT_TITLE: ${AG_UI_KIT_TITLE:-Shop Assistant}
+      # Only this computer reaches the port below, so this chat has no login
+      AG_UI_KIT_ALLOW_NO_LOGIN: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - chats:/data
+    # Gives the container the address of this computer on Linux too
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  shop-assistant:
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.4.0
+    command: shop-assistant
+    environment:
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  chats:
+# --8<-- [end:compose]

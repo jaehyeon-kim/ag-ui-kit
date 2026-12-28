@@ -17,6 +17,7 @@ from nicegui import ElementFilter, ui
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import AppRequest, Apps, ChatSession, ScriptedAgent, web
+from ag_ui_kit.client.items import MessageItem
 from ag_ui_kit.client.scripted import Step, say, show_activity
 from ag_ui_kit.web.pages import connection_list, content_policy
 
@@ -252,8 +253,13 @@ async def test_a_message_is_sent_after_a_yes() -> None:
         assert len(session.messages) == 2
         browser.press("Send")
         assert await browser.answer(1) == ({}, None)
-        await _until(lambda: session.items[-1].text == "Thank you.")
-        assert shown in [item.text for item in session.items if item.kind == "message"]
+
+        def texts() -> list[str]:
+            items = session.items
+            return [item.text for item in items if isinstance(item, MessageItem)]
+
+        await _until(lambda: texts()[-1] == "Thank you.")
+        assert shown in texts()
 
 
 async def test_a_page_asks_one_question_at_a_time_and_not_for_ever() -> None:

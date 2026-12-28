@@ -3,12 +3,13 @@ repos:
     rev: v6.0.0
     hooks:
       # The draw.io app saves diagrams without a trailing newline. The streams of
-      # tests/conformance are copied from the AG-UI repository without changes.
+      # tests/conformance are copied from the AG-UI repository without changes, and those of
+      # tests/unit/a2ui from the A2UI repository.
       - id: trailing-whitespace
-        exclude: \.(drawio|svg)$|^tests/conformance/streams/
+        exclude: \.(drawio|svg)$|^tests/(conformance/streams|unit/a2ui)/
       - id: end-of-file-fixer
         # An .sse file ends with the blank line that ends its last event.
-        exclude: \.(drawio|sse|svg)$|^tests/conformance/streams/
+        exclude: \.(drawio|sse|svg)$|^tests/(conformance/streams|unit/a2ui)/
       - id: check-yaml
         # mkdocs.yml names Python functions with the !!python tag, which a safe load
         # rejects. --unsafe checks syntax only, without constructing the tags.

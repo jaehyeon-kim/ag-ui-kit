@@ -130,7 +130,10 @@ async def test_an_agent_of_the_application_is_inspected() -> None:
 
     class Own:
         async def run(self, run_input: RunAgentInput) -> AsyncIterator[BaseEvent]:
-            ids = {"thread_id": run_input.thread_id, "run_id": run_input.run_id}
+            ids: dict[str, Any] = {
+                "thread_id": run_input.thread_id,
+                "run_id": run_input.run_id,
+            }
             yield RunStartedEvent(**ids)
             yield StateSnapshotEvent(snapshot=None)
             yield RunFinishedEvent(**ids)

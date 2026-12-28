@@ -22,6 +22,9 @@ def repository(tmp_path):
         (tmp_path / name).write_text(json.dumps({"version": "1.2.3"}))
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
     (tmp_path / "docs" / "about").mkdir(parents=True)
+    compose = tmp_path / check_release.COMPOSE
+    compose.parent.mkdir(parents=True)
+    compose.write_text("image: ghcr.io/jaehyeon-kim/ag-ui-kit:1.2.3\n" * 2)
     changelog = "# Changelog\n\n## 1.2.3\n\nNew.\n\n## 1.2.2\n\nOld.\n"
     (tmp_path / "docs" / "about" / "changelog.md").write_text(changelog)
     return tmp_path
@@ -44,7 +47,10 @@ def test_a_version_without_its_changelog_and_plugin(repository):
     (repository / "pyproject.toml").write_text('[project]\nversion = "1.3.0"\n')
     found = check_release.mistakes("v1.3.0", repository)
     assert [line.split(" ")[0] for line in found[:3]] == list(check_release.MANIFESTS)
-    assert "No '## 1.3.0' section" in found[3]
+    assert found[3].startswith(
+        f"{check_release.COMPOSE} does not start the image 1.3.0"
+    )
+    assert "No '## 1.3.0' section" in found[4]
 
 
 def test_an_empty_section(repository):
@@ -76,7 +82,26 @@ def test_every_workflow_runs_the_same_checks_before_it_publishes():
     assert "checks" in jobs["pull-request"]["checks-passed"]["needs"]
     assert "checks" in jobs["pipeline"]["docs"]["needs"]
     assert {"release", "checks"} <= set(jobs["publish"]["package"]["needs"])
-    assert jobs["publish"]["pypi-publish"]["needs"] == "package"
+    assert jobs["publish"]["pypi-publish"]["needs"] == ["package", "image"]
+
+
+def test_only_a_release_pushes_the_image():
+    """A pull request builds the image with no version, which skips the login and the push."""
+    jobs = {
+        name: yaml.safe_load((WORKFLOWS / f"{name}.yml").read_text())["jobs"]
+        for name in ("pull-request", "publish", "image")
+    }
+    assert "with" not in jobs["pull-request"]["image"]
+    assert "image" in jobs["pull-request"]["checks-passed"]["needs"]
+    given = jobs["publish"]["image"]["with"]
+    assert [p["name"] for p in json.loads(given["platforms"])] == ["amd64", "arm64"]
+    steps = jobs["image"]["build"]["steps"]
+    names = [step.get("name", "") for step in steps]
+    scan, start = names[-4:-2]
+    assert scan.startswith("Scan")
+    assert start.startswith("Chat with")
+    assert [step.get("if") for step in steps[-2:]] == ["inputs.version"] * 2
+    assert jobs["image"]["join"]["if"] == "inputs.version"
 
 
 def test_the_scripts_of_the_workflows_exist():

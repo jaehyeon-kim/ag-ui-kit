@@ -17,6 +17,7 @@ Each guide does one task on the Shop Assistant, an agent that lists the orders o
 | [Web Channel](web-channel.md) | the chat inside a NiceGUI page, with a chart |
 | [Your Own Style](your-own-style.md) | the colours, the logo and the parts of your application in the web chat |
 | [Terminal Channel](terminal-channel.md) | the chat in a Textual app, with a chart, and `ag-ui-kit run` |
+| [Run in Docker](run-in-docker.md) | the web chat from settings alone, beside an agent, with a login |
 | [Inspector](inspector.md) | a panel with the events, the tools and the state of the agent |
 | [Test an Interface](test-an-interface.md) | tests without a model, and the event that breaks a rule |
 

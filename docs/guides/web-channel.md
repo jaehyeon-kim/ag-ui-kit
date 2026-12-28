@@ -37,7 +37,7 @@
 
     ![In a terminal, the user presses a question, and a list of three late orders arrives word by word](../assets/moving/streaming-terminal.gif)
 
-The page has no login. Put it behind one before other computers can open it, because every visitor can use the agent.
+The page has no login. Put it behind one before other computers can open it, because every visitor can use the agent. `ag-ui-kit serve` has a login and starts the same chat without any code of yours, as [Run in Docker](run-in-docker.md#serve-without-docker) shows.
 
 ## Draw a Component
 

@@ -1,0 +1,6 @@
+services:
+  chat:
+    environment:
+      AG_UI_KIT_HEADERS: |
+        Authorization: Bearer ${AGENT_TOKEN:?is not set}
+        X-Client: ag-ui-kit

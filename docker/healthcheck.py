@@ -1,0 +1,13 @@
+"""Tells Docker whether the program of the container answers: the chat or the example agent."""
+
+import os
+import sys
+import urllib.request
+
+for port in (os.environ.get("AG_UI_KIT_PORT") or "8080", "8000"):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2):
+            sys.exit(0)
+    except OSError:
+        continue
+sys.exit("neither the chat nor the example agent answers")

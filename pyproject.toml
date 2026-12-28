@@ -117,6 +117,9 @@ dev = [
     "pyyaml>=6.0.2",
     "types-pyyaml>=6.0.12",
 ]
+# What the image adds to the `web` extra, for the Shop Assistant in it. `dev` has both
+# packages too.
+image = ["pydantic-ai-slim[ag-ui,openai]>=2.84.0", "uvicorn>=0.38.0"]
 # One framework each, for tests/docs/test_frameworks.py, which runs an agent of each in an
 # environment of its own. CrewAI is not here, because its integration needs a FastAPI
 # below 0.116, which the `web` and `mcp` extras refuse.

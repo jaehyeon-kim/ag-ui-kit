@@ -52,6 +52,7 @@ from ag_ui_kit.web.elements import (
 from ag_ui_kit.web.files import Files
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.inspector import InspectorPanel
+from ag_ui_kit.web.login import log_out, user_of_page
 from ag_ui_kit.web.pages import PageView
 from ag_ui_kit.web.theme import Theme, load_styles
 from ag_ui_kit.web.voice import Voice, VoiceControl
@@ -163,7 +164,7 @@ def run(
     Raises:
         ValueError: `conversations` comes without `user`, and `host` is not this computer.
     """
-    if conversations is not None and user is None and not _is_this_computer(host):
+    if conversations is not None and user is None and not is_this_computer(host):
         raise ValueError(
             f"everybody who reaches {host} would see the same conversations. Give `user`, a "
             "function that returns the name of the user, or listen on 127.0.0.1"
@@ -209,7 +210,15 @@ def run(
         ui.query(".nicegui-content").classes("p-0")
         with ui.element("div").classes(f"{look.classes()} agk-page") as place:
             place.style.update(look.variables())
-            _Chat(session, look, signs, parts or {}, voice, names_page=title is None)
+            _Chat(
+                session,
+                look,
+                signs,
+                parts or {},
+                voice,
+                names_page=title is None,
+                login_name=user_of_page(),
+            )
 
     ui.run(
         page,
@@ -370,6 +379,7 @@ class _Chat:
         *,
         on_close: Callable[[], None] | None = None,
         names_page: bool = False,
+        login_name: str | None = None,
     ) -> None:
         """Draw the chat at the current place of the page and follow the session."""
         self._session = session
@@ -416,6 +426,8 @@ class _Chat:
                 if session.inspector is not None:
                     panel = InspectorPanel(session, session.inspector)
                     panel.draw_opener()
+                if login_name is not None:
+                    icon_button("sym_r_logout", f"Log out ({login_name})", log_out)
                 if on_close is not None:
                     icon_button("sym_r_close", self._labels.close_chat, on_close)
             with ui.column().classes("agk-welcome"):
@@ -808,8 +820,15 @@ async def _name_of(user: Callable[[], Any] | None) -> str | None:
     return str(name) if name else None
 
 
-def _is_this_computer(host: str) -> bool:
-    """Tell whether only programs on this computer reach an address."""
+def is_this_computer(host: str) -> bool:
+    """Tell whether only programs on this computer reach an address.
+
+    Args:
+        host: The address that a server listens on.
+
+    Returns:
+        Whether it is one of this computer only.
+    """
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:

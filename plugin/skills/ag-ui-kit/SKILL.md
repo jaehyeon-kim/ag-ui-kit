@@ -18,7 +18,7 @@ Read each reference page at the exact path given below, with nothing added. Clau
 | Install | Adds |
 |---|---|
 | `pip install ag-ui-kit` | the client, cards, `ScriptedAgent`, and the commands `widgets`, `validate` and `check` |
-| `pip install "ag-ui-kit[web]"` | `ag_ui_kit.web`: the chat in a browser |
+| `pip install "ag-ui-kit[web]"` | `ag_ui_kit.web`: the chat in a browser, and `ag-ui-kit serve` |
 | `pip install "ag-ui-kit[terminal]"` | `ag_ui_kit.terminal`: the chat in a terminal, and `ag-ui-kit run` |
 | `pip install "ag-ui-kit[mcp]"` | `ag-ui-kit mcp`: the tools below for an AI assistant |
 | `pip install "ag-ui-kit[all]"` | all three |
@@ -37,7 +37,7 @@ Install Pydantic AI's side with `pip install "pydantic-ai-slim[ag-ui]" uvicorn`.
        web.run("http://127.0.0.1:8000/", title="Shop Assistant")
    ```
 
-   For a terminal, use `terminal.run` with the same options and `if __name__ == "__main__":`. Without a file of your own, `ag-ui-kit run http://127.0.0.1:8000/` opens the terminal chat.
+   For a terminal, use `terminal.run` with the same options and `if __name__ == "__main__":`. Without a file of your own, `ag-ui-kit run http://127.0.0.1:8000/` opens the terminal chat, and `ag-ui-kit serve http://127.0.0.1:8000/` the web page.
 3. **Add cards** for the results that are better seen than read, as [Cards](#cards) says.
 4. **Test it** without a model, as [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md) shows. A test needs no browser and no terminal.
 5. **Tell the user the two commands to start**, the agent first.
@@ -120,7 +120,7 @@ Allow only the `types` of files that the agent's model reads. Files reach the mo
 
 `web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `voice` is a `web.Voice`: `transcribe`, a function of a `web.Recording` that returns its text, adds a microphone, and `read_aloud=True` a button that reads an answer. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 
-`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
+`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `ag-ui-kit serve` has one: the variable `AG_UI_KIT_PASSWORD`, or `--users` with a file of `name:password` lines. It refuses `--host 0.0.0.0` without a login, and `--allow-no-login` is for the user to decide. Headers for the agent, such as a token, come from the variable `AG_UI_KIT_HEADERS`, one `Name: value` in a line, or from a file named with `--headers-file`. Never put a password or a token on the command line. The image `ghcr.io/jaehyeon-kim/ag-ui-kit` runs this command in Docker, with a variable such as `AG_UI_KIT_AGENT` for each option. In a container, an agent on the computer itself has the address `http://host.docker.internal:8000/`. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
 
 With `conversations`, each user of a web page needs their own name, or everybody sees every conversation. `web.run` takes `user` as a function that returns the name for the current page, and `web.chat` and `terminal.run` take the name itself. The name comes from the login, never from something a visitor can type, such as a query parameter. Without `user`, `web.run` keeps conversations only on `127.0.0.1`.
 

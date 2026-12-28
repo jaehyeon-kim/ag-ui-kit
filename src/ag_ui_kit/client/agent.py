@@ -6,13 +6,14 @@ client can take the place of this module when it is released.
 
 from __future__ import annotations
 
+import json
 import logging
-from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator, Mapping
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Protocol, runtime_checkable
 
 import httpx
-from ag_ui.core import AgentCapabilities, BaseEvent, RunAgentInput
+from ag_ui.core import AgentCapabilities, BaseEvent, RunAgentInput, RunErrorEvent
 from pydantic import ValidationError
 
 from ag_ui_kit.client.chunks import ChunkExpander
@@ -23,6 +24,8 @@ from ag_ui_kit.client.verify import Verifier
 from ag_ui_kit.config import CONNECT_TIMEOUT, MAX_STREAM_SIZE, READ_TIMEOUT
 
 _log = logging.getLogger("ag_ui_kit.client")
+# A shorter value, such as 1 or no, is no secret, and hiding it would spoil every sentence
+_SHORTEST_SECRET = 4
 
 
 @runtime_checkable
@@ -74,7 +77,8 @@ class HttpAgent:
 
         Args:
             url: Address of the agent's AG-UI endpoint.
-            headers: Headers for every request, such as an authorization.
+            headers: Headers for every request, such as an authorization. No error and no
+                warning shows their values, also when the agent repeats one.
             capabilities: What the agent supports, when the application knows it.
             capabilities_url: Address that answers with the capabilities as JSON. AG-UI
                 defines their shape and no address, so the agent has to name one.
@@ -92,10 +96,12 @@ class HttpAgent:
                 )
         self.url = url
         self.headers = dict(headers or {})
+        self._secrets = _list_secrets(self.headers)
         self._capabilities = capabilities
         self._capabilities_url = capabilities_url
         self._transport = transport
-        self._warn = warn or _log.warning
+        tell = warn or _log.warning
+        self._warn: Warn = lambda text: tell(self._hide(text))
 
     async def run(self, run_input: RunAgentInput) -> AsyncIterator[BaseEvent]:
         """Post a run and yield its events as they arrive.
@@ -117,6 +123,9 @@ class HttpAgent:
                 response.aiter_text(), content_type=content_type, sent=len(body)
             )
             async for event in process_events(values, self._warn):
+                if isinstance(event, RunErrorEvent):
+                    message = self._hide(event.message)
+                    event = event.model_copy(update={"message": message})
                 yield event
 
     async def fetch(self, run_input: RunAgentInput) -> str:
@@ -160,8 +169,9 @@ class HttpAgent:
                     "POST", self.url, content=body, headers=headers
                 ) as response,
             ):
-                await self._check_response(response)
-                yield response
+                with self._hiding():
+                    await self._check_response(response)
+                    yield response
         except (httpx.RemoteProtocolError, httpx.ReadError) as error:
             raise StreamError(
                 f"the connection to {self.url} broke before the run ended "
@@ -200,6 +210,27 @@ class HttpAgent:
                 self._warn(f"no capabilities from {self._capabilities_url}: {reason}")
         return self._capabilities
 
+    def _hide(self, text: str) -> str:
+        """Take the values of the headers out of a text, which the agent may have written."""
+        for secret in self._secrets:
+            text = text.replace(secret, "[hidden]")
+            # A message cuts a long value of the agent, and may divide the secret in it
+            for size in range(len(secret) - 1, _SHORTEST_SECRET - 1, -1):
+                text = text.replace(f"{secret[:size]}...", "[hidden]...")
+                text = text.replace(f"...{secret[-size:]}", "...[hidden]")
+        return text
+
+    @contextmanager
+    def _hiding(self) -> Iterator[None]:
+        """Raise an error of this package again without the values of the headers."""
+        try:
+            yield
+        except (AgentError, StreamError) as error:
+            text = self._hide(str(error))
+            if text == str(error):
+                raise
+            raise type(error)(text) from None
+
     def _client(self) -> httpx.AsyncClient:
         """Return a client for one request."""
         return httpx.AsyncClient(
@@ -217,15 +248,28 @@ class HttpAgent:
                 f"the agent at {self.url} moved to {target}. Use that address instead"
             )
         text = ""
+        # A value that the cut would divide could not be found
+        enough = 300 + max(map(len, self._secrets), default=0)
         async for chunk in response.aiter_text():
             text += chunk
-            if len(text) > 300:
+            if len(text) > enough:
                 break
-        reason = " ".join(text[:300].split()) or response.reason_phrase
+        reason = " ".join(self._hide(text)[:300].split()) or response.reason_phrase
         raise AgentError(
             f"the agent at {self.url} refused the run with status "
             f"{response.status_code}: {reason}"
         )
+
+
+def _list_secrets(headers: Mapping[str, str]) -> list[str]:
+    """List what no message may show: each value, also without its `Bearer`, as text and as
+    it stands in JSON. The longest comes first, because one may hold another."""
+    found: set[str] = set()
+    for value in headers.values():
+        for part in (value.strip(), value.strip().partition(" ")[2].strip()):
+            if len(part) >= _SHORTEST_SECRET:
+                found |= {part, json.dumps(part)[1:-1]}
+    return sorted(found, key=len, reverse=True)
 
 
 async def process_events(

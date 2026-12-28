@@ -96,7 +96,7 @@ pip install "ag-ui-kit[web,terminal]"
 | Install | What it adds |
 |---|---|
 | `ag-ui-kit` | the client, the cards, and the commands `widgets`, `validate` and `check` |
-| `ag-ui-kit[web]` | the web channel, on [NiceGUI](https://nicegui.io/) |
+| `ag-ui-kit[web]` | the web channel, on [NiceGUI](https://nicegui.io/), and the command `serve` |
 | `ag-ui-kit[terminal]` | the terminal channel, on [Textual](https://textual.textualize.io/), and the command `run` |
 | `ag-ui-kit[mcp]` | the command `mcp`, a server for AI coding assistants |
 | `ag-ui-kit[all]` | all of these |
@@ -159,7 +159,7 @@ agy plugin install https://github.com/jaehyeon-kim/ag-ui-kit
 - **Your own components:** a function draws a chart with NiceGUI or Textual in place of a card. See [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
 - **Your own style:** colours, logo, texts and parts of your application. See [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#your-own-style).
 - **Answers:** the user copies an answer, asks for it again, rates it, or presses a button of yours.
-- **A chat without code:** `ag-ui-kit run http://127.0.0.1:8000` opens a terminal chat with the agent at that address.
+- **A chat without code:** `ag-ui-kit run http://127.0.0.1:8000` opens a terminal chat with the agent at that address, and `ag-ui-kit serve` a web page. The Docker image `ghcr.io/jaehyeon-kim/ag-ui-kit` holds the web page, with a login. See [Run in Docker](https://jaehyeon.me/ag-ui-kit/latest/guides/run-in-docker/).
 - **Checks:** `ag-ui-kit check` finds the event that breaks a rule of AG-UI in a saved answer. See [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/).
 - **Tests without a model:** a `ScriptedAgent` plays the agent's part in a test of your interface.
 

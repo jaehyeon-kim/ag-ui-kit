@@ -2,6 +2,12 @@
 
 Each release has one section, with the newest first.
 
+## 0.4.0
+
+- **A web chat from settings:** `ag-ui-kit serve` opens a page with the agent at an address. It has a login, keeps the conversations of each user apart, and sends a token to an agent that needs one. See [Serve Without Docker](../guides/run-in-docker.md#serve-without-docker).
+- **Docker image:** `ghcr.io/jaehyeon-kim/ag-ui-kit` holds this chat and an example agent, for amd64 and arm64. See [Run in Docker](../guides/run-in-docker.md).
+- **Headers stay hidden:** an error of `HttpAgent` no longer shows the value of a header when the agent repeats it.
+
 ## 0.3.0
 
 - **Interfaces made by the agent:** the agent describes a form, a table or a chart with A2UI, and the chat draws it with its own widgets. See [Interfaces Made by the Agent](../guides/agent-interfaces.md).

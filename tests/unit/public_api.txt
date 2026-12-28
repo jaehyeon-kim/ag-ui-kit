@@ -312,6 +312,20 @@ ag-ui-kit
 ag-ui-kit --version: option, optional
 ag-ui-kit run
 ag-ui-kit run url: argument, required
+ag-ui-kit serve
+ag-ui-kit serve agent: argument, required
+ag-ui-kit serve --headers-file: option, optional
+ag-ui-kit serve --title: option, optional
+ag-ui-kit serve --logo: option, optional
+ag-ui-kit serve --colors: option, optional
+ag-ui-kit serve --dark-colors: option, optional
+ag-ui-kit serve --mode: option, optional
+ag-ui-kit serve --host: option, optional
+ag-ui-kit serve --port: option, optional
+ag-ui-kit serve --user: option, optional
+ag-ui-kit serve --users: option, optional
+ag-ui-kit serve --allow-no-login: option, optional
+ag-ui-kit serve --conversations: option, optional
 ag-ui-kit widgets
 ag-ui-kit widgets name: argument, optional
 ag-ui-kit widgets --json: option, optional

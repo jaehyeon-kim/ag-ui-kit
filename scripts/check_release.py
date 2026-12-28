@@ -6,13 +6,15 @@ A version on PyPI cannot be replaced, so `publish.yml` runs this before it build
 
 The tag must be `v` and the version in `pyproject.toml`. Each plugin manifest must carry the
 same version, or the plugin's users are not offered the update. The Changelog must have a
-section for it, which is the text of the GitHub release. The script prints every mistake
-and exits with 1 when there is one. It needs only the standard library.
+section for it, which is the text of the GitHub release. The Compose file of the guide must
+start the image of it. The script prints every mistake and exits with 1 when there is one.
+It needs only the standard library.
 
 Usage: python scripts/check_release.py <tag>
 """
 
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -26,6 +28,8 @@ MANIFESTS = (
     "plugin/.codex-plugin/plugin.json",
     "plugin/.antigravity-plugin/plugin.json",
 )
+
+COMPOSE = "docs/snippets/run-in-docker/compose.yaml"
 
 
 def mistakes(tag: str, root: Path = ROOT) -> list[str]:
@@ -53,6 +57,12 @@ def mistakes(tag: str, root: Path = ROOT) -> list[str]:
                 f"{name} has the version {given}, and pyproject.toml has {version}: "
                 "run scripts/gen_skill.py"
             )
+    compose = (root / COMPOSE).read_text(encoding="utf-8")
+    if set(re.findall(r"ag-ui-kit:(\S+)", compose)) != {version}:
+        found.append(
+            f"{COMPOSE} does not start the image {version}: change it there and on its "
+            "page"
+        )
     changelog = root / "docs" / "about" / "changelog.md"
     try:
         empty = not section(version, changelog.read_text(encoding="utf-8")).strip()

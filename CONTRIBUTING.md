@@ -22,6 +22,7 @@ uv run --all-extras pytest tests/docs -q -n auto                                
 uvx pre-commit run --all-files                                                     # ruff, ruff format, mypy, whitespace, YAML
 uv run --all-extras lint-imports                                                   # the import contract in pyproject.toml
 bash scripts/install_checks/run.sh /tmp/installs                                   # the core and each extra, each installed alone
+bash scripts/build_image.sh ag-ui-kit:test && python3 scripts/check_image.py ag-ui-kit:test  # the image, with Docker
 DISABLE_MKDOCS_2_WARNING=true NO_MKDOCS_2_WARNING=1 uv run --all-extras mkdocs build --strict
 uv run --all-extras mkdocs serve -a 127.0.0.1:8001                                 # docs at http://127.0.0.1:8001/ag-ui-kit/
 ```
@@ -66,13 +67,13 @@ A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a f
 
 ## Pull Requests
 
-Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. The check `checks-passed` of `pull-request.yml` needs all of them. A push to `main` runs them again in `pipeline.yml`, which then deploys the docs, and a release runs them on its tag. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
+Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. `image.yml` builds, scans and starts the Docker image. The check `checks-passed` of `pull-request.yml` needs all of them. A push to `main` runs them again in `pipeline.yml`, which then deploys the docs, and a release runs them on its tag. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
 
 ## Releases
 
 The maintainer releases. These steps are written down so that each release is the same:
 
-1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
+1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Write the version into `docs/snippets/run-in-docker/compose.yaml` and its page. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
 2. When the instructions of the skill changed, evaluate it once, as `scripts/skill/evals/README.md` describes. A run costs money.
 3. Run the four examples on both channels, installed from the built wheel, with a real model, desflow, odctl and Docker.
 4. Merge the pull request when `checks-passed` is green. The merge deploys the docs, as the minor version with the name `latest`, so wait until `pipeline.yml` is green too.
@@ -86,7 +87,7 @@ The maintainer releases. These steps are written down so that each release is th
    gh release create v0.1.0 --title v0.1.0 --notes-file /tmp/notes.md
    ```
 
-   `publish.yml` runs on the published release. It checks that the tag, the version, the plugin manifests and the Changelog agree and that the tag is on `main`, runs every check on the tag, tests the built wheel, and uploads it. When it stops before the upload, delete the release and the tag, correct the mistake on `main`, and start again from this step.
+   `publish.yml` runs on the published release. It checks that the tag, the version, the plugin manifests and the Changelog agree and that the tag is on `main`, runs every check on the tag, tests the built wheel, pushes the image to `ghcr.io/jaehyeon-kim/ag-ui-kit`, and uploads the wheel. When it stops before the upload, delete the release and the tag, correct the mistake on `main`, and start again from this step.
 6. Install the new version from PyPI in an empty environment, and open a chat with it:
 
    ```bash
@@ -123,5 +124,7 @@ gh api -X POST "$R/pages" --input - <<'JSON'
 {"source": {"branch": "gh-pages", "path": "/"}}
 JSON
 ```
+
+GitHub makes the package of the image private when the first release pushes it. Open its settings on GitHub once and make it public, or nobody can pull it without a login.
 
 PyPI's Trusted Publisher has no command. Sign in to PyPI, open **Publishing** in the sidebar of your account, and add a pending publisher for GitHub with these values: project `ag-ui-kit`, owner `jaehyeon-kim`, repository `ag-ui-kit`, workflow `publish.yml`, environment `pypi`. It does not reserve the name, so add it shortly before the first release.

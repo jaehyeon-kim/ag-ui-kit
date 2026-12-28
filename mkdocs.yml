@@ -138,6 +138,7 @@ nav:
       - Web Channel: guides/web-channel.md
       - Your Own Style: guides/your-own-style.md
       - Terminal Channel: guides/terminal-channel.md
+      - Run in Docker: guides/run-in-docker.md
       - Inspector: guides/inspector.md
       - Test an Interface: guides/test-an-interface.md
   - Examples:

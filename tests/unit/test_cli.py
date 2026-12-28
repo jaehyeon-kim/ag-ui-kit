@@ -57,7 +57,9 @@ def test_the_version_is_printed() -> None:
     assert _run("--version").stdout.strip() == version("ag-ui-kit")
 
 
-@pytest.mark.parametrize("command", ["run", "widgets", "validate", "check", "mcp"])
+@pytest.mark.parametrize(
+    "command", ["run", "serve", "widgets", "validate", "check", "mcp"]
+)
 def test_each_command_has_help_with_an_example(command: str) -> None:
     """The help ends with a line to copy."""
     result = _run(command, "--help")
@@ -255,9 +257,12 @@ from typer.testing import CliRunner
 from ag_ui_kit.cli import app
 def run(*arguments):
     return CliRunner().invoke(app, list(arguments))
-for command in ("run", "widgets", "validate", "check", "mcp"):
+for command in ("run", "serve", "widgets", "validate", "check", "mcp"):
     assert run(command, "--help").exit_code == 0
-for arguments, extra in ((("run", "http://a/"), "terminal"), (("mcp",), "mcp")):
+for arguments, extra in ((("run", "http://a/"), "terminal"),
+    (("serve", "http://a/"), "web"),
+    (("mcp",), "mcp"),
+):
     result = run(*arguments)
     assert result.exit_code == 2, result
     assert result.stderr == (
