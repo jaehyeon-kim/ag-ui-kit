@@ -61,8 +61,9 @@ An **item** is one entry of the chat. A `ChatSession` creates the items and chan
 | message | the text events | the text as it arrives, with Markdown formatting |
 | reasoning | the reasoning events | one line, which opens to what the agent thought |
 | tool | the tool call events | the name and the status of the call, and the card of its result |
+| sub-agent | the sub-agent events | a line with its name, which opens to [its work](guides/several-agents.md#show-the-work-of-sub-agents) |
 | state | a state snapshot or patch | the card registered for that part of the state |
-| activity | an activity event | a card with what the agent reports |
+| activity | an activity event | a card with what the agent reports, an [interface](guides/agent-interfaces.md) that the agent describes, or its [page](guides/agent-pages.md) |
 | approval | an interrupt, or a front-end tool that needs one | a card with Approve and Deny, or a form |
 | notice | an error, or a run that was stopped | one line of text |
 
@@ -82,7 +83,7 @@ A run can end with a question in place of an answer, such as "may I cancel order
 
 ## Threads
 
-Each chat has a thread id, which every run of the conversation carries. An agent that keeps its messages finds them by this id. ag-ui-kit keeps the conversation in the memory of the interface: each browser tab has a thread of its own, and a terminal chat has one until it closes.
+Each chat has a thread id, which every run of the conversation carries. An agent that keeps its messages finds them by this id. Each browser tab has a thread of its own, and a terminal chat has one until it closes. The interface keeps the conversation in memory, or in [a file](guides/conversations.md), from which the user can open it again.
 
 ## Channels
 

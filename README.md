@@ -156,6 +156,8 @@ agy plugin install https://github.com/jaehyeon-kim/ag-ui-kit
 ## More Features
 
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs. See [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/).
+- **Interfaces of the agent:** the chat draws [forms, tables and charts](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/) that the agent describes with A2UI, and shows [pages of MCP servers](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/) in a frame without access to the chat.
+- **Conversations and files:** the chat keeps [conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/), takes [photos and documents](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/), and lets the user choose between [several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/).
 - **Your own components:** a function draws a chart with NiceGUI or Textual in place of a card. See [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
 - **Your own style:** colours, logo, texts and parts of your application. See [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#your-own-style).
 - **Answers:** the user copies an answer, asks for it again, rates it, or presses a button of yours.

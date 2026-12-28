@@ -26,5 +26,5 @@ ag-ui-kit does these in one module without a user interface, `ag_ui_kit.client`,
 ## Limits
 
 - It has two channels: web and terminal. There is none for `Slack` or another chat platform.
-- It keeps a conversation in memory. When the program of the interface ends, the conversation is gone.
+- A chat keeps its conversations in memory, and they are gone when its program ends. To keep them, give it [a file](../guides/conversations.md).
 - It is a client. The agent needs a framework that serves AG-UI, such as Pydantic AI.
