@@ -111,7 +111,7 @@ In place of one agent, the web channel takes a mapping, `{"Shop": "http://127.0.
 
 Allow only the `types` of files that the agent's model reads. Files reach the model through the AG-UI integration of each framework; the one of CrewAI passes images only.
 
-`web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
+`web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `voice` is a `web.Voice`: `transcribe`, a function of a `web.Recording` that returns its text, adds a microphone, and `read_aloud=True` a button that reads an answer. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 
 `web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height.
 

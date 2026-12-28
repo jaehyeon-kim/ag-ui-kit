@@ -104,6 +104,10 @@ Needs the extra `web`.
 
 ::: ag_ui_kit.web.Brand
 
+::: ag_ui_kit.web.Voice
+
+::: ag_ui_kit.web.Recording
+
 ::: ag_ui_kit.web.WebChannel
 
 ::: ag_ui_kit.web.draw_card

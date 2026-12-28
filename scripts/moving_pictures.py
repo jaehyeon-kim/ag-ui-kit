@@ -170,6 +170,8 @@ class WebScene:
     height: int
     width: int = WIDTH
     during: str = ""
+    before: str = "1"
+    """JavaScript that prepares the page."""
 
 
 _ANSWER = """Three orders are late:
@@ -277,6 +279,17 @@ def _agent_interfaces() -> tuple[Any, dict[str, Any]]:
         "a2ui": module.interfaces,
     }
     return module.agent, options
+
+
+# Chrome without a window has no microphone, so a tone takes its place
+_TONE = """navigator.mediaDevices.getUserMedia = async () => {
+    const context = new AudioContext();
+    const target = context.createMediaStreamDestination();
+    const tone = context.createOscillator();
+    tone.connect(target);
+    tone.start();
+    return target.stream;
+}; 1"""
 
 
 def _inspector() -> tuple[Any, dict[str, Any]]:
@@ -406,6 +419,12 @@ WEB = {
         560,
         width=1100,
     ),
+    "voice": WebScene(
+        _snippet("web-channel", "voice", "voice=voice"),
+        ("Speak a message", "Finish speaking", "Send"),
+        480,
+        before=_TONE,
+    ),
     "commands": WebScene(
         _snippet("web-channel", "commands", "commands=commands", "suggestions=suggest"),
         (Typed("/"), Typed("Main Street"), "Where are the parcels?"),
@@ -506,6 +525,7 @@ _STYLE = """(() => {
 _RESTS = """(() => {
     const names = [...document.querySelectorAll(".agk-chat button")]
       .filter((b) => b.getClientRects().length).map((b) => b.ariaLabel || b.innerText.trim());
+    if (document.querySelector(".agk-mic[aria-busy=true]")) return false;
     return !names.includes("Stop") || names.includes("Approve");
 })()"""
 
@@ -606,6 +626,7 @@ async def browser(width: int, height: int) -> AsyncIterator[Browser]:
                 chrome,
                 "--headless",
                 "--disable-gpu",
+                "--autoplay-policy=no-user-gesture-required",
                 "--no-first-run",
                 "--hide-scrollbars",
                 f"--remote-debugging-port={_CHROME_PORT}",
@@ -717,6 +738,7 @@ async def record_web(subject: str) -> list[Frame]:
         async with browser(scene.width, scene.height) as page:
             await page.call("Page.navigate", url=address)
             await page.until(_STYLE)
+            await page.run(scene.before)
             await asyncio.sleep(1)
             frames: list[Frame] = []
             ended = asyncio.Event()

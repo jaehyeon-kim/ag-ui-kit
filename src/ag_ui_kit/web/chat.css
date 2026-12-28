@@ -792,6 +792,34 @@
   .agk-file-problem:empty {
     display: none;
   }
+  .agk-voice-line {
+    color: var(--agk-muted);
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .agk-voice-line:empty {
+    position: absolute;
+  }
+  .agk-voice-line.agk-voice-problem {
+    color: var(--agk-danger);
+  }
+  .agk-voice-listening::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--agk-danger);
+    animation: agk-pulse 1.4s infinite ease-in-out;
+  }
+  .agk-mic.agk-mic-listening {
+    color: var(--agk-danger);
+  }
+  .agk-mic-working .q-icon {
+    animation: agk-turn 1.2s infinite linear;
+  }
   .agk-refused {
     opacity: 0.55;
   }
@@ -1421,7 +1449,8 @@
   .agk-composer:has(.agk-attach) {
     padding-left: 5px;
   }
-  .agk-attach {
+  .agk-attach,
+  .agk-mic {
     flex: none;
     width: 32px;
     height: 32px;
@@ -1712,6 +1741,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .agk-working span,
+    .agk-voice-listening::before,
+    .agk-mic-working .q-icon,
     .agk-thinks .agk-call-icon,
     :is(.agk-call-running > .q-expansion-item__container > .q-item, .agk-group-line.agk-call-running)
     .agk-call-icon {

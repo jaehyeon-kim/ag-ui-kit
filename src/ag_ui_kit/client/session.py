@@ -524,7 +524,7 @@ class ChatSession:
                 raise NotSentError(str(error)) from error
             except Exception as error:
                 _log.exception("the command /%s failed", command.name)
-                await self._report(error)
+                await self.report(error)
                 failed = fill(self.labels.command_failed, name=command.name)
                 raise NotSentError(failed) from error
             if not answer:
@@ -1379,7 +1379,7 @@ class ChatSession:
             # The agent can correct its arguments when it learns what was wrong
             _log.warning("the front-end tool %s failed", tool.name, exc_info=True)
             await self._refuse(call, f"{type(error).__name__}: {error}")
-            await self._report(error)
+            await self.report(error)
             return
         answer = ToolMessage(id=str(uuid4()), tool_call_id=call.id, content=text)
         self._run_state.add_tool_message(answer)
@@ -1608,7 +1608,7 @@ class ChatSession:
                     self._is_unsaved = True
                     text = fill(self.labels.not_saved, reason=str(error))
                     await self._notify("error", text)
-                    await self._report(error)
+                    await self.report(error)
                 return
             self._is_unsaved = False
             self._revision += saved
@@ -2335,7 +2335,7 @@ class ChatSession:
         await self._notify(
             "error", f"no card for the {item.kind} {item.name}: {reason}"
         )
-        await self._report(error)
+        await self.report(error)
 
     async def _set_call_status(
         self, call_id: str | None, status: Literal["running", "waiting", "denied"]
@@ -2446,10 +2446,14 @@ class ChatSession:
     async def _fail(self, error: AgentError | StreamError) -> None:
         """Say that a run broke, offer to start it again, and tell the application."""
         await self._notify("error", str(error), retry=True)
-        await self._report(error)
+        await self.report(error)
 
-    async def _report(self, error: Exception) -> None:
-        """Give an error to the application, whose own error must not end the run."""
+    async def report(self, error: Exception) -> None:
+        """Give an error to the `on_error` of the application, for example one of its own part.
+
+        Args:
+            error: The error. One that `on_error` raises itself goes to the log.
+        """
         if self._on_error is None:
             return
         try:
@@ -2497,7 +2501,7 @@ class ChatSession:
     async def _suggestions_failed(self, error: Exception) -> None:
         """Go on without suggestions, and tell the application why."""
         _log.error("the function for suggestions failed", exc_info=error)
-        await self._report(error)
+        await self.report(error)
 
     def _stop_suggesting(self) -> None:
         """Give up suggestions for an answer that is not the last one any more."""

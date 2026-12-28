@@ -80,6 +80,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/web-channel/own_style.py",
         "docs/snippets/web-channel/answers.py",
         "docs/snippets/web-channel/commands.py",
+        "docs/snippets/web-channel/voice.py",
         "examples/shop_assistant/web.py",
         "examples/shop_assistant/terminal.py",
         "examples/simulation_agent/web.py",

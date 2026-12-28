@@ -66,6 +66,25 @@ class Labels:
     file_unsupported: str = "The agent does not take files such as {name}."
     files_unsupported: str = "The agent takes no files."
 
+    # Speech, on the web
+    record: str = "Speak a message"
+    stop_recording: str = "Finish speaking"
+    microphone_asked: str = "Waiting for the microphone. Your browser may ask for it."
+    listening: str = (
+        "Listening. Press the button again to finish, or Escape to discard."
+    )
+    transcribing: str = "Turning your words into text"
+    speech_empty: str = "No words were heard."
+    speech_failed: str = (
+        "Your words could not be turned into text. Try again, or write."
+    )
+    microphone_refused: str = "The browser does not let this page use the microphone."
+    microphone_missing: str = "No microphone was found."
+    microphone_insecure: str = "The microphone needs a page over https."
+    read_aloud: str = "Read aloud"
+    stop_reading: str = "Stop reading"
+    no_voice: str = "This device has no voice for the language of the answer."
+
     # What the chat does now
     working: str = "The agent is working."
     press_to_stop: str = "Press {key} to stop it."

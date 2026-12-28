@@ -46,6 +46,7 @@ from ag_ui_kit.web.files import Files
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.inspector import InspectorPanel
 from ag_ui_kit.web.theme import Theme, load_styles
+from ag_ui_kit.web.voice import Voice, VoiceControl
 from ag_ui_kit.web.waiting import Waiting
 
 _log = logging.getLogger("ag_ui_kit.web")
@@ -86,6 +87,7 @@ def run(
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
+    voice: Voice | None = None,
     parts: Parts | None = None,
     host: str = "127.0.0.1",
     port: int = 8080,
@@ -140,6 +142,7 @@ def run(
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
+        voice: Lets the user speak a message, or hear an answer. Without it, neither.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
             `title`, `welcome` or `footer`.
         host: Address to listen on. The default is reached from this computer only.
@@ -194,7 +197,7 @@ def run(
         ui.query(".nicegui-content").classes("p-0")
         with ui.element("div").classes(f"{look.classes()} agk-page") as place:
             place.style.update(look.variables())
-            _Chat(session, look, signs, parts or {})
+            _Chat(session, look, signs, parts or {}, voice)
 
     ui.run(
         page,
@@ -232,6 +235,7 @@ def chat(
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
+    voice: Voice | None = None,
     parts: Parts | None = None,
     layout: Layout = "inline",
     is_open: bool = False,
@@ -285,6 +289,7 @@ def chat(
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
+        voice: Lets the user speak a message, or hear an answer. Without it, neither.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
             `title`, `welcome` or `footer`.
         layout: `inline` for the current place, `sidebar` for a panel at the side of the
@@ -327,7 +332,7 @@ def chat(
     )
     if layout not in ("inline", "sidebar", "popup"):
         raise ValueError(f"layout is {layout!r}. Use inline, sidebar or popup")
-    looks = (theme or Theme(), brand or Brand(), parts or {})
+    looks = (theme or Theme(), brand or Brand(), parts or {}, voice)
     if layout == "inline":
         _Chat(session, *looks)
     else:
@@ -345,6 +350,7 @@ class _Chat:
         theme: Theme,
         brand: Brand,
         parts: Parts,
+        voice: Voice | None = None,
         *,
         on_close: Callable[[], None] | None = None,
     ) -> None:
@@ -373,6 +379,7 @@ class _Chat:
         self._history: History | None = None
         self._files: Files | None = None
         self._command_list: CommandList | None = None
+        self._voice: VoiceControl | None = None
         load_styles(theme)
         with (
             self._draw_frame(theme),
@@ -407,6 +414,8 @@ class _Chat:
                     on_change=lambda key: self._do(self._change_waiting(key)),
                     on_remove=lambda key: self._do(self._remove_waiting(key)),
                 )
+                if voice is not None:
+                    self._voice = VoiceControl(session, voice, on_text=self._add_words)
                 self._draw_message_box()
                 if "footer" in parts:
                     with ui.column().classes("agk-footer agk-small"):
@@ -479,6 +488,8 @@ class _Chat:
         copy = icon_button("sym_r_content_copy", labels.copy)
         texts = json.dumps([item.text, labels.copied])
         copy.on("click", js_handler=f"(event) => agk.press(event, ...{texts})")
+        if self._voice is not None:
+            self._voice.draw_reader()
         if session.on_rating is not None:
             ratings: tuple[tuple[Literal["up", "down"], str, str], ...] = (
                 ("up", "sym_r_thumb_up", labels.good_answer),
@@ -535,6 +546,8 @@ class _Chat:
             )
             self._box.props["aria-label"] = self._labels.message
             self._box.on_value_change(self._show_buttons)
+            if self._voice is not None:
+                self._voice.draw_button()
             look = "agk-button-primary agk-send"
             self._send_button = icon_button(
                 "sym_r_arrow_upward", self._labels.send, self._send, look
@@ -648,6 +661,12 @@ class _Chat:
         if self._files is not None and (files or problem):
             self._files.put(files, problem)
 
+    def _add_words(self, text: str) -> None:
+        """Put what the user said behind what the box holds, to be read before it is sent."""
+        before = (self._box.value or "").rstrip()
+        self._box.value = f"{before} {text}" if before else text
+        self.focus()
+
     async def _change_waiting(self, message_id: str) -> None:
         """Move a message that waits back into the box, so that it is not sent meanwhile."""
         self._put_into_box(await self._session.take_back(message_id))
@@ -702,6 +721,7 @@ class _Panel:
         theme: Theme,
         brand: Brand,
         parts: Parts,
+        voice: Voice | None = None,
         *,
         layout: Layout,
         is_open: bool,
@@ -724,7 +744,12 @@ class _Panel:
             self._panel.on("keydown.escape", lambda: self._show(False))
             with self._panel:
                 self._chat = _Chat(
-                    session, theme, brand, parts, on_close=lambda: self._show(False)
+                    session,
+                    theme,
+                    brand,
+                    parts,
+                    voice,
+                    on_close=lambda: self._show(False),
                 )
         self._button.set_visibility(not is_open)
         self._panel.set_visibility(is_open)

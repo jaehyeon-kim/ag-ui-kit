@@ -48,6 +48,13 @@ MAX_SUBAGENT_DEPTH = 4
 """Sub-agents that a chat shows one inside the other. A deeper one stands beside the last of
 them, because a narrow window has no room to indent it further."""
 
+MAX_RECORDING_SECONDS = 600
+"""Seconds that an application may let a user speak at once."""
+
+MAX_RECORDING_SIZE = 20 * 1024 * 1024
+"""Bytes of one recording. Ten minutes have 2.4 MB as the chat asks for them, and more in a
+browser that chooses the quality itself."""
+
 MAX_SURFACES = 20
 """Interfaces that an agent may draw in one place of the chat."""
 

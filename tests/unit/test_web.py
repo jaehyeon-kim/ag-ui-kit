@@ -556,7 +556,7 @@ def test_every_entry_point_has_the_same_options() -> None:
         return {n: p.default for n, p in parameters.items() if n != "self"}
 
     expected = options(ChatSession.__init__)
-    look = {"theme": None, "brand": None, "parts": None}
+    look = {"theme": None, "brand": None, "voice": None, "parts": None}
     place = {"layout": "inline", "is_open": False}
     assert options(web.chat) == {**expected, **look, **place}
     own = {"theme": None, "parts": None}
