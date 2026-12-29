@@ -52,7 +52,8 @@ class Colors:
     border: str | None = None
     """The border of a card and the lines of a table."""
     control: str | None = None
-    """The border of a button, a list and a box."""
+    """The border of a list and of a box in a card. A button and the message box have it in a
+    lighter shade."""
     success: str | None = None
     """What went well, such as an approval."""
     warning: str | None = None

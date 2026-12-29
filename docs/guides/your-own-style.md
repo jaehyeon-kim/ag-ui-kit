@@ -53,7 +53,7 @@ if __name__ in {"__main__", "__mp_main__"}:
 | `surface` | the ground of cards and of the message box |
 | `quiet` | the ground of the user's messages and of code |
 | `text`, `muted` | the text, and secondary text such as tool calls |
-| `border`, `control` | the lines of cards and tables, and the border of buttons and boxes |
+| `border`, `control` | the lines of cards and tables, and the border of boxes, lighter around a button and the message box |
 | `success`, `warning`, `danger` | an approval, something that waits for the user, and an error |
 
 A link in a colour that would be hard to read is shown in a darker or lighter shade. `web.Theme` refuses a `text` or `muted` colour with too little contrast, and says which one.

@@ -174,6 +174,25 @@ def _is_dots(element: ui.element) -> bool:
     return "agk-working" in element.classes
 
 
+async def test_the_suggestions_stand_where_the_tab_key_finds_them() -> None:
+    """They follow the box of an empty chat, and stand before it once there are messages."""
+    async with _chat(ScriptedAgent([say("Hello.")]), suggestions=["Hi"]) as user:
+
+        def order() -> list[str]:
+            names = ("agk-composer", "agk-suggestions")
+            with user:
+                found = [
+                    name for e in ElementFilter() for name in names if name in e.classes
+                ]
+            return found
+
+        await user.should_see("Hi")
+        assert order() == ["agk-composer", "agk-suggestions"]
+        user.find("Hi").click()
+        await user.should_see("Hello.")
+        assert order() == ["agk-suggestions", "agk-composer"]
+
+
 async def test_a_suggestion_is_sent() -> None:
     """A click sends its text, and new suggestions follow the run."""
 

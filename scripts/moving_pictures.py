@@ -507,34 +507,21 @@ _FIND = """
       (b) => (b.ariaLabel === text || (b.querySelector('.block, .agk-call-name') || b).innerText.replace(/\\s+/g, " ").trim().startsWith(text))
         && b.getClientRects().length);
 """
-# A ring grows on the button, so that the reader sees what is pressed
-_RING = """const mark = (x, y) => {
-      const ring = document.createElement("div");
-      ring.id = "pressed";
-      ring.style.cssText = `position:fixed;z-index:9999;width:28px;height:28px;
-        border-radius:50%%;background:#f59e0b66;border:2px solid #b45309;
-        box-shadow:0 0 0 2px #fff;pointer-events:none;left:${x - 14}px;top:${y - 14}px`;
-      document.body.append(ring);
-    };"""
-_POINT = f"""(() => {{ {_FIND} {_RING}
+_POINT = f"""(() => {{ {_FIND}
     if (!button) return false;
     const box = button.getBoundingClientRect();
-    mark(box.x + Math.min(box.width / 2, 120), box.y + box.height / 2);
     return [box.x + box.width / 2, box.y + box.height / 2];
 }})()"""
 _PRESS = f"""(() => {{ {_FIND}
-    document.getElementById("pressed").remove();
     button.click();
 }})()"""
 # A point in the last page of an agent
-_INSIDE = f"""(() => {{ {_RING}
+_INSIDE = """(() => {
     const frame = [...document.querySelectorAll(".agk-app iframe")].at(-1);
     if (!frame) return false;
     const box = frame.getBoundingClientRect();
-    const place = [box.x + %d, box.y + %d];
-    mark(...place);
-    return place;
-}})()"""
+    return [box.x + %d, box.y + %d];
+})()"""
 # The box of a message that is being changed, or the message box
 _FOCUS = """(() => {
     const box = document.querySelector(".agk-edit textarea, .agk-composer textarea");
@@ -710,7 +697,7 @@ async def _fetch(address: str) -> bytes:
 
 
 async def _press(page: Browser, text: str) -> None:
-    """Move the pointer to a button, show a ring there, and press it."""
+    """Move the pointer to a button, and press it."""
     script = _POINT % json.dumps(text)
     async with asyncio.timeout(60):
         while not (place := await page.run(script)):
@@ -755,13 +742,12 @@ async def _drop(page: Browser, file: Path) -> None:
 
 
 async def _click(page: Browser, point: Inside) -> None:
-    """Show a ring on a point in the page of an agent, and click there."""
+    """Click on a point in the page of an agent."""
     place = await page.run(_INSIDE % (point.x, point.y))
     if not place:
         raise RuntimeError("the chat shows no page of the agent")
     x, y = place
     await asyncio.sleep(0.6)
-    await page.run("document.getElementById('pressed').remove()")
     for kind in ("mousePressed", "mouseReleased"):
         await page.call(
             "Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1

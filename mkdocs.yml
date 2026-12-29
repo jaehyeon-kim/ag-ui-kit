@@ -77,6 +77,10 @@ plugins:
             merge_init_into_class: true
             filters: ["!^_"]
             docstring_section_style: table
+            # The signature is a code block under the heading, which ruff formats: a
+            # long one has one argument on each line
+            separate_signature: true
+            line_length: 60
 
 # local_links.py makes local addresses clickable, with rel="nofollow".
 # release_links.py points links to files on main at the release tag.
