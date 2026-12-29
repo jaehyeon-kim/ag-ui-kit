@@ -48,7 +48,7 @@ def build_server(allow_changes: bool) -> MCPServer:
     server = MCPServer("ag-ui-kit")
 
     @server.tool(
-        description="List the twelve widgets of a card: what each is for, and its fields "
+        description="List the widgets of a card: what each is for, and its fields "
         "with type, default and allowed values.",
         annotations=_READ_ONLY,
     )

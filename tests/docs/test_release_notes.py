@@ -9,7 +9,7 @@ CHANGELOG = """# Changelog
 
 Intro.
 
-## 0.2.0
+## Version 0.2.0
 
 See [Widgets](../widgets.md#table), [home](../index.md), [AI](../ai/index.md "AI") and ![a](../assets/x.png).
 
@@ -17,7 +17,7 @@ See [Widgets](../widgets.md#table), [home](../index.md), [AI](../ai/index.md "AI
 
 - One line.
 
-## 0.1.0
+## Version 0.1.0
 
 The first one.
 """
@@ -42,8 +42,8 @@ def test_relative_links_point_at_the_latest_docs():
 def test_mistakes_are_errors():
     """A link out of the docs, and a version with no section."""
     with pytest.raises(ValueError, match=r"\.\./\.\./outside\.md"):
-        release_notes.section("1.0.0", "## 1.0.0\n\n[a](../../outside.md)\n")
-    with pytest.raises(ValueError, match="No '## 9.9.9' section"):
+        release_notes.section("1.0.0", "## Version 1.0.0\n\n[a](../../outside.md)\n")
+    with pytest.raises(ValueError, match="No '## Version 9.9.9' section"):
         release_notes.section("9.9.9", CHANGELOG)
 
 

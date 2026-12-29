@@ -1,4 +1,4 @@
-"""Cards and their twelve widgets, which every channel can draw.
+"""Cards and their widgets, which every channel can draw.
 
 A card is a list of widgets. Each widget is a Pydantic model with a description of its fields
 and an example. The `widgets` command, the MCP server, the agent skill and the Widgets page of
@@ -7,12 +7,17 @@ the docs read them from here.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, time
+from decimal import Decimal
+from numbers import Integral, Real
 from typing import Annotated, Any, ClassVar, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     JsonValue,
     TypeAdapter,
@@ -32,6 +37,27 @@ _IMAGE_URL = re.compile(
 )
 
 
+def _checked_number(value: Any) -> Any:
+    """Refuse what is not a number, because a chart or a box has no place for it."""
+    is_number = isinstance(value, int | float) and not isinstance(value, bool)
+    # `isfinite` cannot take every whole number, and each of them is finite
+    if not is_number or (isinstance(value, float) and not math.isfinite(value)):
+        raise ValueError("expected a number such as 3 or 2.5")
+    return value
+
+
+def _number_as_text(value: Any) -> Any:
+    """Take a number as its text, because a result of a tool holds them."""
+    return str(value) if isinstance(value, int | float) else value
+
+
+Number = Annotated[int | float, BeforeValidator(_checked_number)]
+"""A finite number, and neither a text nor a truth value."""
+
+Label = Annotated[str, BeforeValidator(_number_as_text)]
+"""A name in a chart. A number, such as a year, becomes its text."""
+
+
 class _Model(BaseModel):
     """The settings all card models share: an unknown field is an error, so a typo shows."""
 
@@ -48,7 +74,7 @@ class Field(_Model):
     @classmethod
     def _value_as_text(cls, value: Any) -> Any:
         """Take a number or a truth value as its text, because a result of a tool holds them."""
-        return str(value) if isinstance(value, int | float) else value
+        return _number_as_text(value)
 
 
 class Option(_Model):
@@ -223,8 +249,32 @@ class Button(_Model):
     )
 
 
-class Select(_Model):
-    """A list from which the user picks one option."""
+class Box(_Model):
+    """What every widget shares that the user fills in: its name and its label.
+
+    Each kind says what type its answer has, so a channel reads all of them alike.
+    """
+
+    id: str = PydanticField(
+        min_length=1, description="Name of the box, unique in its card"
+    )
+    label: str = PydanticField(description="Label of the box")
+
+    def answer(self, given: Any) -> JsonValue:
+        """Return what the user gave in the type that a button sends.
+
+        Args:
+            given: What the control of a channel holds: a text, the value of the option that
+                was picked, or a list of such values.
+
+        Returns:
+            The answer.
+        """
+        raise NotImplementedError
+
+
+class Select(Box):
+    """A list from which the user picks one option, or several."""
 
     EXAMPLE: ClassVar[dict[str, Any]] = {
         "type": "select",
@@ -238,47 +288,61 @@ class Select(_Model):
     }
 
     type: Literal["select"] = "select"
-    id: str = PydanticField(
-        min_length=1, description="Name of the choice, unique in its card"
-    )
-    label: str = PydanticField(description="Label of the list")
     options: list[Option] = PydanticField(
         min_length=1, description="The options, in order"
     )
-    value: str | None = PydanticField(
-        default=None, description="Value of the option picked at first"
+    value: str | list[str] | None = PydanticField(
+        default=None,
+        description="Value of the option picked at first, or a list of values with "
+        "`multiple`",
     )
     multiple: bool = PydanticField(
         default=False,
         description="Whether the user may pick several options, or none. They then stand "
-        "below each other as check boxes, and a click carries a list of values",
-    )
-    values: list[str] = PydanticField(
-        default_factory=list,
-        description="Values of the options picked at first, with `multiple`",
+        "below each other as check boxes, and the answer is a list of values",
     )
 
     @model_validator(mode="after")
-    def _values_name_one_option(self) -> Self:
+    def _value_names_the_options(self) -> Self:
         """Check that a choice names one option, and that the first choice is one of them."""
         values = [option.value for option in self.options]
         if len(set(values)) < len(values):
             twice = next(value for value in values if values.count(value) > 1)
             raise ValueError(f"two options have the value {twice!r}")
-        first = [*self.values, *([] if self.value is None else [self.value])]
+        if self.multiple:
+            if isinstance(self.value, str):
+                raise ValueError(
+                    "a select with `multiple` takes a list of values, such as "
+                    f"[{self.value!r}]"
+                )
+            first = self.value or []
+        elif isinstance(self.value, list):
+            raise ValueError("a select takes a list of values only with `multiple`")
+        else:
+            first = [] if self.value is None else [self.value]
         for value in first:
             if value not in values:
                 raise ValueError(
                     f"value {value!r} is none of the options {', '.join(values)}"
                 )
-        if self.multiple and self.value is not None:
-            raise ValueError("a select with `multiple` takes `values`, not `value`")
-        if self.values and not self.multiple:
-            raise ValueError("a select takes `values` only with `multiple`")
+        if self.multiple:
+            # In the order of the options, as the channels read the check boxes
+            self.value = [value for value in values if value in first]
         return self
 
+    def answer(self, given: Any) -> JsonValue:
+        """Return the value of the option, or a list of values with `multiple`.
 
-class Input(_Model):
+        Args:
+            given: The value or the values that the user picked.
+
+        Returns:
+            The answer, None when nothing is picked from a list for one option.
+        """
+        return list(given or []) if self.multiple else given
+
+
+class Input(Box):
     """A box in which the user types text."""
 
     EXAMPLE: ClassVar[dict[str, Any]] = {
@@ -290,10 +354,6 @@ class Input(_Model):
     }
 
     type: Literal["input"] = "input"
-    id: str = PydanticField(
-        min_length=1, description="Name of the box, unique in its card"
-    )
-    label: str = PydanticField(description="Label of the box")
     value: str = PydanticField(default="", description="Text in the box at first")
     placeholder: str = PydanticField(
         default="", description="Grey text shown while the box is empty"
@@ -301,30 +361,187 @@ class Input(_Model):
     multiline: bool = PydanticField(
         default=False, description="Whether the box takes several lines"
     )
-    kind: Literal["text", "number", "date", "time", "datetime", "password"] = (
-        PydanticField(
-            default="text",
-            description="What the box takes. A browser then shows its own control, such as "
-            "a calendar, and the value stays a text, such as 2026-12-29 or 14:30",
-        )
+
+    def answer(self, given: Any) -> JsonValue:
+        """Return the text.
+
+        Args:
+            given: The text in the box.
+
+        Returns:
+            The text, empty for an empty box.
+        """
+        return given or ""
+
+
+class NumberInput(Box):
+    """A box that takes a number."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "number_input",
+        "id": "parcels",
+        "label": "Number of parcels",
+        "value": 2,
+    }
+
+    type: Literal["number_input"] = "number_input"
+    value: Number | None = PydanticField(
+        default=None, description="Number in the box at first"
+    )
+
+    def answer(self, given: Any) -> JsonValue:
+        """Return the number that the text writes.
+
+        Args:
+            given: The text in the box.
+
+        Returns:
+            The number, None for an empty box and for a text that is no number.
+        """
+        text = str(given or "").strip()
+        try:
+            return int(text)
+        except ValueError:
+            pass
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+        # JSON has no form for the others
+        return number if math.isfinite(number) else None
+
+
+class DateInput(Box):
+    """A box that takes a date, or a date with its time."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "date_input",
+        "id": "delivery",
+        "label": "Day of the delivery",
+        "value": "2026-12-30",
+    }
+
+    type: Literal["date_input"] = "date_input"
+    value: str | None = PydanticField(
+        default=None,
+        description="Date in the box at first, such as 2026-12-30, or 2026-12-30T14:30 "
+        "with `time`",
+    )
+    time: bool = PydanticField(
+        default=False, description="Whether the box takes the time of the day too"
     )
 
     @model_validator(mode="after")
-    def _lines_hold_text(self) -> Self:
-        """Check that a box with several lines takes plain text."""
-        if self.multiline and self.kind != "text":
-            raise ValueError(f"a box for a {self.kind} has one line")
+    def _value_is_a_date(self) -> Self:
+        """Check the first date, because a channel would show an empty box for another text."""
+        if self.value is not None:
+            read = self.answer(self.value)
+            if not isinstance(read, str):
+                example = "2026-12-30T14:30" if self.time else "2026-12-30"
+                raise ValueError(f"expected a date such as {example}")
+            self.value = read
         return self
 
+    def answer(self, given: Any) -> JsonValue:
+        """Return the date as ISO 8601 writes it.
 
-Action = Annotated[Button | Select | Input, PydanticField(discriminator="type")]
+        Args:
+            given: The text in the box.
+
+        Returns:
+            The date, such as 2026-12-30, or 2026-12-30T14:30 with `time`. None for an empty
+            box and for a text that is no date.
+        """
+        text = str(given or "").strip()
+        try:
+            if not self.time:
+                return date.fromisoformat(text).isoformat()
+            day, _, clock = text.replace(" ", "T", 1).partition("T")
+            return f"{date.fromisoformat(day).isoformat()}T{_as_time(clock)}"
+        except ValueError:
+            return None
+
+
+class TimeInput(Box):
+    """A box that takes a time of the day."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "time_input",
+        "id": "pickup",
+        "label": "Time of the pickup",
+        "value": "14:30",
+    }
+
+    type: Literal["time_input"] = "time_input"
+    value: str | None = PydanticField(
+        default=None, description="Time in the box at first, such as 14:30"
+    )
+
+    @field_validator("value")
+    @classmethod
+    def _value_is_a_time(cls, value: str | None) -> str | None:
+        """Check the first time, because a channel would show an empty box for another text."""
+        try:
+            return None if value is None else _as_time(value)
+        except ValueError:
+            raise ValueError("expected a time such as 14:30") from None
+
+    def answer(self, given: Any) -> JsonValue:
+        """Return the time with its hours and minutes.
+
+        Args:
+            given: The text in the box.
+
+        Returns:
+            The time, such as 14:30. None for an empty box and for a text that is no time.
+        """
+        try:
+            return _as_time(str(given or "").strip())
+        except ValueError:
+            return None
+
+
+class PasswordInput(Box):
+    """A box whose text is hidden. The chat neither keeps the text nor shows it again.
+
+    It has no `value`, because a password never stands in a card.
+    """
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "password_input",
+        "id": "code",
+        "label": "Code of the voucher",
+        "placeholder": "8 letters",
+    }
+
+    type: Literal["password_input"] = "password_input"
+    placeholder: str = PydanticField(
+        default="", description="Grey text shown while the box is empty"
+    )
+
+    def answer(self, given: Any) -> JsonValue:
+        """Return the text.
+
+        Args:
+            given: The text in the box.
+
+        Returns:
+            The text, empty for an empty box.
+        """
+        return given or ""
+
+
+Action = Annotated[
+    Button | Select | Input | NumberInput | DateInput | TimeInput | PasswordInput,
+    PydanticField(discriminator="type"),
+]
 """A widget the user acts on."""
 
 
 class Actions(_Model):
     """Buttons, lists and boxes side by side.
 
-    A click on a button carries the values of every list and box of the same card.
+    A click on a button carries the answers of every list and box of the same card.
     """
 
     EXAMPLE: ClassVar[dict[str, Any]] = {
@@ -342,7 +559,7 @@ class Actions(_Model):
 
     type: Literal["actions"] = "actions"
     items: list[Action] = PydanticField(
-        min_length=1, description="The buttons, selects and inputs, in order"
+        min_length=1, description="The buttons, lists and boxes, in order"
     )
 
 
@@ -370,12 +587,6 @@ class Table(_Model):
         default_factory=dict,
         description="Texts of cells to show as a badge, such as a status, each with the "
         "meaning of its colour: muted, success, warning or danger",
-    )
-    chart: Literal["bar", "line", "pie"] | None = PydanticField(
-        default=None,
-        description="Kind of chart to draw from the rows: the first column names each "
-        "point, and each column of numbers is a series. A pie shows the first of them. A "
-        "channel without charts, such as the terminal, shows the rows",
     )
 
     @model_validator(mode="after")
@@ -448,6 +659,145 @@ class Table(_Model):
         )
 
 
+class Series(_Model):
+    """One row of numbers in a chart, such as the waits of one day."""
+
+    name: str = PydanticField(description="Name of the series, for the legend")
+    values: list[Number | None] = PydanticField(
+        description="One number for each label. None is a gap, never a zero"
+    )
+
+
+class Chart(_Model):
+    """What every chart shares."""
+
+    title: str | None = PydanticField(
+        default=None, description="A line above the chart"
+    )
+    unit: str | None = PydanticField(
+        default=None, description="Unit of the numbers, such as min"
+    )
+    text: str | None = PydanticField(
+        default=None,
+        description="What the chart shows, for a screen reader and for a channel that cannot "
+        "draw it, such as the terminal",
+    )
+
+
+class SeriesChart(Chart):
+    """What the charts share that draw one or more series over the same labels."""
+
+    labels: list[Label] = PydanticField(
+        description="Names of the points, from left to right"
+    )
+    series: list[Series] = PydanticField(
+        min_length=1,
+        description="The rows of numbers, each with one value for each label",
+    )
+
+    @model_validator(mode="after")
+    def _series_match_the_labels(self) -> Self:
+        """Check the length of each series, so that no value stands above a wrong label."""
+        for one in self.series:
+            _check_length(f"the series {one.name!r}", one.values, self.labels)
+        return self
+
+    @classmethod
+    def from_records(
+        cls,
+        records: Iterable[Mapping[str, Any]],
+        *,
+        labels: str,
+        series: Mapping[str, str],
+        title: str | None = None,
+        unit: str | None = None,
+        text: str | None = None,
+    ) -> Self:
+        """Build the chart from a list of dictionaries, such as a tool's result.
+
+        Args:
+            records: One dictionary for each label.
+            labels: The key that holds the label.
+            series: The keys that hold the numbers, in order, with the name of each series.
+            title: A line above the chart.
+            unit: Unit of the numbers.
+            text: What the chart shows, for a screen reader and for a channel that cannot
+                draw it.
+
+        Returns:
+            The chart. A key that a record lacks, None and NaN are a gap.
+
+        Raises:
+            ValueError: A value of a series is not a number.
+        """
+        rows = list(records)
+        return cls(
+            labels=[_as_text(row.get(labels)) for row in rows],
+            series=[
+                Series(name=name, values=[_as_number(row.get(key)) for row in rows])
+                for key, name in series.items()
+            ],
+            title=title,
+            unit=unit,
+            text=text,
+        )
+
+
+class BarChart(SeriesChart):
+    """Numbers as bars, to compare a few things with each other."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "bar_chart",
+        "title": "Wait for a packer",
+        "unit": "min",
+        "labels": ["Mon", "Tue", "Wed", "Thu"],
+        "series": [
+            {"name": "This week", "values": [12, 18, None, 9]},
+            {"name": "Last week", "values": [10, 11, 14, 12]},
+        ],
+    }
+
+    type: Literal["bar_chart"] = "bar_chart"
+
+
+class LineChart(SeriesChart):
+    """Numbers as lines, to show how they change."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "line_chart",
+        "title": "Orders by hour",
+        "labels": ["09:00", "10:00", "11:00", "12:00", "13:00"],
+        "series": [{"name": "Orders", "values": [14, 22, 31, 27, 35]}],
+        "text": "The orders grow from 14 at nine to 35 at one.",
+    }
+
+    type: Literal["line_chart"] = "line_chart"
+
+
+class PieChart(Chart):
+    """The parts of a whole, each with its share."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "pie_chart",
+        "title": "Reasons for a return",
+        "unit": "orders",
+        "labels": ["Damaged", "Too late", "Wrong size"],
+        "values": [12, 7, 21],
+    }
+
+    type: Literal["pie_chart"] = "pie_chart"
+    labels: list[Label] = PydanticField(description="Names of the parts, in order")
+    values: list[Number | None] = PydanticField(
+        description="One number for each label. None leaves the part out"
+    )
+
+    @model_validator(mode="after")
+    def _values_match_the_labels(self) -> Self:
+        """Check the number of values, so that none belongs to a wrong label."""
+        _check_length("the pie", self.values, self.labels)
+        return self
+
+
 Widget = Annotated[
     Text
     | Markdown
@@ -460,13 +810,20 @@ Widget = Annotated[
     | Button
     | Select
     | Input
-    | Table,
+    | NumberInput
+    | DateInput
+    | TimeInput
+    | PasswordInput
+    | Table
+    | BarChart
+    | LineChart
+    | PieChart,
     PydanticField(discriminator="type"),
 ]
-"""One of the twelve widgets."""
+"""One of the widgets."""
 
 WIDGETS: tuple[type[BaseModel], ...] = get_args(get_args(Widget)[0])
-"""The twelve widget classes, in the order of the reference."""
+"""The widget classes, in the order of the reference."""
 
 
 class Card(_Model):
@@ -490,17 +847,17 @@ class Card(_Model):
             seen.add(widget.id)
         return self
 
-    def actions(self) -> list[Button | Select | Input]:
+    def actions(self) -> list[Button | Box]:
         """List every widget the user acts on, wherever it stands in the card.
 
         Returns:
-            The buttons, selects and inputs, from top to bottom.
+            The buttons, lists and boxes, from top to bottom.
         """
-        found: list[Button | Select | Input] = []
+        found: list[Button | Box] = []
         for widget in self.widgets:
             if isinstance(widget, Actions):
                 found.extend(widget.items)
-            elif isinstance(widget, Button | Select | Input):
+            elif isinstance(widget, Button | Box):
                 found.append(widget)
         return found
 
@@ -584,7 +941,7 @@ def validate_card(data: Any) -> CardCheck:
 
 
 def list_widgets() -> list[WidgetInfo]:
-    """Describe the twelve widgets.
+    """Describe the widgets.
 
     Returns:
         For each widget its name, what it is for, and its fields with type, default and
@@ -710,6 +1067,33 @@ def _as_json(value: Any) -> Any:
         return TypeAdapter(JsonValue).validate_python(value)
     except ValidationError:
         return str(value)
+
+
+def _as_number(value: Any) -> Any:
+    """Return a number of a record as a chart holds it, None for a gap.
+
+    What is not a number stays as it is, and the chart refuses it.
+    """
+    if isinstance(value, Integral) and not isinstance(value, bool):
+        return int(value)
+    if isinstance(value, Real | Decimal) and not isinstance(value, bool):
+        number = float(value)
+        return None if math.isnan(number) else number
+    return value
+
+
+def _as_time(text: str) -> str:
+    """Return a time of the day as hours and minutes, or raise a ValueError."""
+    read = time.fromisoformat(text)
+    if read.tzinfo is not None:
+        raise ValueError("a box shows no time zone")
+    return read.isoformat("minutes")
+
+
+def _check_length(name: str, values: Sequence[Any], labels: Sequence[str]) -> None:
+    """Refuse values that do not match the labels one by one."""
+    if len(values) != len(labels):
+        raise ValueError(f"{name} has {len(values)} values for {len(labels)} labels")
 
 
 def _as_cell(value: Any) -> Cell:

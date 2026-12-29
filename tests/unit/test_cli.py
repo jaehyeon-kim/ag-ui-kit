@@ -1,6 +1,7 @@
 """Tests of the `ag-ui-kit` command and of the MCP tools that share its functions."""
 
 import json
+import re
 import subprocess
 import sys
 from importlib.metadata import version
@@ -17,6 +18,7 @@ from ag_ui_kit.client import check as client_check
 from ag_ui_kit.client.agent import HttpAgent
 from ag_ui_kit.client.scripted import call_tool, say
 from ag_ui_kit.mcp_server import build_server
+from ag_ui_kit.models import WIDGETS
 
 RUN = {"threadId": "t", "runId": "r"}
 GOOD = [{"type": "RUN_STARTED", **RUN}, {"type": "RUN_FINISHED", **RUN}]
@@ -64,7 +66,9 @@ def test_each_command_has_help_with_an_example(command: str) -> None:
     """The help ends with a line to copy."""
     result = _run(command, "--help")
     assert result.exit_code == 0
-    assert f"$ ag-ui-kit {command}" in result.stdout
+    # GitHub Actions makes Rich write colour codes between the words
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    assert f"$ ag-ui-kit {command}" in plain
 
 
 def test_run_opens_the_terminal_chat(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -80,9 +84,9 @@ def test_run_opens_the_terminal_chat(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_widgets_are_listed_and_shown() -> None:
-    """The list has twelve lines, and one widget has fields, JSON and code."""
+    """The list has a line for each, and one widget has fields, JSON and code."""
     lines = _run("widgets").stdout.splitlines()
-    assert len(lines) == 12
+    assert len(lines) == len(WIDGETS)
     shown = _run("widgets", "table").stdout
     assert "columns (list[str], required)" in shown
     assert '"type": "table"' in shown

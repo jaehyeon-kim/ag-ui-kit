@@ -8,10 +8,11 @@ on:
 permissions:
   contents: read
 
-# A version on PyPI cannot be replaced, so nothing is built before the release and the
-# checks are right, and the upload takes the files that were tested. The image is built from
-# the same wheel and pushed first, so a failure of the image stops the upload too, and a
-# version on PyPI always has its image.
+# A version on PyPI cannot be replaced, so nothing is built before the release is right, and
+# the upload takes the files that were tested. The tag is on main, so its code passed every
+# check of checks.yml in its pull request. The image is built from the same wheel and pushed
+# first, so a failure of the image stops the upload too, and a version on PyPI always has
+# its image.
 jobs:
   release:
     name: Tag, version and Changelog agree
@@ -36,13 +37,9 @@ jobs:
             exit 1
           fi
 
-  checks:
-    needs: release
-    uses: ./.github/workflows/checks.yml
-
   package:
     name: Build and check the package
-    needs: [release, checks]
+    needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:

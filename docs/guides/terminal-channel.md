@@ -67,7 +67,7 @@ A slash at the start of the message box lists the [commands of your application]
 
 ## Draw a Textual Widget
 
-The terminal draws every card. For a chart, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
+The terminal draws every card. It shows the numbers of a chart as a table. To draw something else, such as a line of bars, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/terminal-channel/example.py:component"
 components = ComponentRegistry()

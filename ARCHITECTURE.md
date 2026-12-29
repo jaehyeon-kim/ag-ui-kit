@@ -121,7 +121,7 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 
 | Folder | What it holds |
 |---|---|
-| `src/ag_ui_kit/models.py` | `Card` and the twelve widgets, as Pydantic models, with an example of each |
+| `src/ag_ui_kit/models.py` | `Card` and the widgets, as Pydantic models, with an example of each |
 | `src/ag_ui_kit/config.py` | settings that more than one module uses, such as the size limit of an event |
 | `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |

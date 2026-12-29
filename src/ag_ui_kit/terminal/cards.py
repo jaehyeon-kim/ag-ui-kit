@@ -1,4 +1,4 @@
-"""Draws a card as Textual widgets, one function for each of the twelve widgets.
+"""Draws a card as Textual widgets, one function for each widget.
 
 The text of a card can come from an agent, so it is never read as Textual markup: each
 string becomes a `Content` or a Rich `Text` as it is, without its control characters.
@@ -8,10 +8,8 @@ import contextlib
 import os
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time
-from functools import partial
 from typing import Any, ClassVar
 
 from markdown_it.token import Token
@@ -57,12 +55,6 @@ _BUTTON_VARIANTS: dict[str, ButtonVariant] = {
     "primary": "primary",
     "danger": "error",
 }
-# How to write a value that a browser takes with a control of its own
-_FORMS: dict[str, tuple[str, Callable[[str], Any]]] = {
-    "date": ("YYYY-MM-DD", date.fromisoformat),
-    "time": ("HH:MM", time.fromisoformat),
-    "datetime": ("YYYY-MM-DDTHH:MM", datetime.fromisoformat),
-}
 
 
 class CardButton(Button):
@@ -93,15 +85,16 @@ class CardSelect(Select[str]):
             select (models.Select): The select of the card.
             labels (Labels): The texts of the interface.
         """
+        chosen = select.value if isinstance(select.value, str) else None
         super().__init__(
             [(content(option.label), option.value) for option in select.options],
             prompt=plain(labels.choose),
-            value=Select.NULL if select.value is None else select.value,
+            value=Select.NULL if chosen is None else chosen,
             name=select.id,
             classes="card-field",
             compact=True,
         )
-        self.sent = select.value
+        self.sent = chosen
 
 
 class CardBoxes(OptionList):
@@ -130,8 +123,8 @@ class CardBoxes(OptionList):
             select (models.Select): The select of the card, with `multiple`.
         """
         self._options_of_card = select.options
-        self.sent = list(select.values)
-        self._chosen = set(select.values)
+        self.sent = list(select.value or [])
+        self._chosen = set(self.sent)
         super().__init__(
             *self._prompts(),
             name=select.id,
@@ -370,6 +363,35 @@ class SafeMarkdown(Markdown):
             self.app.open_url(event.href)
 
 
+class CardControl(VerticalGroup):
+    """A list or a box of a card with its label above, which knows its answer."""
+
+    def __init__(
+        self, box: models.Box, control: Widget, read: Callable[[], Any]
+    ) -> None:
+        """
+        Put the label above the control. A single check box has its text beside it.
+
+        Args:
+            box (models.Box): The widget of the card.
+            control (Widget): What the user picks or types in.
+            read (Callable[[], Any]): Returns what the control holds.
+        """
+        lines = [Label(content(box.label))] if box.label.strip() else []
+        super().__init__(*lines, control, classes="card-control")
+        self.box = box
+        self._read = read
+
+    def answer(self) -> JsonValue:
+        """
+        Read what the user gave.
+
+        Returns:
+            JsonValue: The answer, as a button sends it.
+        """
+        return self.box.answer(self._read())
+
+
 class CardGroup(VerticalGroup):
     """The widgets of one card, with their styles, so that a card fits into any app."""
 
@@ -495,21 +517,22 @@ def card_values(card: Widget) -> dict[str, JsonValue]:
         card (Widget): The widget that holds the drawn card.
 
     Returns:
-        dict[str, JsonValue]: The value of each select and input by its id. A select with
-            no choice is None, and one with `multiple` is a list.
+        dict[str, JsonValue]: The answer of each list and box by its id, in the type that
+            the model of the widget names.
     """
-    values: dict[str, JsonValue] = {}
-    for field in card.query(".card-field"):
-        name = field.name or ""
-        if isinstance(field, Select):
-            values[name] = None if field.is_blank() else str(field.value)
-        elif isinstance(field, CardBoxes):
-            values[name] = list[JsonValue](field.chosen)
-        elif isinstance(field, TextArea):
-            values[name] = field.text
-        elif isinstance(field, Input):
-            values[name] = field.value
-    return values
+    return {control.box.id: control.answer() for control in card.query(CardControl)}
+
+
+def forget_passwords(card: Widget) -> None:
+    """
+    Empty the boxes for a password in a drawn card.
+
+    Args:
+        card (Widget): The widget that holds the drawn card.
+    """
+    for typed in card.query(".card-field"):
+        if isinstance(typed, Input) and typed.password:
+            typed.clear()
 
 
 class CardTable(Static):
@@ -703,13 +726,42 @@ def _divider(widget: models.Divider, labels: Labels) -> Widget:
 
 
 def _table(widget: models.Table, labels: Labels) -> Widget:
-    # A table with a `chart` shows its rows, which hold the same numbers
-    lines: list[Widget] = [CardTable(widget)]
-    if not widget.rows:
+    return VerticalGroup(*_rows(widget, labels, widget.caption))
+
+
+def _rows(table: models.Table, labels: Labels, below: str | None) -> list[Widget]:
+    """The rows of a table, and the line below them."""
+    lines: list[Widget] = [CardTable(table)]
+    if not table.rows:
         lines.append(Static(content(labels.no_rows), classes="card-text -muted"))
-    if widget.caption:
-        lines.append(Static(content(widget.caption), classes="card-text -muted"))
-    return VerticalGroup(*lines)
+    if below:
+        lines.append(Static(content(below), classes="card-text -muted"))
+    return lines
+
+
+def _series(widget: models.SeriesChart, labels: Labels) -> Widget:
+    unit = f" ({widget.unit})" if widget.unit else ""
+    names = [f"{one.name}{unit}" for one in widget.series]
+    return _chart(widget, names, [one.values for one in widget.series], labels)
+
+
+def _pie(widget: models.PieChart, labels: Labels) -> Widget:
+    return _chart(widget, [widget.unit or ""], [widget.values], labels)
+
+
+def _chart(
+    widget: models.SeriesChart | models.PieChart,
+    names: list[str],
+    columns: Sequence[Sequence[models.Cell]],
+    labels: Labels,
+) -> Widget:
+    """The numbers of a chart as a table, with one column for each series."""
+    rows = [list(row) for row in zip(widget.labels, *columns, strict=True)]
+    table = models.Table(columns=["", *names], rows=rows)
+    lines: list[Widget] = []
+    if widget.title:
+        lines.append(Static(content(widget.title), classes="card-section"))
+    return VerticalGroup(*lines, *_rows(table, labels, widget.text))
 
 
 def _button(widget: models.Button, labels: Labels) -> Widget:
@@ -717,47 +769,70 @@ def _button(widget: models.Button, labels: Labels) -> Widget:
 
 
 def _select(widget: models.Select, labels: Labels) -> Widget:
-    box = CardBoxes(widget) if widget.multiple else CardSelect(widget, labels)
-    return _labelled(widget.label, box)
+    if widget.multiple:
+        boxes = CardBoxes(widget)
+        return CardControl(widget, boxes, lambda: boxes.chosen)
+    menu = CardSelect(widget, labels)
+    return CardControl(
+        widget, menu, lambda: None if menu.is_blank() else str(menu.value)
+    )
 
 
 def _input(widget: models.Input, labels: Labels) -> Widget:
-    box: Widget
-    if widget.multiline:
-        box = TextArea(
-            plain(widget.value),
-            placeholder=content(widget.placeholder),
-            name=widget.id,
-            classes="card-field",
-        )
-    else:
-        form, read = _FORMS.get(widget.kind, ("", str))
-        box = Input(
-            plain(widget.value),
-            placeholder=plain(widget.placeholder) or form,
-            type="number" if widget.kind == "number" else "text",
-            password=widget.kind == "password",
-            validators=[Function(partial(_can_read, read))],
-            valid_empty=True,
-            name=widget.id,
-            classes="card-field",
-            compact=True,
-        )
-    return _labelled(widget.label, box)
+    if not widget.multiline:
+        return _line(widget, widget.value, widget.placeholder)
+    box = TextArea(
+        plain(widget.value),
+        placeholder=content(widget.placeholder),
+        name=widget.id,
+        classes="card-field",
+    )
+    return CardControl(widget, box, lambda: box.text)
 
 
-def _can_read(read: Callable[[str], Any], text: str) -> bool:
-    try:
-        read(text)
-    except ValueError:
-        return False
-    return True
+def _number_box(widget: models.NumberInput, labels: Labels) -> Widget:
+    value = "" if widget.value is None else str(widget.value)
+    return _line(widget, value, is_number=True)
 
 
-def _labelled(label: str, field: Widget) -> Widget:
-    """Put the label above a field. A single check box has its text beside it."""
-    lines = [Label(content(label))] if label.strip() else []
-    return VerticalGroup(*lines, field, classes="card-control")
+def _date(widget: models.DateInput, labels: Labels) -> Widget:
+    form = "YYYY-MM-DDTHH:MM" if widget.time else "YYYY-MM-DD"
+    return _line(widget, widget.value or "", form)
+
+
+def _time(widget: models.TimeInput, labels: Labels) -> Widget:
+    return _line(widget, widget.value or "", "HH:MM")
+
+
+def _password(widget: models.PasswordInput, labels: Labels) -> Widget:
+    return _line(widget, "", widget.placeholder, is_hidden=True)
+
+
+def _line(
+    widget: models.Box,
+    value: str,
+    placeholder: str = "",
+    *,
+    is_number: bool = False,
+    is_hidden: bool = False,
+) -> Widget:
+    """A box with one line, which is red while it holds no answer of the right type."""
+
+    def is_readable(text: str) -> bool:
+        return not text.strip() or widget.answer(text) is not None
+
+    box = Input(
+        plain(value),
+        placeholder=plain(placeholder),
+        type="number" if is_number else "text",
+        password=is_hidden,
+        validators=[Function(is_readable)],
+        valid_empty=True,
+        name=widget.id,
+        classes="card-field",
+        compact=True,
+    )
+    return CardControl(widget, box, lambda: box.value)
 
 
 def _actions(widget: models.Actions, labels: Labels) -> Widget:
@@ -777,5 +852,12 @@ _DRAW: dict[type[Any], Callable[[Any, Labels], Widget]] = {
     models.Button: _button,
     models.Select: _select,
     models.Input: _input,
+    models.NumberInput: _number_box,
+    models.DateInput: _date,
+    models.TimeInput: _time,
+    models.PasswordInput: _password,
     models.Table: _table,
+    models.BarChart: _series,
+    models.LineChart: _series,
+    models.PieChart: _pie,
 }

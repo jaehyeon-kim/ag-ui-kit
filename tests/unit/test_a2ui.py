@@ -23,7 +23,6 @@ from ag_ui_kit import (
     Interaction,
     Labels,
     ScriptedAgent,
-    Select,
     Text,
 )
 from ag_ui_kit.client import a2ui_values
@@ -37,6 +36,7 @@ from ag_ui_kit.client.a2ui import (
 )
 from ag_ui_kit.client.a2ui_values import InterfaceError
 from ag_ui_kit.client.items import ActivityItem, MessageItem, ToolItem
+from ag_ui_kit.client.json_text import is_too_deep, replace_texts
 from ag_ui_kit.client.patterns import PatternError, Steps, matches
 from ag_ui_kit.client.scripted import (
     Step,
@@ -317,12 +317,51 @@ def test_inputs() -> None:
     text, long, secret, slider, date, check, one, many = widgets
     assert (text.label, text.value) == ("Text", "a")
     assert long.multiline
-    assert secret.kind == "password"
-    assert (slider.kind, slider.value) == ("number", "3")
-    assert (date.kind, date.value) == ("date", "2026-12-29")
-    assert (check.multiple, check.values) == (True, ["true"])
+    assert secret.type == "password_input"
+    assert (slider.type, slider.value) == ("number_input", 3)
+    assert (date.type, date.value, date.time) == ("date_input", "2026-12-29", False)
+    assert (check.multiple, check.value) == (True, ["true"])
     assert (one.multiple, one.value) == (False, "b")
-    assert (many.multiple, many.values) == (True, ["r", "b"])
+    assert (many.multiple, many.value) == (True, ["r", "b"])
+
+
+@pytest.mark.parametrize(
+    ("given", "has_date", "has_time", "drawn"),
+    [
+        ("2026-12-29T10:05:30Z", True, True, "2026-12-29T10:05"),
+        ("2026-12-29 10:05", True, True, "2026-12-29T10:05"),
+        ("2026-12-29", True, True, None),
+        ("10:05:30", False, True, "10:05"),
+        ("2026-12-29T10:05", False, True, "10:05"),
+        ("next week", True, False, None),
+        ("2026-02-30", True, False, None),
+        ({"day": 3}, True, True, None),
+        (None, False, True, None),
+    ],
+)
+def test_a_date_that_an_agent_sends(
+    given: Any, has_date: bool, has_time: bool, drawn: str | None
+) -> None:
+    """What is no date leaves the box empty, and the agent keeps its own value."""
+    (box,) = _widgets(
+        _root("DateTimeInput", value=given, enableDate=has_date, enableTime=has_time)
+    )
+    assert box.type == ("date_input" if has_date else "time_input")
+    assert box.value == drawn
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        {"component": "TextField", "variant": "number", "value": "three"},
+        {"component": "Slider", "value": {"a": 1}},
+        {"component": "Slider", "value": 1e400},
+    ],
+)
+def test_a_number_that_an_agent_sends_and_is_none(part: dict[str, Any]) -> None:
+    """The box is empty, and the interface is drawn."""
+    (box,) = _widgets({"id": "root", **part})
+    assert (box.type, box.value) == ("number_input", None)
 
 
 def test_a_component_that_is_not_known_shows_what_it_holds() -> None:
@@ -339,21 +378,64 @@ def test_a_component_that_is_not_known_shows_what_it_holds() -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "chart"),
-    [("BarChart", "bar"), ("LineChart", "line"), ("PieChart", "pie"), ("Table", None)],
+    ("kind", "drawn"),
+    [
+        ("BarChart", "bar_chart"),
+        ("AreaChart", "line_chart"),
+        ("LineChart", "line_chart"),
+        ("DonutChart", "pie_chart"),
+        ("PieChart", "pie_chart"),
+    ],
 )
-def test_a_chart_is_a_table_with_a_look(kind: str, chart: str | None) -> None:
-    """An interface that draws no charts shows the rows."""
-    (table,) = _widgets(
+def test_a_chart(kind: str, drawn: str) -> None:
+    """The first column names the points, and an empty value is a gap."""
+    (chart,) = _widgets(
         _root(
             kind,
             title="Sales",
-            data=[{"label": "Q1", "value": 1}, {"label": "Q2", "value": 2}],
+            unit="k",
+            accessibility={"label": "Sales grow."},
+            data=[{"label": "Q1", "value": 1}, {"label": 2026, "value": None}],
         )
     )
-    assert table.type == "table"
-    assert table.chart == chart
-    assert len(table.rows) == 2
+    assert chart.type == drawn
+    assert (chart.title, chart.unit, chart.text) == ("Sales", "k", "Sales grow.")
+    assert chart.labels == ["Q1", "2026"]
+    if drawn == "pie_chart":
+        assert chart.values == [1, None]
+    else:
+        assert [(one.name, one.values) for one in chart.series] == [
+            ("Value", [1, None])
+        ]
+
+
+def test_a_chart_with_several_series() -> None:
+    """Each row of numbers is a series, and one that is too short ends in gaps."""
+    series = [{"name": "A", "data": [1, 2, 3]}, {"name": "B", "data": [4, 1e400]}]
+    (chart,) = _widgets(_root("BarChart", labels=["x", "y", "z"], series=series))
+    assert [(one.name, one.values) for one in chart.series] == [
+        ("A", [1, 2, 3]),
+        ("B", [4, None, None]),
+    ]
+
+
+def test_the_names_of_a_chart_are_no_series() -> None:
+    """They can be numbers, such as years."""
+    rows = [{"label": 2025, "value": 10}, {"label": 2026, "value": 20}]
+    (bars,) = _widgets(_root("BarChart", data=rows))
+    assert bars.labels == ["2025", "2026"]
+    assert [one.values for one in bars.series] == [[10, 20]]
+    (pie,) = _widgets(_root("PieChart", data=rows))
+    assert (pie.labels, pie.values) == (["2025", "2026"], [10, 20])
+
+
+def test_a_chart_without_numbers_is_a_table() -> None:
+    """Nothing the agent sent is lost."""
+    rows = [{"label": "Q1", "value": "none"}]
+    table, more = _widgets(_root("BarChart", title="Sales", data=rows, unit="k"))
+    assert [(f.label, f.value) for f in more.fields] == [("Unit", "k")]
+    assert (table.type, table.caption) == ("table", "Sales")
+    assert table.rows == [["Q1", "none"]]
 
 
 # Pressed buttons
@@ -516,12 +598,167 @@ def test_a_password_is_not_saved() -> None:
         )
         shown.draw()
         assert shown.act(_id("send"), {_id("secret"): "hunter2"}) is None
-        shown.draw()
-        assert "hunter2" not in json.dumps(shown.operations())
-        shown.forget_secrets()
+        assert "hunter2" not in str(shown._surfaces)
         card = shown.draw()
         assert card is not None
         assert "hunter2" not in card.model_dump_json()
+        assert "hunter2" not in json.dumps(shown.operations())
+
+
+def test_a_password_is_not_saved_after_two_presses_of_one_drawing() -> None:
+    """A click that ends with an error leaves the drawing as it was."""
+    shown = _drawn(
+        _root("Column", children=["secret", "send"]),
+        {
+            "id": "secret",
+            "component": "TextField",
+            "variant": "obscured",
+            "value": {"path": "/secret"},
+        },
+        {
+            "id": "send",
+            "component": "Button",
+            "label": "Go",
+            "action": {
+                "event": {"name": "go", "context": {"code": {"path": "/secret"}}}
+            },
+        },
+    )
+    shown.draw()
+    for _ in range(2):
+        action = shown.act(_id("send"), {_id("secret"): "hunter2"})
+        assert action is not None
+        assert "hunter2" in action.content
+        assert "hunter2" not in action.kept
+        assert "hunter2" not in str(shown._surfaces)
+
+
+@pytest.mark.parametrize("depth", [0, 200])
+@pytest.mark.parametrize("escaped", [False, True])
+def test_a_text_is_replaced_wherever_it_stands(depth: int, escaped: bool) -> None:
+    """Also below the limit on nesting, and with any sign written as an escape."""
+    said = json.dumps('Code: "hunter2" 日')
+    if escaped:
+        said = said.replace("C", r"\u0043", 1)
+    text = "[" * depth + f'{{"a": [{said}], "b": 1}}' + "]" * depth
+    assert is_too_deep(text) is (depth > 0)
+    texts = {'Code: "hunter2" 日': 'Code: ""'}
+    changed = replace_texts(text, texts)
+    assert changed == text.replace(said, json.dumps('Code: ""'))
+    for _ in range(3):
+        text, changed = (
+            json.dumps({"arguments": text}),
+            json.dumps({"arguments": changed}),
+        )
+        assert replace_texts(text, texts) == changed
+
+
+def test_a_password_that_the_agent_gives_is_not_shown() -> None:
+    """Its box is empty, and what the user typed takes the place of what was given."""
+    parts = [
+        _root("Column", children=["code", "send"]),
+        {
+            "id": "code",
+            "component": "TextField",
+            "variant": "obscured",
+            "value": {"path": "/code"},
+        },
+        {
+            "id": "send",
+            "component": "Button",
+            "label": "Go",
+            "action": {"event": {"name": "go", "context": {"code": {"path": "/code"}}}},
+        },
+    ]
+    shown = _drawn(*parts, data={"code": "given"})
+    card = shown.draw()
+    assert card is not None
+    assert "given" not in card.model_dump_json()
+    assert "given" not in json.dumps(shown.operations())
+    action = shown.act(_id("send"), {_id("code"): ""})
+    assert action is not None
+    assert "given" not in action.content
+
+
+def test_no_text_of_an_interface_names_a_password() -> None:
+    """The words of a pressed button and of a failed check are shown and kept."""
+    path = {"path": "/code"}
+    said = {
+        "call": "formatString",
+        "args": {"value": "The code is ${/code}!"},
+        "returnType": "string",
+    }
+
+    def form(is_right: bool) -> Interfaces:
+        return _drawn(
+            _root("Column", children=["code", "send"]),
+            {
+                "id": "code",
+                "component": "TextField",
+                "variant": "obscured",
+                "value": path,
+                "checks": [{"condition": is_right, "message": said}],
+            },
+            {
+                "id": "send",
+                "component": "Button",
+                "label": "Go",
+                "action": {
+                    "event": {
+                        "name": "go",
+                        "context": {"code": path, "said": said},
+                        "userMessage": said,
+                    }
+                },
+            },
+            sendDataModel=True,
+        )
+
+    shown = form(True)
+    shown.draw()
+    action = shown.act(_id("send"), {_id("code"): "hunter2"})
+    assert action is not None
+    assert action.text == "The code is !"
+    sent, kept = (
+        json.loads(text.removeprefix(ACTION_PREFIX))
+        for text in (action.content, action.kept)
+    )
+    assert sent["context"] == {"code": "hunter2", "said": "The code is hunter2!"}
+    assert sent["dataModel"]["code"] == "hunter2"
+    assert "hunter2" not in action.kept
+    assert kept["context"] == {"code": "", "said": "The code is !"}
+    assert {k for k in sent if sent[k] != kept[k]} == {"context", "dataModel"}
+    shown = form(False)
+    shown.draw()
+    assert shown.act(_id("send"), {_id("code"): "hunter2"}) is None
+    assert Text(text="The code is !", style="danger") in shown.draw().widgets  # type: ignore[union-attr]
+
+
+def test_a_failed_check_that_brings_its_own_text_names_no_password() -> None:
+    """The result of a rule can hold any part of the data."""
+    shown = _drawn(
+        _root("Column", children=["code", "send"]),
+        {
+            "id": "code",
+            "component": "TextField",
+            "variant": "obscured",
+            "value": {"path": "/check/message"},
+        },
+        {
+            "id": "send",
+            "component": "Button",
+            "label": "Go",
+            "action": _send(),
+            "checks": [{"condition": {"path": "/check"}}],
+        },
+        data={"check": {"valid": False, "message": ""}},
+    )
+    shown.draw()
+    assert shown.act(_id("send"), {_id("code"): "hunter2"}) is None
+    card = shown.draw()
+    assert card is not None
+    assert "hunter2" not in card.model_dump_json()
+    assert [w for w in card.widgets if isinstance(w, Text) and w.style == "danger"]
 
 
 @pytest.mark.parametrize("more", [{}, {"value": {"path": "/deep/secret"}}])
@@ -556,8 +793,6 @@ def test_a_password_is_not_saved_after_a_change(
     shown.apply([{"updateComponents": {"surfaceId": "s", "components": [change]}}])
     with contextlib.suppress(InterfaceError):
         shown.draw()
-    assert "hunter2" not in json.dumps(shown.operations())
-    shown.forget_secrets()
     assert "hunter2" not in str(shown._surfaces)
 
 
@@ -1138,10 +1373,8 @@ def _press(shown: Interfaces, **typed: Any) -> dict[str, Any]:
         name = json.loads(widget.id.removeprefix("a2ui"))[1]
         if isinstance(widget, Button):
             button = widget.id
-        elif isinstance(widget, Select) and widget.multiple:
-            values[widget.id] = typed.get(name, widget.values)
         else:
-            values[widget.id] = typed.get(name, widget.value)
+            values[widget.id] = typed.get(name, getattr(widget, "value", ""))
     action = shown.act(button, values)
     assert action is not None
     context: dict[str, Any] = json.loads(action.content.removeprefix(ACTION_PREFIX))

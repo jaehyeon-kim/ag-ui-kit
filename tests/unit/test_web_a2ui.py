@@ -127,7 +127,7 @@ async def test_a_form_is_filled_and_sent() -> None:
 
 
 async def test_a_chart_has_a_name_for_a_screen_reader() -> None:
-    """The chart is drawn from the rows, and its caption names it."""
+    """The title names it when the agent gives no other words."""
     rows = [{"label": HOSTILE, "value": 3}, {"label": "Q2", "value": 4}]
     async with _open(
         {"id": "root", "component": "BarChart", "title": HOSTILE, "data": rows}

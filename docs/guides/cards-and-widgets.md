@@ -53,7 +53,7 @@ def orders(result):
     )
 ```
 
-`Table.from_records` turns a list of dictionaries into a table. `columns` picks the keys to show and names each column. The numbers come from the tool, so a model cannot change them.
+`Table.from_records` turns a list of dictionaries into a table. `columns` picks the keys to show and names each column. `BarChart.from_records` and `LineChart.from_records` draw the same list as a chart. `labels` is the key that names the points. `series` picks the keys with numbers. The numbers come from the tool, so a model cannot change them.
 
 Pass the registry to the chat as `cards`. In a web page:
 
@@ -125,11 +125,11 @@ async def save_note(interaction, session):
 actions = {"save-note": save_note}
 ```
 
-`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. A `Select` in a card without a button sends its choice at once.
+`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. The answer of a `NumberInput` is a number, and an empty number, date or time is `None`. A `Select` in a card without a button sends its choice at once.
 
 ## Check a Card
 
-`ag-ui-kit widgets` lists the twelve widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](../widgets.md) shows them all.
+`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](../widgets.md) shows them all.
 
 A card can also be written as JSON. This one has a mistake:
 

@@ -1,5 +1,5 @@
 site_name: ag-ui-kit
-site_description: Put any AG-UI agent in a browser page or a terminal, in Python.
+site_description: Chat interfaces for AI agents in Python, on the web and in the terminal.
 # mike appends a folder to site_url when it deploys a version. canonical_version
 # below makes that folder latest/, so every version's pages name the same page
 # under latest/ as canonical and search engines index one copy, not one per release.

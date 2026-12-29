@@ -1,7 +1,6 @@
 name: Checks
 
-# Every check of the repository. pull-request.yml runs them before a merge, pipeline.yml on
-# main before the docs are deployed, and publish.yml on the tag before the upload. It has no
+# Every check of the repository. pull-request.yml runs them before a merge. It has no
 # concurrency group of its own, because a called workflow shares the caller's name.
 on:
   workflow_call:

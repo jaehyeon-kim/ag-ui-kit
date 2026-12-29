@@ -1,6 +1,6 @@
 # ag-ui-kit
 
-**Put any AG-UI agent in a browser page or a terminal, in Python.**
+**Chat interfaces for AI agents in Python, on the web and in the terminal.**
 
 [AG-UI](https://docs.ag-ui.com/) is an open protocol between an agent and its interface. Pydantic AI, LangGraph, CrewAI, Strands and other frameworks can serve an agent over it. ag-ui-kit is the other side: a chat that shows the agent's answers, draws its results as tables and forms, and asks the user before the agent acts.
 
@@ -51,7 +51,7 @@ def orders(rows: list[dict[str, Any]]) -> Card:
 ## What It Does
 
 - **Chat:** text appears as the agent writes it, and suggestions are sent with one click.
-- **Tool results as cards:** a function turns a result into a card of [twelve widgets](widgets.md), so the numbers come from the tool and not from text that a model wrote.
+- **Tool results as cards:** a function turns a result into a card of [widgets](widgets.md), such as a table, a chart or a form, so the numbers come from the tool and not from text that a model wrote.
 - **Shared state:** a card follows the agent's state and changes in place.
 - **Approvals:** the agent waits until the user presses Approve or Deny.
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs.

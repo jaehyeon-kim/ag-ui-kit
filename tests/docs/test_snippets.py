@@ -171,7 +171,7 @@ async def test_an_interface_made_by_the_agent():
         await session.send("I want to return order 1042.")
         (form,) = (item for item in session.items if isinstance(item, ActivityItem))
         kinds = [widget.type for widget in form.card.widgets]
-        assert kinds == ["header", "select", "input", "input", "button"]
+        assert kinds == ["header", "select", "date_input", "input", "button"]
         note, send = form.card.widgets[3].id, form.card.widgets[4].id
         await session.interact(Interaction(item_id=form.id, widget_id=send))
         assert "Write a few words." in form.card.model_dump_json()
@@ -236,8 +236,10 @@ async def test_a_key_of_a_subclass():
     app = module.ShopApp(module.agent)
     async with app.run_test(size=(80, 24)) as pilot:
         await pilot.press("f2")
-        await pilot.pause(0.3)
-    assert app.session.messages[-1].content == "Orders 1041, 1042 and 1044 are late."
+        answer = "Orders 1041, 1042 and 1044 are late."
+        async with asyncio.timeout(60):
+            while [m.content for m in app.session.messages][-1:] != [answer]:
+                await pilot.pause(0.02)
 
 
 async def test_an_action_saves_the_note():

@@ -123,6 +123,7 @@ from ag_ui_kit.client.items import (
     ToolItem,
     WaitingMessage,
 )
+from ag_ui_kit.client.json_text import replace_texts
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.run_state import RunState
@@ -137,7 +138,7 @@ from ag_ui_kit.config import (
     MAX_TOOL_ROUNDS,
     PROTOCOL_VERSION,
 )
-from ag_ui_kit.models import Button, Card, Fields, Header, Text
+from ag_ui_kit.models import Box, Card, Fields, Header, Text
 
 _log = logging.getLogger("ag_ui_kit.client")
 
@@ -371,6 +372,10 @@ class ChatSession:
             self._tools[pages.TOOL_NAME] = self._page_tool()
         self.inspector = Inspector() if inspector else None
         """The events of the last runs, or None when nobody asked for them."""
+        # The messages with a password, each with what a file may hold in its place
+        self._hidden: dict[str, str] = {}
+        if self.inspector is not None:
+            self.inspector.hidden = self._hidden
         self._commands = by_name(commands)
         self.attachments = attachments
         """Which files the user may send, or None for no files."""
@@ -413,6 +418,12 @@ class ChatSession:
         self._endings: set[asyncio.Task[None]] = set()
         # Whether steps were taken whose end is not in `_endings` yet
         self._is_unended = False
+        # Whether a run is over, and is saved before the status says so
+        self._is_ending = False
+        # Set when a run starts, when the status changes and when the session closes
+        self._turned = asyncio.Event()
+        # How often the user pressed Stop, which an answer that waits looks at
+        self._stops = 0
         self._inside: Callable[[], AbstractContextManager[Any]] = nullcontext
         """What the functions of the application run in. A page sets it, so that a front-end
         tool or `on_error` can use its toolkit."""
@@ -935,19 +946,42 @@ class ChatSession:
         AG-UI wants an answer to every interrupt, so cancelled approvals go to the agent,
         which may then say something about them.
         """
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-            await asyncio.wait({self._task})
+        self._stops += 1
+        if await self._cancel_task() or self._is_inside():
+            return
+        if (
+            self.status == "running"
+            and not (self._is_unended or self._is_ending)
+            and not self._answering.locked()
+        ):
+            # A conversation opens, and its questions are not those of a run
             return
         async with self._answering:
+            while self.status == "running" and not self._is_closed:
+                # The answer that was taken meanwhile, or a message that waited, has
+                # started the next run
+                if await self._cancel_task():
+                    return
+                await self._until_turned()
             if self.status != "waiting" or not await self._can_answer():
                 return
             for item in self._open_approvals():
                 await self._answer(item, "cancelled", {})
         await self._continue()
 
+    async def _cancel_task(self) -> bool:
+        """Cancel the run that is going, and return whether there was one."""
+        task = self._task
+        if task is None or task.done():
+            return False
+        task.cancel()
+        await asyncio.wait({task})
+        return True
+
     async def interact(self, interaction: Interaction) -> None:
         """Take what the user did with a widget.
+
+        An answer to a question whose run is still being saved waits for the end of the run.
 
         Args:
             interaction: The item, the widget and the values of its card.
@@ -958,9 +992,13 @@ class ChatSession:
         item = next((i for i in self.items if i.id == interaction.item_id), None)
         answer = _ANSWERS.get(interaction.widget_id)
         if isinstance(item, ApprovalItem) and answer is not None:
+            if self._is_inside():
+                # The run waits for what called this, so neither would end
+                self._check_not_running()
+            # Both can change while another answer holds the lock
+            stops, thread_id = self._stops, self.thread_id
             async with self._answering:
-                # A second click on a button that a slow channel still shows
-                if item.status != "open" or self.status != "waiting":
+                if not await self._waits_for_answer(item, stops, thread_id):
                     return
                 if not await self._can_answer():
                     return
@@ -1140,6 +1178,7 @@ class ChatSession:
         A closed session asks for no more suggestions.
         """
         self._is_closed = True
+        self._turned.set()
         self._listeners.clear()
         self._stop_suggesting()
         self.waiting.clear()
@@ -1174,11 +1213,13 @@ class ChatSession:
         self._ended_well = False
         self._painted.clear()
         self._task = task = asyncio.create_task(self._take(steps, catch_up))
-        self._is_unended = True
+        self._is_unended, self._is_ending = True, False
+        self._turned.set()
+        # Of this run alone. The next one can start while this one tells its listeners
         is_ending = False
         try:
             await asyncio.wait({task})
-            is_ending = True
+            is_ending = self._is_ending = True
             self._is_unended = False
             await self._to_the_end(self._end_work(task))
         except asyncio.CancelledError:
@@ -1187,6 +1228,7 @@ class ChatSession:
                 task.cancel()
                 await asyncio.wait({task})
                 self._ended_well = False
+                self._is_ending = True
                 self._is_unended = False
                 await self._to_the_end(self._end_work(task))
             if self._goes_on:
@@ -1194,7 +1236,8 @@ class ChatSession:
                 await self._set_status("idle")
             raise
         finally:
-            self._is_unended = False
+            if self._task is task:
+                self._is_unended = self._is_ending = False
             # A task that is cancelled before it begins never awaits them
             if inspect.getcoroutinestate(steps) == inspect.CORO_CREATED:
                 steps.close()
@@ -1791,6 +1834,45 @@ class ChatSession:
         await self._to_the_end(self._fill(chat, self.thread_id, newer[0]))
         return True
 
+    async def _waits_for_answer(
+        self, item: ApprovalItem, stops: int, thread_id: str
+    ) -> bool:
+        """Tell whether a question takes an answer, once its run has ended.
+
+        A channel shows the question before the run is saved, so the user can be faster. A
+        stop, another conversation or the end of the session since the click leaves the
+        answer out.
+
+        Args:
+            item: The question.
+            stops: `_stops` at the click.
+            thread_id: The conversation at the click.
+        """
+
+        def is_as_clicked() -> bool:
+            return (
+                not self._is_closed
+                and self._stops == stops
+                and self.thread_id == thread_id
+            )
+
+        while self.status == "running" and item.status == "open" and is_as_clicked():
+            await self._until_turned()
+        # The status is another one for a second click, which a slow channel lets through
+        return is_as_clicked() and item.status == "open" and self.status == "waiting"
+
+    async def _until_turned(self) -> None:
+        """Wait until a run starts, the status changes or the session closes.
+
+        Only the holder of `_answering` waits here.
+        """
+        self._turned.clear()
+        await self._turned.wait()
+
+    def _is_inside(self) -> bool:
+        """Tell whether the caller is a part of the run, which waits for it."""
+        return asyncio.current_task() in {self._task, *self._endings}
+
     async def _can_answer(self) -> bool:
         """Take the conversation for an answer to its questions, if they are still open."""
         self.status = "running"
@@ -1874,11 +1956,12 @@ class ChatSession:
         if first is not None:
             files = files_in(first.content)
             title = short_title(_text_of(first)) or (files[0].name if files else "")
+        content = write_chat(self._chat(is_running=is_running))
         return await asyncio.to_thread(
             store.save,
             self.user,
             self.thread_id,
-            write_chat(self._chat(is_running=is_running)),
+            replace_texts(content, self._hidden) if self._hidden else content,
             revision=self._revision,
             title=title or self.title,
             agent=self.agent_name,
@@ -2543,8 +2626,8 @@ class ChatSession:
                 "error", fill(self.labels.interface_refused, reason=str(error))
             )
             return
-        if action is not None:
-            shown.forget_secrets()
+        if action is not None and action.kept != action.content:
+            self._hidden[action.content] = action.kept
         self._change_interface(item, shown, [])
         await self._change(item)
         if action is None:
@@ -2877,6 +2960,7 @@ class ChatSession:
     async def _set_status(self, status: Status) -> None:
         """Change the status and work out the suggestions that go with it."""
         self.status = status
+        self._turned.set()
         self._stop_suggesting()
         self.suggestions = []
         if status == "idle" and not callable(self._suggest):
@@ -3009,7 +3093,8 @@ def _with_text(content: Any, text: str) -> Any:
 def _label_of(item: Item | None, widget_id: str) -> str | None:
     """Return the label of a button, which a click without a value sends."""
     for widget in item.card.actions() if item and item.card else []:
-        if widget.id == widget_id and isinstance(widget, Button):
+        # A list or a box always has a value to send, so its label is no answer
+        if widget.id == widget_id and not isinstance(widget, Box):
             return widget.label
     return None
 

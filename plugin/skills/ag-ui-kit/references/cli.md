@@ -206,7 +206,7 @@ Usage: ag-ui-kit widgets [OPTIONS] [[NAME]]
 
  Examples:
 
-   # List the twelve widgets
+   # List the widgets
 
    $ ag-ui-kit widgets
 

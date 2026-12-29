@@ -25,7 +25,7 @@ def repository(tmp_path):
     compose = tmp_path / check_release.COMPOSE
     compose.parent.mkdir(parents=True)
     compose.write_text("image: ghcr.io/jaehyeon-kim/ag-ui-kit:1.2.3\n" * 2)
-    changelog = "# Changelog\n\n## 1.2.3\n\nNew.\n\n## 1.2.2\n\nOld.\n"
+    changelog = "# Changelog\n\n## Version 1.2.3\n\nNew.\n\n## Version 1.2.2\n\nOld.\n"
     (tmp_path / "docs" / "about" / "changelog.md").write_text(changelog)
     return tmp_path
 
@@ -50,13 +50,13 @@ def test_a_version_without_its_changelog_and_plugin(repository):
     assert found[3].startswith(
         f"{check_release.COMPOSE} does not start the image 1.3.0"
     )
-    assert "No '## 1.3.0' section" in found[4]
+    assert "No '## Version 1.3.0' section" in found[4]
 
 
 def test_an_empty_section(repository):
     """A heading alone is no description of a release."""
     path = repository / "docs" / "about" / "changelog.md"
-    path.write_text("# Changelog\n\n## 1.2.3\n\n## 1.2.2\n\nOld.\n")
+    path.write_text("# Changelog\n\n## Version 1.2.3\n\n## Version 1.2.2\n\nOld.\n")
     (mistake,) = check_release.mistakes("v1.2.3", repository)
     assert mistake == "the section 1.2.3 of the Changelog is empty"
 
@@ -71,17 +71,19 @@ def test_the_command_exits_with_1_for_a_mistake():
     assert done.stderr.startswith("the tag is v0.0.0")
 
 
-def test_every_workflow_runs_the_same_checks_before_it_publishes():
-    """A pull request, a push to main and a release call checks.yml, and wait for it."""
+def test_each_workflow_runs_its_checks_before_it_goes_on():
+    """A pull request runs all of them, main a part, and a release only its own."""
     jobs = {
         path.stem: yaml.safe_load(path.read_text())["jobs"]
         for path in WORKFLOWS.glob("*.yml")
     }
-    for name in ("pull-request", "pipeline", "publish"):
-        assert jobs[name]["checks"]["uses"] == "./.github/workflows/checks.yml"
-    assert "checks" in jobs["pull-request"]["checks-passed"]["needs"]
-    assert "checks" in jobs["pipeline"]["docs"]["needs"]
-    assert {"release", "checks"} <= set(jobs["publish"]["package"]["needs"])
+    called = "./.github/workflows/checks.yml"
+    assert jobs["pull-request"]["checks"]["uses"] == called
+    assert jobs["pull-request"]["checks-passed"]["needs"] == ["checks", "image"]
+    assert set(jobs["pipeline"]) == {"unit-tests", "docs-build", "docs"}
+    assert set(jobs["pipeline"]["docs"]["needs"]) == {"unit-tests", "docs-build"}
+    assert set(jobs["publish"]) == {"release", "package", "image", "pypi-publish"}
+    assert jobs["publish"]["package"]["needs"] == "release"
     assert jobs["publish"]["pypi-publish"]["needs"] == ["package", "image"]
 
 
@@ -102,6 +104,17 @@ def test_only_a_release_pushes_the_image():
     assert start.startswith("Chat with")
     assert [step.get("if") for step in steps[-2:]] == ["inputs.version"] * 2
     assert jobs["image"]["join"]["if"] == "inputs.version"
+
+
+def test_main_runs_the_commands_of_the_pull_request():
+    """The two copies of a check may differ only in the version of Python."""
+
+    def command(workflow, job):
+        steps = yaml.safe_load((WORKFLOWS / workflow).read_text())["jobs"][job]["steps"]
+        return steps[-1]["run"].replace("--python ${{ matrix.python }} ", "")
+
+    for job in ("unit-tests", "docs-build"):
+        assert command("pipeline.yml", job) == command("checks.yml", job)
 
 
 def test_the_scripts_of_the_workflows_exist():

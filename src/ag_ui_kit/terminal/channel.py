@@ -826,7 +826,7 @@ class TerminalChannel(Channel):
 
         Returns:
             Interaction: The item, the button or the list with its value, and the values
-                of the card's selects and inputs.
+                of the card's lists and boxes.
         """
         widget: CardButton | CardSelect | CardBoxes
         value: Any

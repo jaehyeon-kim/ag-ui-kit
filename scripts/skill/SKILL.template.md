@@ -44,7 +44,7 @@ Install Pydantic AI's side with `pip install "pydantic-ai-slim[ag-ui]" uvicorn`.
 
 ## Cards
 
-A card is a list of widgets: `Text`, `Markdown`, `Header`, `Section`, `Fields`, `Image`, `Divider`, `Actions`, `Button`, `Select`, `Input` and `Table`. [references/widgets.md](skill:references/widgets.md) has the fields and an example of each. A function in a `ComponentRegistry` takes the data and returns the card:
+A card is a list of widgets: `Text`, `Markdown`, `Header`, `Section`, `Fields`, `Image`, `Divider`, `Actions`, `Button`, `Select`, `Input`, `NumberInput`, `DateInput`, `TimeInput`, `PasswordInput`, `Table`, `BarChart`, `LineChart` and `PieChart`. [references/widgets.md](skill:references/widgets.md) has the fields and an example of each. A function in a `ComponentRegistry` takes the data and returns the card:
 
 ```python
 from ag_ui_kit import Card, ComponentRegistry, Header, Table
@@ -71,9 +71,10 @@ Rules:
 - The numbers of a card come from the data, never from text the model wrote. When the agent answers with a table in its text, add a card for the tool's result and tell the agent not to repeat it.
 - Do not register one piece of data twice, as a tool and as a state, or the user sees it twice.
 - `Table.from_records` takes a list of mappings. With an empty list it needs `columns={"id": "Order"}`, which also picks and names the columns. A tool that may return nothing needs it.
-- A function for the web channel only, such as a chart, goes into a second registry that is passed as `components=`. It draws NiceGUI elements and returns nothing. In the terminal, it returns a Textual widget.
+- `BarChart.from_records(result, labels="hour", series={"orders": "Orders"})` draws a list of mappings as a chart, and `LineChart` has the same method. A missing number is `None`, never 0.
+- A function for the web channel only, such as a map, goes into a second registry that is passed as `components=`. It draws NiceGUI elements and returns nothing. In the terminal, it returns a Textual widget.
 
-A click on a `Button` runs the function in `actions={"button_id": function}`, which takes the interaction and the session. Without one, the click sends the button's value or label to the agent as the user's message. `interaction.values` holds what the user typed and picked in the card.
+A click on a `Button` runs the function in `actions={"button_id": function}`, which takes the interaction and the session. Without one, the click sends the button's value or label to the agent as the user's message. `interaction.values` holds what the user typed and picked in the card, by the ids of the widgets. A `NumberInput` gives a number, and an empty number, date or time is None.
 
 ## Interfaces Made by the Agent
 

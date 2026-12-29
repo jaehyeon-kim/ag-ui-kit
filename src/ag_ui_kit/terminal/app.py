@@ -29,7 +29,7 @@ from ag_ui_kit.client import (
     NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
-from ag_ui_kit.client.items import WaitingMessage
+from ag_ui_kit.client.items import Interaction, WaitingMessage
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import (
@@ -47,7 +47,12 @@ from ag_ui_kit.terminal.box import (
     PathBox,
     WaitingLine,
 )
-from ag_ui_kit.terminal.cards import CardBoxes, CardButton, CardSelect
+from ag_ui_kit.terminal.cards import (
+    CardBoxes,
+    CardButton,
+    CardSelect,
+    forget_passwords,
+)
 from ag_ui_kit.terminal.channel import (
     AnswerView,
     Conversation,
@@ -530,7 +535,15 @@ class ChatApp(App[None]):
             self.action_retry()
         elif isinstance(event.button, CardButton):
             interaction = self.channel.decode_interaction(event)
-            self._do(self.session.interact(interaction))
+            self._do(self._press(interaction, event.button.query_ancestor(ItemView)))
+
+    async def _press(self, interaction: Interaction, card: ItemView) -> None:
+        # The click takes the passwords, and the card may stay as it is. After a refused
+        # click, the user presses again and needs them. An answered approval is drawn again.
+        # The session refuses before it waits for anything, so the status cannot change here.
+        if self.session.status == "idle":
+            forget_passwords(card)
+        await self.session.interact(interaction)
 
     @on(Select.Changed)
     def _choose(self, event: Select.Changed) -> None:

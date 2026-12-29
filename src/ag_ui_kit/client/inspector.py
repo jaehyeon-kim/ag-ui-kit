@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from ag_ui.core import BaseEvent
 
-from ag_ui_kit.client.json_text import is_too_deep, load_json
+from ag_ui_kit.client.json_text import is_too_deep, load_json, replace_texts
 from ag_ui_kit.config import (
     MAX_INSPECTED_RUNS,
     MAX_INSPECTED_SIZE,
@@ -270,6 +270,9 @@ class Inspector:
         """The runs, from the oldest to the newest. Old ones are left out."""
         self.version = 0
         """Goes up with each change, so that a panel knows when to draw again."""
+        self.hidden: Mapping[str, str] = {}
+        """The messages with a password, each with what is kept in its place. An agent can
+        send a message of the user back."""
         self._count = 0
         self._clock: Callable[[], datetime] = datetime.now
 
@@ -314,6 +317,8 @@ class Inspector:
         if run.left_out:
             run.left_out += 1
             return
+        if self.hidden:
+            data = replace_texts(data, self.hidden)
         kind, about, piece_of = _read(data)
         event = InspectedEvent(
             number=len(run.events) + 1,
