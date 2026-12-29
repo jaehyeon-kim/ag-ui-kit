@@ -120,8 +120,8 @@ Example:
     ```
 
 Members:
-    widgets: list[Text | Markdown | Header | Section | Fields | Image | Divider | Actions | Button | Select | Input | Table]: The widgets, from top to bottom
-    actions() -> list[Button | Select | Input]: List every widget the user acts on, wherever it stands in the card.
+    widgets: list[Text | Markdown | Header | Section | Fields | Image | Divider | Actions | Button | Select | Input | NumberInput | DateInput | TimeInput | PasswordInput | Table | BarChart | LineChart | PieChart]: The widgets, from top to bottom
+    actions() -> list[Button | Box]: List every widget the user acts on, wherever it stands in the card.
 ```
 
 ### Channel
@@ -536,6 +536,18 @@ Members:
     run(run_input: RunAgentInput) -> AsyncIterator[BaseEvent]: Play the next entry of the script.
     get_capabilities() -> AgentCapabilities | None: Return the capabilities given to the constructor.
     app(scope: dict[str, Any], receive: Callable[[], Awaitable[dict[str, Any]]], send: Callable[[dict[str, Any]], Awaitable[None]]) -> None: Serve the script as an ASGI application, for example with `uvicorn`.
+```
+
+### Series
+
+```text
+Series: model
+
+One row of numbers in a chart, such as the waits of one day.
+
+Members:
+    name: str: Name of the series, for the legend
+    values: list[int | float | None]: One number for each label. None is a gap, never a zero
 ```
 
 ### StoreError
@@ -1113,7 +1125,7 @@ Args:
     card: The card.
     on_action: Called when the user clicks a button, or picks an option in a card
         without a button.
-    no_rows: What an empty table says.
+    no_rows: What an empty table or chart says.
 
 Returns:
     The NiceGUI element that holds the card.

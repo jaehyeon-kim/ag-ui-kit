@@ -1,4 +1,4 @@
-"""Interfaces that an agent describes with A2UI, drawn as cards of the twelve widgets.
+"""Interfaces that an agent describes with A2UI, drawn as cards of the kit's own widgets.
 
 An agent sends a list of components and the data behind them, and never code. The versions 0.9
 and 1.0 of A2UI are read. What the agent sends is not trusted: its size, its depth and the work
@@ -8,6 +8,7 @@ of one drawing have limits, and an address has to be one of the web.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Callable, Iterable, Sequence
 from copy import deepcopy
@@ -41,20 +42,30 @@ from ag_ui_kit.config import (
 )
 from ag_ui_kit.models import (
     Actions,
+    BarChart,
+    Box,
     Button,
     Card,
+    Chart,
+    DateInput,
     Divider,
     Field,
     Fields,
     Header,
     Image,
     Input,
+    LineChart,
     Markdown,
+    NumberInput,
     Option,
+    PasswordInput,
+    PieChart,
     Section,
     Select,
+    Series,
     Table,
     Text,
+    TimeInput,
 )
 
 ACTIVITY = "a2ui-surface"
@@ -82,7 +93,7 @@ primary, `action`: {"event": {"name": "...", "context": {...}}}), TextField (`la
 (`label`, `value`, `options`: [{"label", "value"}], `variant`: mutuallyExclusive or
 multipleSelection), Slider (`label`, `value`, `min`, `max`), DateTimeInput (`label`, `value`,
 `enableDate`, `enableTime`), Table (`columns`: [{"key", "label"}], `rows`: a list of objects),
-BarChart, LineChart and PieChart (`title`, `data`: [{"label", "value"}]).
+BarChart, LineChart and PieChart (`title`, `unit`, `data`: [{"label", "value"}]).
 
 {"@path": "/name"} in place of a value reads it from `data`, and an input writes there. Bind
 the `value` of every input, and name the same paths in the `context` of the button, or you do
@@ -120,10 +131,9 @@ _SKIPPED_KEYS = frozenset(
     ]
 )
 _TABLE_KEYS = frozenset(["columns", "rows", "data", "labels", "series", "categories"])
+_CHART_KEYS = _TABLE_KEYS | {"unit"}
 _PICTURE_KEY = re.compile(r"(?i)(logo|image|avatar|icon|picture|photo|thumbnail)")
 _NAME_KEYS = ("title", "label", "heading", "name", "caption")
-
-_Action = Button | Select | Input
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -166,6 +176,8 @@ class UserAction:
     """What the chat shows as the user's message."""
     content: str
     """What the agent receives."""
+    kept: str
+    """What a saved conversation holds in place of `content`: every password is empty."""
 
 
 @dataclass
@@ -369,6 +381,8 @@ class Interfaces:
         self._labels = labels
         self._surfaces: dict[str, _Surface] = {}
         self._controls: dict[str, _Control] = {}
+        # Whether something was pressed since the last drawing
+        self._is_pressed = False
 
     def __contains__(self, surface_id: str) -> bool:
         """Tell whether one of the interfaces has this id."""
@@ -478,6 +492,11 @@ class Interfaces:
         Raises:
             InterfaceError: An interface is too deep, or draws too much.
         """
+        if self._is_pressed:
+            self._is_pressed = False
+            for surface in self._surfaces.values():
+                surface.secret_ids.clear()
+                surface.secret_paths.clear()
         controls: dict[str, _Control] = {}
         self._controls = {}
         drawing = _Drawing(self._options, self._labels, controls)
@@ -485,18 +504,12 @@ class Interfaces:
         widgets = _merged(_divided([group for group in groups if group]))
         self._controls = controls
         card = Card(widgets=widgets)
-        for widget in card.actions():
-            control = controls.get(widget.id)
-            if control is None or not control.is_given or isinstance(widget, Button):
-                continue
-            if isinstance(widget, Select) and widget.multiple:
-                control.drawn = widget.values
-            else:
-                control.drawn = widget.value
         return card if widgets else None
 
     def act(self, widget_id: str, values: dict[str, Any]) -> UserAction | None:
         """Take what the user typed and pressed.
+
+        A password is forgotten at the end, so the user types it again after a failed check.
 
         Args:
             widget_id: The button that was pressed, or the list that was changed.
@@ -506,6 +519,15 @@ class Interfaces:
             What to tell the agent. None when there is nothing to tell, or when a check
             failed, which the next `draw` shows.
         """
+        try:
+            return self._act(widget_id, values)
+        finally:
+            for surface in self._surfaces.values():
+                surface.data, surface.typed = surface.without_secrets()
+            # The same drawing can be pressed again, so it still knows its passwords
+            self._is_pressed = True
+
+    def _act(self, widget_id: str, values: dict[str, Any]) -> UserAction | None:
         for surface in self._surfaces.values():
             surface.problems.clear()
         for key, value in values.items():
@@ -529,17 +551,13 @@ class Interfaces:
             return None
         return self._action(pressed, pressed.event, work)
 
-    def forget_secrets(self) -> None:
-        """Empty the fields whose text the browser hides, once they are sent."""
-        for surface in self._surfaces.values():
-            surface.data, surface.typed = surface.without_secrets()
-            surface.secret_ids.clear()
-            surface.secret_paths.clear()
-
     def _passes(self, widget_id: str, pressed: _Control, work: Work) -> bool:
         """Check the button and the inputs whose values it sends."""
         surface, event = pressed.surface, pressed.event or {}
         values = Values(surface.data, is_v1=surface.is_v1, work=work)
+        # The card shows and keeps the message of a check, which may name any value
+        public = surface.without_secrets()[0]
+        shown = Values(public, is_v1=surface.is_v1, work=work)
         sent = _bindings(event.get("context"), values, pressed.scope)
         if surface.created.get("sendDataModel") is True:
             # The empty path stands for all of the data
@@ -552,13 +570,22 @@ class Interfaces:
                 work.count(len(sent))
                 if not any(path[: len(p)] == p or p[: len(path)] == path for p in sent):
                     continue
-            problem = self._problem(control, values, work)
+            problem = self._problem(control, values, shown, work)
             if problem:
                 surface.problems[key] = problem
         return not surface.problems
 
-    def _problem(self, control: _Control, values: Values, work: Work) -> str:
-        """Return why a check of a component fails, or an empty text."""
+    def _problem(
+        self, control: _Control, values: Values, shown: Values, work: Work
+    ) -> str:
+        """Return why a check of a component fails, or an empty text.
+
+        Args:
+            control: The component.
+            values: The values that the check reads.
+            shown: The same without the passwords, for the text of the check.
+            work: Counts what the check costs.
+        """
         component, scope = control.component, control.scope
         rules = component.get("@checks", component.get("checks"))
         unnamed = fill(self._labels.value_invalid, field=control.label)
@@ -566,14 +593,15 @@ class Interfaces:
             if not isinstance(rule, dict):
                 continue
             try:
-                result = values.value(rule.get("condition", rule), scope)
+                if is_true(values.value(rule.get("condition", rule), scope)):
+                    continue
+                result = shown.value(rule.get("condition", rule), scope)
             except (UnknownFunctionError, PatternError):
                 # The agent checks the value itself, and the user is not held up
                 continue
-            if not is_true(result):
-                given = result.get("message") if isinstance(result, dict) else None
-                text = values.text(rule.get("message"), scope)
-                return text or (given if isinstance(given, str) else "") or unnamed
+            given = result.get("message") if isinstance(result, dict) else None
+            text = shown.text(rule.get("message"), scope)
+            return text or (given if isinstance(given, str) else "") or unnamed
         pattern = component.get("validationRegexp")
         if isinstance(pattern, str) and control.path is not None:
             value = values.get(control.path)
@@ -589,26 +617,33 @@ class Interfaces:
     ) -> UserAction:
         """Write the message about a pressed button."""
         surface = pressed.surface
-        values = Values(surface.data, is_v1=surface.is_v1, work=work)
-        context = event.get("context")
-        resolved = {
-            key: _or_none(values, value, pressed.scope)
-            for key, value in (context.items() if isinstance(context, dict) else ())
-        }
-        message = values.text(event.get("userMessage"), pressed.scope)
+        public = surface.without_secrets()[0]
+        shown = Values(public, is_v1=surface.is_v1, work=work)
+        message = shown.text(event.get("userMessage"), pressed.scope)
         text = message or pressed.label or str(event["name"])
-        action: dict[str, Any] = {
-            "name": event["name"],
-            "surfaceId": surface.id,
-            "sourceComponentId": pressed.component["id"],
-            "context": resolved,
-            "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
-            "userMessage": text,
-        }
-        if surface.created.get("sendDataModel") is True:
-            action["dataModel"] = surface.data
+        given = event.get("context")
+        context = given if isinstance(given, dict) else {}
+        timestamp = datetime.now(UTC).isoformat(timespec="seconds")
+
+        def written(data: Any) -> str:
+            values = Values(data, is_v1=surface.is_v1, work=work)
+            action: dict[str, Any] = {
+                "name": event["name"],
+                "surfaceId": surface.id,
+                "sourceComponentId": pressed.component["id"],
+                "context": {
+                    key: _or_none(values, value, pressed.scope)
+                    for key, value in context.items()
+                },
+                "timestamp": timestamp,
+                "userMessage": text,
+            }
+            if surface.created.get("sendDataModel") is True:
+                action["dataModel"] = data
+            return ACTION_PREFIX + json.dumps(action, ensure_ascii=False)
+
         return UserAction(
-            text=text, content=ACTION_PREFIX + json.dumps(action, ensure_ascii=False)
+            text=text, content=written(surface.data), kept=written(public)
         )
 
 
@@ -727,7 +762,7 @@ class _Drawing:
         if len(widgets) != 2 or not _words_of(widgets[0]):
             return None
         words, box = _words_of(widgets[0]), widgets[1]
-        if not isinstance(box, Select | Input) or not words:
+        if not isinstance(box, Box) or not words:
             return None
         control = self._controls[box.id]
         if not box.label or control.label != tool_label(control.component["id"]):
@@ -754,9 +789,7 @@ class _Drawing:
         widgets = [widget for group in groups for widget in group]
         if len(widgets) < 2:
             return widgets
-        if all(
-            isinstance(widget, Button | Select | Input | Actions) for widget in widgets
-        ):
+        if all(isinstance(widget, Button | Box | Actions) for widget in widgets):
             items: list[Any] = []
             for widget in widgets:
                 items += widget.items if isinstance(widget, Actions) else [widget]
@@ -930,6 +963,13 @@ class _Drawing:
         control.is_given = value is not None
         return widget_id, label, value
 
+    def _box(self, box: Box, first: Any) -> list[Any]:
+        """Draw an input, and remember the answer that it gives when nothing changes."""
+        control = self._controls[box.id]
+        if control.is_given:
+            control.drawn = first
+        return self._with_problem(box.id, box)
+
     def _with_problem(self, widget_id: str, widget: Any) -> list[Any]:
         """Draw a widget with what is wrong with it."""
         problem = self._surface.problems.get(widget_id)
@@ -972,24 +1012,30 @@ class _Drawing:
     def _text_field(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         variant = component.get("variant")
         widget_id, label, value = self._field(component, scope)
+        if variant == "number":
+            number = NumberInput(id=widget_id, label=label, value=as_number(value))
+            return self._box(number, number.value)
+        placeholder = self._text(component, "placeholder", scope)
         if variant == "obscured":
-            path = self._controls[widget_id].path
-            if path is None:
+            control = self._controls[widget_id]
+            if control.path is None:
                 self._surface.secret_ids.add(widget_id)
             else:
-                self._surface.secret_paths.add(path)
-        kinds: dict[Any, Any] = {"number": "number", "obscured": "password"}
+                self._surface.secret_paths.add(control.path)
+            # The box is empty whatever the agent gave, so what it holds is always taken
+            control.is_given = False
+            hidden = PasswordInput(id=widget_id, label=label, placeholder=placeholder)
+            return self._box(hidden, None)
         words = as_words(value)
         self._work.count(len(words))
         box = Input(
             id=widget_id,
             label=label,
             value=words,
-            placeholder=self._text(component, "placeholder", scope),
+            placeholder=placeholder,
             multiline=variant == "longText",
-            kind=kinds.get(variant, "text"),
         )
-        return self._with_problem(widget_id, box)
+        return self._box(box, words)
 
     def _slider(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         least = as_number(self._value(component, "min", scope))
@@ -1005,22 +1051,25 @@ class _Drawing:
         widget_id, label, value = self._field(component, scope, read=read)
         if least is not None and most is not None:
             label = f"{label} ({as_words(least)} … {as_words(most)})"
-        box = Input(id=widget_id, label=label, value=as_words(value), kind="number")
-        return self._with_problem(widget_id, box)
+        box = NumberInput(id=widget_id, label=label, value=as_number(value))
+        return self._box(box, box.value)
 
     def _date(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         has_time = component.get("enableTime") is True
         has_date = component.get("enableDate", not has_time) is True
         widget_id, label, value = self._field(component, scope)
+        # The box shows no seconds and no time zone
         date, _t, time = as_words(value).replace(" ", "T").partition("T")
-        kind: Any = "datetime" if has_date and has_time else "date"
-        text = f"{date[:10]}T{time[:5]}" if time else date
-        if not has_date and has_time:
-            kind, text = "time", (time or date)[:5]
-        elif kind == "date":
-            text = date[:10]
-        box = Input(id=widget_id, label=label, value=text, kind=kind)
-        return self._with_problem(widget_id, box)
+        box: DateInput | TimeInput
+        if has_time and not has_date:
+            box = TimeInput(id=widget_id, label=label)
+            text = (time or date)[:5]
+        else:
+            box = DateInput(id=widget_id, label=label, time=has_time)
+            text = f"{date[:10]}T{time[:5]}" if has_time else date[:10]
+        # An agent can send anything, and what is no date leaves the box empty
+        box = box.model_copy(update={"value": box.answer(text)})
+        return self._box(box, box.value)
 
     def _check_box(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         """Draw a list with one option, which the user picks or not."""
@@ -1030,9 +1079,9 @@ class _Drawing:
             label="",
             options=[Option(label=label, value="true")],
             multiple=True,
-            values=["true"] if is_true(value) else [],
+            value=["true"] if is_true(value) else [],
         )
-        return self._with_problem(widget_id, box)
+        return self._box(box, box.value)
 
     def _choice(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         is_multiple = component.get("variant") == "multipleSelection"
@@ -1063,10 +1112,9 @@ class _Drawing:
             label=label,
             options=[Option(label=text, value=key) for key, text in options.items()],
             multiple=is_multiple,
-            values=chosen if is_multiple else [],
-            value=chosen[0] if chosen and not is_multiple else None,
+            value=chosen if is_multiple else next(iter(chosen), None),
         )
-        return self._with_problem(widget_id, choice)
+        return self._box(choice, choice.value)
 
     # Components of a catalog that is not known here
 
@@ -1081,15 +1129,16 @@ class _Drawing:
         )
         table = self._table(component, scope, name)
         widgets: list[Any] = []
-        if name and (table is None or not table.caption):
-            widgets.append(Section(title=_plain(name)))
         if table is not None:
             widgets.append(table)
+        elif name:
+            widgets.append(Section(title=_plain(name)))
+        drawn = _CHART_KEYS if isinstance(table, Chart) else _TABLE_KEYS
         fields: list[Field] = []
         buttons: list[Any] = []
         used = {next((k for k in _NAME_KEYS if component.get(k)), "")}
         for key, value in component.items():
-            is_drawn = table is not None and key in _TABLE_KEYS
+            is_drawn = table is not None and key in drawn
             if key in _SKIPPED_KEYS or is_drawn or key in used or key.startswith("@"):
                 continue
             if isinstance(value, dict) and (
@@ -1146,7 +1195,7 @@ class _Drawing:
 
     def _table(
         self, component: dict[str, Any], scope: Scope, name: str
-    ) -> Table | None:
+    ) -> Table | Chart | None:
         """Read the rows of a table or of a chart from the usual names of properties."""
         kind = component["component"].lower()
         rows = self._value(component, "rows", scope)
@@ -1162,14 +1211,16 @@ class _Drawing:
         table = self._as_table(rows, columns, _plain(name) or None)
         if "chart" not in kind and "graph" not in kind:
             return table
-        if not any(table.is_numeric(n) for n in range(len(table.columns))):
+        numbers = [n for n in range(len(table.columns)) if table.is_numeric(n)]
+        if not numbers:
             return table
-        look: Any = "bar"
-        if "pie" in kind or "donut" in kind or "doughnut" in kind:
-            look = "pie"
-        elif "line" in kind or "area" in kind:
-            look = "line"
-        return table.model_copy(update={"chart": look})
+        return _as_chart(
+            kind,
+            table,
+            numbers,
+            unit=_plain(self._text(component, "unit", scope)) or None,
+            text=self._spoken(component, scope) or None,
+        )
 
 
 _KNOWN: dict[str, Callable[[_Drawing, dict[str, Any], Scope, int], list[Any]]] = {
@@ -1384,8 +1435,35 @@ def _as_table(rows: list[Any], columns: Any, caption: str | None) -> Table:
     )
 
 
+def _as_chart(
+    kind: str, table: Table, numbers: list[int], *, unit: str | None, text: str | None
+) -> Chart:
+    """Draw the rows as the chart that the name of a component asks for.
+
+    The first column names the points, and each column of numbers is a series. A pie shows the
+    first of them.
+    """
+    labels = [as_words(row[0]) for row in table.rows]
+    rows: list[Any] = [[row[n] for row in table.rows] for n in numbers]
+    shared: dict[str, Any] = {
+        "title": table.caption,
+        "unit": unit,
+        "text": text,
+        "labels": labels,
+    }
+    if "pie" in kind or "donut" in kind or "doughnut" in kind:
+        return PieChart(**shared, values=rows[0])
+    series = [
+        Series(name=table.columns[n], values=values)
+        for n, values in zip(numbers, rows, strict=True)
+    ]
+    if "line" in kind or "area" in kind:
+        return LineChart(**shared, series=series)
+    return BarChart(**shared, series=series)
+
+
 def _as_cell(value: Any) -> Any:
-    if isinstance(value, float) and value != value:  # noqa: PLR0124
+    if isinstance(value, float) and not math.isfinite(value):
         return None
     if value is None or isinstance(value, str | int | float | bool):
         return value

@@ -30,7 +30,7 @@ from ag_ui_kit.client.items import (
 from ag_ui_kit.client.labels import Labels
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
-from ag_ui_kit.models import Button, Card, Select
+from ag_ui_kit.models import Box, Button, Card
 from ag_ui_kit.web.cards import draw_card
 from ag_ui_kit.web.elements import ON_ENTER, focus, icon_button, switch
 from ag_ui_kit.web.files import draw_files
@@ -66,7 +66,7 @@ class _Action:
     """What the user did on a card, before it is read as an interaction."""
 
     item_id: str
-    widget: Button | Select
+    widget: Button | Box
     value: Any
     values: dict[str, Any]
 
@@ -587,7 +587,7 @@ class WebChannel(Channel):
     def _draw_card(self, item: Item, card: Card) -> None:
         """Draw a card whose clicks reach the session."""
 
-        def act(widget: Button | Select, value: Any, values: dict[str, Any]) -> Any:
+        def act(widget: Button | Box, value: Any, values: dict[str, Any]) -> Any:
             if self._on_interaction is None:
                 return None
             action = _Action(item.id, widget, value, values)

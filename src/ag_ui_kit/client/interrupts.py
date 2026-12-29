@@ -111,7 +111,7 @@ def resume_entry(
     Args:
         item: The answered question.
         interrupt: What the agent asked.
-        values: The values of the selects and inputs of the card.
+        values: The answers of the lists and boxes of the card.
         labels: The texts of the interface.
 
     Returns:

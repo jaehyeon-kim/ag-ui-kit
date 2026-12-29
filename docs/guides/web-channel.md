@@ -41,7 +41,7 @@ The page has no login. Put it behind one before other computers can open it, bec
 
 ## Draw a Component
 
-A card has twelve widgets, and none is a chart. In the web channel, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
+A card has [`BarChart`, `LineChart` and `PieChart`](../widgets.md#barchart). The web channel draws them, and the terminal shows their numbers as a table. For a chart with options of its own, or anything else that no widget shows, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/web-channel/example.py:component"
 components = ComponentRegistry()

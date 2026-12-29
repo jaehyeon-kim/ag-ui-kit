@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import stat
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -347,8 +348,9 @@ async def test_a_run_keeps_the_other_window_out(store: ConversationStore) -> Non
     )
     two = ChatSession(_says("No."), conversations=store)
     run = asyncio.create_task(one.send("One"))
-    while not store.list_conversations():
-        await asyncio.sleep(0.001)
+    async with asyncio.timeout(10):
+        while not store.list_conversations():
+            await asyncio.sleep(0.001)
     await two.open(one.thread_id)
     assert "another window" in _shown(two)[-1][1]
     with pytest.raises(ChatBusyError, match="another window"):
@@ -376,8 +378,9 @@ async def test_two_programs_lose_nothing(store: ConversationStore) -> None:
     two = ChatSession(slow, conversations=ConversationStore(store.path))
     await two.open(one.thread_id)
     run = asyncio.create_task(two.send("Two"))
-    while not slow.inputs:
-        await asyncio.sleep(0.001)
+    async with asyncio.timeout(10):
+        while not slow.inputs:
+            await asyncio.sleep(0.001)
     # As a program that read the file before the other one saved
     assert store.save("", one.thread_id, "{}", revision=3)
     await run
@@ -632,10 +635,284 @@ async def test_a_chat_that_closes_as_the_answer_ends_is_saved(
     """The run is over then, and its last save has not begun."""
     session = ChatSession(_says("Hello."), conversations=store)
     sending = asyncio.create_task(session.send("Hi"))
-    while session._task is None or not session._task.done():
-        await asyncio.sleep(0)
+    async with asyncio.timeout(10):
+        while session._task is None or not session._task.done():
+            await asyncio.sleep(0)
     await session.close()
     found = store.load("", session.thread_id)
     assert found is not None
     assert "Hello." in found[1]
     await sending
+
+
+class _SlowStore(ConversationStore):
+    """Writes a conversation with an open question only once `gate` is set."""
+
+    def __init__(self, path: Path) -> None:
+        """Start with the gate closed."""
+        super().__init__(path)
+        self.gate = threading.Event()
+        self.is_saving = False
+
+    def save(self, user: str, conversation_id: str, content: str, **more: Any) -> bool:
+        """Write the conversation, late when the agent asked something."""
+        items = json.loads(content)["items"]
+        if any(i["kind"] == "approval" and i["status"] == "open" for i in items):
+            self.is_saving = True
+            assert self.gate.wait(10)
+        return super().save(user, conversation_id, content, **more)
+
+
+async def _asking(
+    tmp_path: Path, step: Any
+) -> tuple[ScriptedAgent, ChatSession, _SlowStore, asyncio.Task[None]]:
+    """Return a chat whose question is on the screen while its run is still saved."""
+    agent = ScriptedAgent([step, say("Done."), say("More.")])
+    store = _SlowStore(tmp_path / "slow.db")
+    session = ChatSession(agent, conversations=store)
+    sending = asyncio.create_task(session.send("Refund it"))
+    async with asyncio.timeout(10):
+        while not store.is_saving:
+            await asyncio.sleep(0.001)
+    assert (session.status, _question(session).status) == ("running", "open")
+    return agent, session, store, sending
+
+
+async def _turns() -> None:
+    """Let the other tasks go on."""
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+async def test_an_early_answer_is_taken_when_the_run_has_ended(tmp_path: Path) -> None:
+    """The button is on the screen before the run is saved. A second click does nothing."""
+    agent, session, store, sending = await _asking(tmp_path, ask_approval("refund"))
+    clicks = [asyncio.create_task(_click(session, b)) for b in ("approve", "deny")]
+    await _turns()
+    assert (len(agent.inputs), _question(session).status) == (1, "open")
+    store.gate.set()
+    await asyncio.wait_for(asyncio.gather(sending, *clicks), 10)
+    assert (session.status, _question(session).status) == ("idle", "approved")
+    (entry,) = agent.inputs[1].resume or []
+    assert entry.payload == {"approved": True}
+    assert len(agent.inputs) == 2
+
+
+async def test_two_early_answers_go_out_together(tmp_path: Path) -> None:
+    """The agent hears of both in one run."""
+    step = [ask_approval("a"), ask_approval("b")]
+    agent, session, store, sending = await _asking(tmp_path, step)
+    clicks = [
+        asyncio.create_task(
+            session.interact(Interaction(item_id=item.id, widget_id="approve"))
+        )
+        for item in session.items
+        if isinstance(item, ApprovalItem)
+    ]
+    await _turns()
+    store.gate.set()
+    await asyncio.wait_for(asyncio.gather(sending, *clicks), 10)
+    assert len(agent.inputs) == 2
+    assert [e.payload for e in agent.inputs[1].resume or []] == [{"approved": True}] * 2
+    assert len({e.interrupt_id for e in agent.inputs[1].resume or []}) == 2
+
+
+async def test_a_stop_discards_every_answer_that_waits(tmp_path: Path) -> None:
+    """The second answer waits for the first, and does not begin after the stop."""
+    step = [ask_approval("a"), ask_approval("b")]
+    agent, session, store, sending = await _asking(tmp_path, step)
+    clicks = [
+        asyncio.create_task(
+            session.interact(Interaction(item_id=item.id, widget_id="approve"))
+        )
+        for item in session.items
+        if isinstance(item, ApprovalItem)
+    ]
+    await _turns()
+    stop = asyncio.create_task(session.stop())
+    await _turns()
+    store.gate.set()
+    await asyncio.wait_for(asyncio.gather(sending, stop, *clicks), 10)
+    answers = [e.status for e in agent.inputs[1].resume or []]
+    assert answers == ["cancelled", "cancelled"]
+
+
+async def test_an_answer_stays_in_its_conversation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user presses Approve while another conversation with a question opens.
+
+    An agent can give its questions the same id in each conversation.
+    """
+    monkeypatch.setattr("ag_ui_kit.client.scripted.uuid4", lambda: "1")
+    path = tmp_path / "a.db"
+    other = ChatSession(
+        ScriptedAgent([ask_approval("refund")]), conversations=ConversationStore(path)
+    )
+    await other.send("Refund it")
+    agent = ScriptedAgent([ask_approval("refund"), say("Done.")])
+    session = ChatSession(agent, conversations=ConversationStore(path))
+    await session.send("Refund it")
+    first = _question(session)
+    assert first.id == _question(other).id
+    opening = asyncio.create_task(session.open(other.thread_id))
+    async with asyncio.timeout(10):
+        while session.status != "running":
+            await asyncio.sleep(0)
+    click = asyncio.create_task(
+        session.interact(Interaction(item_id=first.id, widget_id="approve"))
+    )
+    await asyncio.wait_for(asyncio.gather(opening, click), 10)
+    assert session.thread_id == other.thread_id
+    assert (session.status, _question(session).status) == ("waiting", "open")
+    assert len(agent.inputs) == 1
+
+
+async def test_the_next_run_is_cancelled_while_a_listener_hears_of_the_last() -> None:
+    """The end of one run says nothing about the run that an answer started."""
+    agent = ScriptedAgent([ask_approval("refund"), say("Done. " * 500)], delay=0.01)
+    session = ChatSession(agent)
+    told, go_on = asyncio.Event(), asyncio.Event()
+
+    class Slow(_Listener):
+        async def item_added(self, item: Any) -> None:
+            """Take any item."""
+
+        async def item_changed(self, item: Any) -> None:
+            """Take any change."""
+
+        async def status_changed(self, status: Any, suggestions: list[str]) -> None:
+            """Hold the end of the first run."""
+            if status == "waiting" and not go_on.is_set():
+                told.set()
+                await go_on.wait()
+
+    session.add_listener(Slow())
+    sending = asyncio.create_task(session.send("Refund it"))
+    await asyncio.wait_for(told.wait(), 10)
+    click = asyncio.create_task(_click(session, "approve"))
+    async with asyncio.timeout(10):
+        while len(agent.inputs) < 2:
+            await asyncio.sleep(0.001)
+    click.cancel()
+    await asyncio.wait_for(asyncio.wait({click}), 10)
+    assert session.status == "idle"
+    go_on.set()
+    await asyncio.wait_for(sending, 10)
+
+
+@pytest.mark.parametrize("is_clicked", [True, False])
+async def test_a_stop_while_the_question_is_saved(
+    tmp_path: Path, is_clicked: bool
+) -> None:
+    """It cancels the question, and an answer that waited for the end is not taken."""
+    agent, session, store, sending = await _asking(tmp_path, ask_approval("refund"))
+    clicks = [asyncio.create_task(_click(session, "approve"))] if is_clicked else []
+    await _turns()
+    stop = asyncio.create_task(session.stop())
+    await _turns()
+    store.gate.set()
+    await asyncio.wait_for(asyncio.gather(sending, stop, *clicks), 10)
+    assert (session.status, _question(session).status) == ("idle", "cancelled")
+    assert [e.status for e in agent.inputs[1].resume or []] == ["cancelled"]
+
+
+async def test_an_early_answer_to_a_run_that_is_stopped(tmp_path: Path) -> None:
+    """The run is stopped before it ends, so its question is cancelled."""
+    agent = ScriptedAgent([ask_approval("refund"), say("Done.")])
+    session = ChatSession(agent, conversations=ConversationStore(tmp_path / "a.db"))
+    clicks: list[asyncio.Task[None]] = []
+
+    class Stops(_Listener):
+        async def item_added(self, item: Any) -> None:
+            """Press Approve and then Stop, while the run shows its question."""
+            if isinstance(item, ApprovalItem):
+                clicks.append(asyncio.create_task(_click(session, "approve")))
+                await _turns()
+                clicks.append(asyncio.create_task(session.stop()))
+                await _turns()
+
+        async def item_changed(self, item: Any) -> None:
+            """Take any change."""
+
+    session.add_listener(Stops())
+    await asyncio.wait_for(session.send("Refund it"), 10)
+    await asyncio.wait_for(asyncio.gather(*clicks), 10)
+    assert (session.status, _question(session).status) == ("idle", "cancelled")
+    assert len(agent.inputs) == 1
+
+
+async def test_a_stop_after_an_answer_stops_the_run_that_it_started(
+    tmp_path: Path,
+) -> None:
+    """The user presses Approve and then Stop, while the answer is taken."""
+    store = ConversationStore(tmp_path / "a.db")
+    agent = ScriptedAgent([ask_approval("refund"), say("Done. " * 50)], delay=0.01)
+    session = ChatSession(agent, conversations=store)
+    await session.send("Refund it")
+    click = asyncio.create_task(_click(session, "approve"))
+    async with asyncio.timeout(10):
+        while not session._answering.locked():
+            await asyncio.sleep(0)
+    await asyncio.wait_for(asyncio.gather(session.stop(), click), 10)
+    assert session.status == "idle"
+    assert _shown(session)[-1] == ("notice", session.labels.stopped)
+
+
+async def test_an_early_answer_when_the_window_closes(tmp_path: Path) -> None:
+    """The click gives up, and the saved question is still open."""
+    agent, session, store, sending = await _asking(tmp_path, ask_approval("refund"))
+    click = asyncio.create_task(_click(session, "approve"))
+    await _turns()
+    closing = asyncio.create_task(session.close())
+    await asyncio.wait_for(click, 10)
+    store.gate.set()
+    await asyncio.wait_for(asyncio.gather(sending, closing), 10)
+    assert len(agent.inputs) == 1
+    again = ChatSession(agent, conversations=store)
+    await again.open(session.thread_id)
+    assert (again.status, _question(again).status) == ("waiting", "open")
+
+
+async def test_an_early_answer_when_the_run_fails() -> None:
+    """A channel that breaks after the question ends the run, and the click ends too."""
+    agent = ScriptedAgent([[ask_approval("a"), ask_approval("b")], say("Done.")])
+    session = ChatSession(agent)
+    clicks: list[asyncio.Task[None]] = []
+
+    class Breaks(_Listener):
+        async def item_added(self, item: Any) -> None:
+            """Fail at the second question, after a click on the first."""
+            if clicks:
+                raise RuntimeError("the screen is gone")
+            await super().item_added(item)
+            if isinstance(item, ApprovalItem):
+                clicks.append(asyncio.create_task(_click(session, "approve")))
+                await _turns()
+
+    session.add_listener(Breaks())
+    with pytest.raises(RuntimeError, match="screen is gone"):
+        await asyncio.wait_for(session.send("Refund it"), 10)
+    await asyncio.wait_for(asyncio.gather(*clicks), 10)
+    assert (session.status, len(agent.inputs)) == ("idle", 1)
+
+
+async def test_an_answer_from_inside_the_run_is_refused() -> None:
+    """The run waits for its listeners, so an answer that waits for the run would hang."""
+    session = ChatSession(ScriptedAgent([ask_approval("a"), say("Done.")]))
+    refused: list[str] = []
+
+    class Answers(_Listener):
+        async def item_added(self, item: Any) -> None:
+            """Answer at once."""
+            await super().item_added(item)
+            if isinstance(item, ApprovalItem):
+                try:
+                    await _click(session, "approve")
+                except ChatBusyError as error:
+                    refused.append(str(error))
+
+    session.add_listener(Answers())
+    await asyncio.wait_for(session.send("Go"), 10)
+    assert refused == [session.labels.busy_running]
+    assert session.status == "waiting"

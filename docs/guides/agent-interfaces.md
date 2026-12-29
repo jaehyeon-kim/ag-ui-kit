@@ -28,7 +28,7 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 `terminal.run` takes `a2ui` as well.
 
-The chat uses its own widgets, so the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`, and a chart is a table of its numbers. A value that is no date turns red and is still sent.
+The chat uses its own widgets, so the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`. A chart is a table of its numbers. A text that is no date turns red, and the button sends no date.
 
 ## Where an Interface Comes From
 
@@ -141,10 +141,13 @@ The chat reads A2UI 1.0 and 0.9, which writes `path`, `call` and `checks` withou
 | Component | What the chat shows |
 |---|---|
 | `Tabs`, `Modal` | the whole content, below its title |
-| `Slider` | a box for a number |
+| `TextField` | an `Input`, a `NumberInput` or a `PasswordInput`, by its `variant` |
+| `DateTimeInput` | a `DateInput` or a `TimeInput` |
+| `CheckBox`, `ChoicePicker` | a `Select` |
+| `Slider` | a `NumberInput` |
 | `Video`, `AudioPlayer` | a link |
 | `Icon` | the words for a screen reader, if it has any |
-| `Table`, `BarChart`, `LineChart`, `PieChart` of another catalog | a table or a chart of `rows` or `data` |
+| `Table`, `BarChart`, `LineChart`, `PieChart` of another catalog | the [widget](../widgets.md) of that name, from its `rows` or `data` |
 | any other component | its title, its values and its button |
 
 ## What the Agent Gets
@@ -159,7 +162,7 @@ def booked(run_input):
     return say(f"Thank you. We collect order 1042 on **{context['date']}**.")
 ```
 
-The values come from the user, so check them again in the agent before you act on them. The names of these buttons never reach the `actions` of your application.
+A number is sent as a number, and an empty number, date or time as `null`. The values come from the user, so check them again in the agent before you act on them. The names of these buttons never reach the `actions` of your application.
 
 ## What an Interface May Do
 
@@ -168,7 +171,7 @@ The text of an interface can come from a document or a web page that the model r
 - **No code:** every text is shown as text, and a link opens only `http` and `https` addresses.
 - **Pictures:** a picture from a server is a link, because its address can carry data out of the chat. `A2UI(picture_hosts=["images.example.com"])` loads those of a server that you trust.
 - **Size:** an interface with more than 1,000 components, 50 levels or 1 MB is refused, and the chat says why.
-- **Passwords:** a password that the user types goes to the agent with the button, as every value does. Ask for none that matters outside your application. It is not kept with the interface, but the sent message is part of the [conversation](conversations.md).
+- **Passwords:** a password that the user types goes to the agent with the button, as every value does. Ask for none that matters outside your application. The saved [conversation](conversations.md) and the [inspector](inspector.md) hold the message without it, and its box is empty after the click. If the agent repeats it in a text of its own, that text is kept.
 
 ## Runnable Example
 

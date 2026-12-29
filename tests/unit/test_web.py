@@ -408,7 +408,14 @@ async def test_each_widget_is_drawn(name: str) -> None:
         "button": "Refund the order",
         "select": ui.select,
         "input": ui.textarea,
+        "number_input": "Number of parcels",
+        "date_input": "Day of the delivery",
+        "time_input": "Time of the pickup",
+        "password_input": "Code of the voucher",
         "table": "Orders past their date",
+        "bar_chart": "Wait for a packer",
+        "line_chart": "Orders by hour",
+        "pie_chart": "Reasons for a return",
     }
     card = Card.model_validate({"widgets": [payload]})
     async with _open(lambda: web.draw_card(card)) as user:

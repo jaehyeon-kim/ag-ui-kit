@@ -65,18 +65,31 @@ def test_the_command_exits_with_1_for_a_mistake():
     assert done.stderr.startswith("the tag is v0.0.0")
 
 
-def test_every_workflow_runs_the_same_checks_before_it_publishes():
-    """A pull request, a push to main and a release call checks.yml, and wait for it."""
+def test_each_workflow_runs_its_checks_before_it_goes_on():
+    """A pull request runs all of them, main a part, and a release only its own."""
     jobs = {
         path.stem: yaml.safe_load(path.read_text())["jobs"]
         for path in WORKFLOWS.glob("*.yml")
     }
-    for name in ("pull-request", "pipeline", "publish"):
-        assert jobs[name]["checks"]["uses"] == "./.github/workflows/checks.yml"
-    assert "checks" in jobs["pull-request"]["checks-passed"]["needs"]
-    assert "checks" in jobs["pipeline"]["docs"]["needs"]
-    assert {"release", "checks"} <= set(jobs["publish"]["package"]["needs"])
+    called = "./.github/workflows/checks.yml"
+    assert jobs["pull-request"]["checks"]["uses"] == called
+    assert jobs["pull-request"]["checks-passed"]["needs"] == "checks"
+    assert set(jobs["pipeline"]) == {"unit-tests", "docs-build", "docs"}
+    assert set(jobs["pipeline"]["docs"]["needs"]) == {"unit-tests", "docs-build"}
+    assert set(jobs["publish"]) == {"release", "package", "pypi-publish"}
+    assert jobs["publish"]["package"]["needs"] == "release"
     assert jobs["publish"]["pypi-publish"]["needs"] == "package"
+
+
+def test_main_runs_the_commands_of_the_pull_request():
+    """The two copies of a check may differ only in the version of Python."""
+
+    def command(workflow, job):
+        steps = yaml.safe_load((WORKFLOWS / workflow).read_text())["jobs"][job]["steps"]
+        return steps[-1]["run"].replace("--python ${{ matrix.python }} ", "")
+
+    for job in ("unit-tests", "docs-build"):
+        assert command("pipeline.yml", job) == command("checks.yml", job)
 
 
 def test_the_scripts_of_the_workflows_exist():

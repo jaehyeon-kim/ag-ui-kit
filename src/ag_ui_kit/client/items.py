@@ -233,4 +233,5 @@ class Interaction:
     value: Any = None
     """The value of the button, or what was picked or typed."""
     values: dict[str, Any] = field(default_factory=dict)
-    """The values of every select and input of the same card, by id."""
+    """The answer of every list and box of the same card, by id. A number is a number, and an
+    empty number, date or time is None."""

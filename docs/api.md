@@ -84,7 +84,15 @@ What `session.items` holds, and what the functions for an answer take.
 
 ::: ag_ui_kit.Actions
 
+::: ag_ui_kit.BarChart
+    options:
+      inherited_members: true
+
 ::: ag_ui_kit.Button
+
+::: ag_ui_kit.DateInput
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Divider
 
@@ -97,18 +105,44 @@ What `session.items` holds, and what the functions for an answer take.
 ::: ag_ui_kit.Image
 
 ::: ag_ui_kit.Input
+    options:
+      inherited_members: true
+
+::: ag_ui_kit.LineChart
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Markdown
+
+::: ag_ui_kit.NumberInput
+    options:
+      inherited_members: true
+
+::: ag_ui_kit.PasswordInput
+    options:
+      inherited_members: true
+
+::: ag_ui_kit.PieChart
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Section
 
 ::: ag_ui_kit.Select
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Option
+
+::: ag_ui_kit.Series
 
 ::: ag_ui_kit.Table
 
 ::: ag_ui_kit.Text
+
+::: ag_ui_kit.TimeInput
+    options:
+      inherited_members: true
 
 ## Channels
 

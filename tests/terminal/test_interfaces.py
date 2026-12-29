@@ -191,22 +191,28 @@ async def test_the_texts_of_a_form_are_shown_as_they_are():
 
 
 @pytest.mark.parametrize(
-    ("kind", "form", "good", "bad"),
+    ("field", "form", "good", "bad"),
     [
-        ("date", "YYYY-MM-DD", "2026-12-29", "tomorrow"),
-        ("time", "HH:MM", "14:30", "noon"),
-        ("datetime", "YYYY-MM-DDTHH:MM", "2026-12-29T14:30", "29/12"),
+        ({"type": "date_input"}, "YYYY-MM-DD", "2026-12-29", "tomorrow"),
+        ({"type": "time_input"}, "HH:MM", "14:30", "noon"),
+        (
+            {"type": "date_input", "time": True},
+            "YYYY-MM-DDTHH:MM",
+            "2026-12-29T14:30",
+            "2026-12-29",
+        ),
     ],
 )
-async def test_a_box_says_how_to_write_its_value(kind, form, good, bad):
-    field = {"type": "input", "id": "a", "label": "When", "kind": kind}
-    async with _card_app([field]) as (app, pilot):
+async def test_a_box_says_how_to_write_its_value(field, form, good, bad):
+    async with _card_app([{"id": "a", "label": "When", **field}]) as (app, pilot):
         assert form in screen_text(app)
         box = app.query_one("CardGroup Input", Input)
         assert not box.has_class("-invalid")
         box.value = bad
         await pilot.pause()
         assert box.has_class("-invalid")
+        # The type of the answer is a promise, so what is no date is none
+        assert card_values(app.query_one(".card")) == {"a": None}
         box.value = good
         await pilot.pause()
         assert not box.has_class("-invalid")
@@ -214,24 +220,38 @@ async def test_a_box_says_how_to_write_its_value(kind, form, good, bad):
 
 
 async def test_a_number_box_takes_no_letters():
-    field = {"type": "input", "id": "a", "label": "Days", "kind": "number"}
+    field = {"type": "number_input", "id": "a", "label": "Days"}
     async with _card_app([field]) as (app, pilot):
         app.query_one("CardGroup Input", Input).focus()
         await pilot.press("1", "x", "2")
-        assert card_values(app.query_one(".card")) == {"a": "12"}
+        assert card_values(app.query_one(".card")) == {"a": 12}
 
 
-async def test_a_table_with_a_chart_shows_its_rows():
-    table = {
-        "type": "table",
-        "columns": ["Day", "Orders"],
-        "rows": [["Monday", 12], ["Tuesday", 7]],
-        "chart": "bar",
-    }
-    async with _card_app([table]) as (app, _):
-        text = screen_text(app)
-        assert "Monday" in text
-        assert "12" in text
+async def test_a_password_leaves_its_box_with_a_click():
+    got = []
+    widgets = [
+        {"type": "password_input", "id": "code", "label": "Code"},
+        {"type": "input", "id": "note", "label": "Note", "value": "Hi"},
+        {"type": "button", "id": "go", "label": "Go"},
+    ]
+    async with _card_app(
+        widgets, actions={"go": lambda done, _: got.append(done.values)}
+    ) as (app, pilot):
+        code, note = app.query("CardGroup Input")
+        code.focus()
+        app.session.status = "running"
+        await pilot.press(*"hunter2", "tab", "tab", "enter")
+        await pilot.pause()
+        # The session refuses this click, so the user needs the password again
+        assert (got, code.value) == ([], "hunter2")
+        app.session.status = "idle"
+        # Textual takes no second press while the button shows the first one
+        await _until(pilot, lambda: not app.query(".-active"))
+        await pilot.press("enter")
+        await _until(pilot, lambda: got)
+        assert got == [{"code": "hunter2", "note": "Hi"}]
+        # The card did not change, so nothing drew the box again
+        assert (code.value, note.value) == ("", "Hi")
 
 
 async def test_check_boxes_without_a_button_send_each_change():
@@ -242,7 +262,7 @@ async def test_check_boxes_without_a_button_send_each_change():
         "label": "Sizes",
         "options": [{"label": "S", "value": "s"}, {"label": "M", "value": "m"}],
         "multiple": True,
-        "values": ["m"],
+        "value": ["m"],
     }
     async with _card_app(
         [boxes], actions={"sizes": lambda done, _: got.append(done.value)}
