@@ -1482,6 +1482,15 @@ def test_functions(call: str, args: dict[str, Any], expected: str) -> None:
     assert (widgets[0].text if widgets else "") == expected
 
 
+@pytest.mark.parametrize(
+    "written", [{"Text": {"text": "Hi"}}, {"type": "Text", "text": "Hi"}, None]
+)
+def test_a_component_without_the_name_of_its_type_is_refused(written: Any) -> None:
+    """The agent hears of it, because the chat would show nothing."""
+    with pytest.raises(InterfaceError, match="'root', field component: expected"):
+        new_surface("s", [{"id": "root", "component": written}], {})
+
+
 def test_a_missing_child_is_named() -> None:
     """The agent reads what it has to repair."""
     for children in (["gone"], {"componentId": "gone", "path": "/a"}):

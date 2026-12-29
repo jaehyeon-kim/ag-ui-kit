@@ -15,7 +15,6 @@ Each release has one section, with the newest first.
 - **Widgets for the agent:** `A2UI(catalog=Catalog(...))` lets an agent draw with the widgets you choose, and tells it what is wrong with a component. The components of A2UI itself use the new widgets too. See [Widget Catalog](../guides/widget-catalog.md).
 - **Readable tables:** the terminal no longer draws the names of columns in white on a light ground.
 - **Address of the chat:** a page of `web.run` no longer tells the servers of its pictures and videos where the chat runs.
-- **Very large numbers:** a chart, a box and a table no longer fail on a whole number of more than 64 bits.
 - **Look of the web chat:** larger text, softer borders, suggestions below the message box of an empty chat, and boxes and tables that fit a phone. The names of [Your Own Style](../guides/your-own-style.md#add-a-stylesheet) stay the same.
 - **Upgrading:** a type checker knows a widget by `isinstance(widget, Table)`, no longer by `widget.type == "table"`.
 - **Secrets stay hidden:** an error of `HttpAgent` no longer shows the query of the agent's address, nor a token or a password of a header when the agent repeats it.
@@ -29,6 +28,7 @@ Each release has one section, with the newest first.
 - **Charts:** `BarChart`, `LineChart` and `PieChart` draw numbers in a card. The terminal shows the numbers as a table. See [Widgets](../widgets.md#barchart).
 - **Boxes:** `NumberInput`, `DateInput`, `TimeInput` and `PasswordInput` take an answer of their type. A saved conversation does not hold the password. A `Select` with `multiple` takes several options. See [Widgets](../widgets.md#select).
 - **Approvals:** an answer given as soon as the question appears is taken, and so is a press on Stop. Before, both could be lost while the chat was still saving the conversation.
+- **Very large numbers:** a table on the web no longer fails on a whole number of more than 64 bits.
 
 ## Version 0.2.0
 

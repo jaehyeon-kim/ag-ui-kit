@@ -292,9 +292,17 @@ def new_surface(
         The changes.
 
     Raises:
-        InterfaceError: No component has the id "root", one names a child that is missing, or
-            the components of a catalog do not fit together.
+        InterfaceError: No component has the id "root", one has no type or names a child that
+            is missing, or the components of a catalog do not fit together.
     """
+    # Older versions of A2UI put the fields inside, which would draw nothing
+    if unnamed := [
+        f"{str(component.get('id'))[:80]!r}, field component: expected the name of the "
+        'type as text, such as "Text", with the other fields beside it'
+        for component in components
+        if not _is_text(component.get("component"))
+    ]:
+        raise InterfaceError(_as_sentence(unnamed))
     if catalog is not None:
         if problems := catalog.problems(components, data):
             raise InterfaceError(_as_sentence(problems))

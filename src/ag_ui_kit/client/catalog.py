@@ -70,8 +70,9 @@ _HOLDS: dict[str, tuple[str, dict[str, Any], str]] = {
 _ACTION_WORDS = "What a click tells the agent. Without it, the event has the id of the button as its name"
 _INSTRUCTIONS = f"""\
 `components` is a flat list. Each entry has a unique `id`, a `component` with its type, and the
-fields of the type beside them. One entry has the id "root" and is a {ROOT}. A field of `ids` is
-a list of the ids of other entries, and each entry stands in one place only. Columns, Tabs and
+fields of the type beside them. One entry has the id "root" and is a {ROOT}, such as
+{{"id": "root", "component": "{ROOT}", "widgets": ["title", "sales"]}}. A field of `ids` is a list
+of the ids of other entries, and each entry stands in one place only. Columns, Tabs and
 Collapsible may hold another one of the three, and that one may not hold a third.
 
 A click on a Button starts your next run with a message "A2UI user action:" and its event, whose
@@ -296,8 +297,14 @@ class Catalog:
                 parents.setdefault(child, name)
             if self.find(kinds[name]) is not None:
                 found += _missing_data(component, data)
-        # What an unknown component holds is not known either
-        if set(kinds.values()) <= set(self.names()):
+        # What an unknown component or a wrong list holds is not known either. The drawing
+        # names both mistakes
+        is_known = set(kinds.values()) <= set(self.names()) and all(
+            isinstance(group, list | dict)
+            for component in components
+            for group in child_lists(component)
+        )
+        if is_known:
             found += [
                 f"{name!r} stands in no other component"
                 for name in kinds

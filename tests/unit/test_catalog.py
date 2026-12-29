@@ -252,6 +252,11 @@ def test_a_catalog_that_cannot_work(settings: dict[str, Any], error: str) -> Non
         ),
         ([_part("a", "Collapsible", title="c", widgets="b")], "expected a list of ids"),
         (
+            [_part("a", "Columns", columns=["b"]), _part("b", "Text", text="c")],
+            "'a' (Columns), field columns: expected a list of ids, not 'b'",
+        ),
+        ([{"id": "a", "component": {"Text": {"text": "b"}}}], "'a', field component"),
+        (
             [_part("a", "Actions", items=["b"]), _part("b", "Text", text="c")],
             "field items: holds only Button, Select",
         ),
