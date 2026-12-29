@@ -19,7 +19,7 @@ Run `track 1042` to see where the parcel is."""
 # --8<-- [end:example]
 
 # Formulas: A formula in LaTeX stands between dollar signs. Two on each side give it a line
-# of its own.
+# of its own. Write `\$` for a dollar sign that begins no formula, as in `\$5 or 6\$`.
 # --8<-- [start:formulas]
 formula = Markdown(
     text=r"""The mean wait $W$ follows from the queue and the arrivals:

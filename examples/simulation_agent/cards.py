@@ -111,7 +111,7 @@ def runs_metrics(rows: list[dict[str, Any]]) -> Metrics:
     waits = [round(row["mean_wait"], 2) for row in rows]
     change = None
     if len(waits) > 1 and waits[-2]:
-        change = f"{(waits[-1] / waits[-2] - 1) * 100:+.0f} %"
+        change = f"{(newest['mean_wait'] / rows[-2]['mean_wait'] - 1) * 100:+.0f} %"
     return Metrics(
         items=[
             Metric(

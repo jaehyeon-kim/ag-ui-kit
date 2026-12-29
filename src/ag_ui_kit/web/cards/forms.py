@@ -12,6 +12,7 @@ from typing import Any
 
 from nicegui import ui
 from nicegui.elements.mixins.value_element import ValueElement
+from nicegui.events import GenericEventArguments
 
 from ag_ui_kit import models
 from ag_ui_kit.client.labels import fill
@@ -341,9 +342,10 @@ def _draw_slider(widget: models.Slider, drawing: Drawing) -> None:
         finish(slider, lambda: now)
     change: Callable[[Any], Any] = drawing.sender(widget, first, show)
 
-    def let_go() -> Any:
-        # A press on the place where the handle stands is an answer too
-        move(slider.value)
+    def let_go(event: GenericEventArguments) -> Any:
+        # A press on the place where the handle stands is an answer too. The page holds the
+        # last update back for a moment, so `slider.value` can be behind
+        move(event.args)
         return change(now)
 
     # `change` comes when the user lets go, and an update with each step

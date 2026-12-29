@@ -51,6 +51,8 @@ def _box(kind: str, **settings: Any) -> Any:
         ("number_input", {"step": 0.5}, "0.7", 0.7, "step"),
         ("number_input", {}, "1e999", None, "invalid"),
         ("number_input", {}, "nan", None, "invalid"),
+        ("number_input", {"step": 2}, "1" + "0" * 400, None, "invalid"),
+        ("number_input", {"step": 5e-324}, "9.9e299", 9.9e299, None),
         ("date_input", {"min": "2026-01-02"}, "2026-01-01", "2026-01-01", "early"),
         ("date_input", {"max": "2026-01-02"}, "2026-01-03", "2026-01-03", "late"),
         ("date_input", {}, "tomorrow", None, "invalid"),

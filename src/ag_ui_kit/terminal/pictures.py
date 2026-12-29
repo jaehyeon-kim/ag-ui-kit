@@ -75,7 +75,11 @@ def may_load(address: str, hosts: Sequence[str]) -> bool:
     """
     if address.lower().startswith("data:"):
         return True
-    parts = urlsplit(address)
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        # An address such as https://[a, which no server has
+        return False
     named = {host.lower() for host in hosts}
     return parts.scheme in ("http", "https") and (parts.hostname or "") in named
 

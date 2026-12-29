@@ -9,6 +9,7 @@ _FORM = (
     "Tell me why and when, such as: Return order {order}. Reason: Damaged. "
     "Pick-up: 2030-01-31."
 )
+_ANSWERS = re.compile(r"Reason: (.+?)\. Pick-up: ([\d-]+)\.(?: Note: (.*))?", re.DOTALL)
 
 
 def answer(turn: Turn) -> str | list[Call]:
@@ -24,6 +25,9 @@ def answer(turn: Turn) -> str | list[Call]:
     question = turn.question.lower()
     order = re.search(r"\b\d{4}\b", question)
     wants_list = "late" in question or "orders" in question
+    if order and _ANSWERS.search(turn.question):
+        # The note of the form may hold any word, such as "cancel"
+        return _return(turn, int(order[0]))
 
     listed = turn.result("list_orders")
     if wants_list and listed is None:
@@ -51,12 +55,10 @@ def answer(turn: Turn) -> str | list[Call]:
 
 def _return(turn: Turn, order: int) -> str | list[Call]:
     """Show the form for a return, or book the return with the answers of the form."""
-    if "not return" in turn.question:
-        return f"I booked no return for order {order}."
-    answers = re.search(
-        r"Reason: (.+?)\. Pick-up: ([\d-]+)\.(?: Note: (.*))?", turn.question, re.DOTALL
-    )
+    answers = _ANSWERS.search(turn.question)
     if answers is None:
+        if "not return" in turn.question:
+            return f"I booked no return for order {order}."
         if turn.result("return_form") is not None:
             return "Please fill in the form."
         if "return_form" not in turn.tools:  # a chat without the cards of this example

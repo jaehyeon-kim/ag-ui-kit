@@ -100,6 +100,13 @@ def test_a_wrong_answer_does_not_count(form):
     assert (plain["drawn"], plain["chart"]) == (True, False)
     short = check("pie-2", _answer("pie-2", form, values=[40, 45, None]))
     assert (short["chart"], short["numbers"]) == (True, False)
+    made_up = [{"name": "Visitors", "values": [1200, 1350, 0, 1610]}]
+    assert not check("line-5", _answer("line-5", form, series=made_up))["numbers"]
+    limits = [{"value": 12, "style": "normal"}, {"value": 14, "style": "danger"}]
+    dial = {"value": 11, "max": 16, "limits": limits}
+    assert not check("gauge-3", _answer("gauge-1", form, **dial))["chart"]
+    limits[0]["style"] = "warning"
+    assert check("gauge-3", _answer("gauge-1", form, **dial))["chart"]
     other = check("line-5", _answer("line-5", form, horizontal=True))
     assert "horizontal" in other["problem"]
     for text in (

@@ -273,8 +273,10 @@ class ItemView(VerticalGroup):
                 elif isinstance(control, Input):
                     # The next key would replace a text that is selected
                     control.select_on_focus = False
-                    control.cursor_position = place
-                elif isinstance(control, TextArea):
+                    if isinstance(place, int):
+                        control.cursor_position = place
+                elif isinstance(control, TextArea) and isinstance(place, tuple):
+                    # A place of another type is from before the agent changed `multiline`
                     control.move_cursor(place)
                 control.focus(scroll_visible=False)
                 return

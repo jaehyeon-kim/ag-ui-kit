@@ -104,8 +104,8 @@ class Catalog:
 
         Raises:
             TypeError: One is not the class of a widget.
-            ValueError: There is none, two have one name, or a widget of the application is
-                in the catalog of the kit.
+            ValueError: There is none, two have one name, a box has no Button that sends
+                its answer, or a widget of the application is in the catalog of the kit.
         """
         if not self.widgets:
             raise ValueError("a catalog needs at least one widget")
@@ -120,6 +120,11 @@ class Catalog:
                     f"{widget.__name__} is not in the catalog of ag-ui-kit. Give yours an "
                     "id, such as https://example.com/catalogs/shop/v1/catalog.json"
                 )
+        boxes = [w.__name__ for w in self.widgets if issubclass(w, Box)]
+        if boxes and Button not in self.widgets:
+            raise ValueError(
+                f"{boxes[0]} needs a Button that sends its answer. Add Button to the catalog"
+            )
         for name, count in Counter([ROOT, *(w.__name__ for w in self.widgets)]).items():
             if count > 1:
                 raise ValueError(f"two components of the catalog are named {name!r}")
@@ -312,7 +317,7 @@ class Catalog:
             ]
         drawn = [self.find(kind) for kind in kinds.values()]
         has_boxes = any(w is not None and issubclass(w, Box) for w in drawn)
-        if has_boxes and Button in self.widgets and Button not in drawn:
+        if has_boxes and Button not in drawn:
             found.append("the card has boxes and no Button that sends their answers")
         return found
 

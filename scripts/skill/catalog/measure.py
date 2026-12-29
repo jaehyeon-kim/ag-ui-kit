@@ -118,8 +118,8 @@ def check(request: dict[str, Any], form: str, answer: str) -> dict[str, Any]:
 
     Returns:
         dict[str, Any]: `drawn`, whether the chat draws it, `chart`, whether it has the
-            fitting chart with its settings, `numbers`, whether no number is missing, and
-            `problem`, why it is not drawn.
+            fitting chart with its settings, `numbers`, whether no number is missing and
+            none is made up for a gap, and `problem`, why it is not drawn.
     """
     result: dict[str, Any] = dict.fromkeys(("drawn", "chart", "numbers"), False)
     try:
@@ -141,14 +141,34 @@ def check(request: dict[str, Any], form: str, answer: str) -> dict[str, Any]:
     charts = [w for w in widgets if type(w).__name__ == request["chart"]]
     result["drawn"] = True
     result["chart"] = any(
-        all(getattr(w, key) == value for key, value in request["settings"].items())
+        all(_setting(w, key) == value for key, value in request["settings"].items())
         for w in charts
     )
     found = Counter(
         _numbers([w.model_dump() for w in widgets if not isinstance(w, Group)])
     )
-    result["numbers"] = not Counter(_numbers(request["numbers"])) - found
+    gaps = request["numbers"].count(None)
+    result["numbers"] = not Counter(_numbers(request["numbers"])) - found and (
+        not gaps or any(_gaps(w) == gaps for w in charts)
+    )
     return result | {"problem": ""}
+
+
+def _setting(chart: Any, name: str) -> Any:
+    """Return a setting of a chart. The limits of a gauge are a style by its value."""
+    value = getattr(chart, name)
+    if name == "limits":
+        return {f"{limit.value:g}": limit.style for limit in value}
+    return value
+
+
+def _gaps(chart: Any) -> int:
+    """Count the values that a chart shows as missing."""
+    if hasattr(chart, "series"):
+        return sum(one.values.count(None) for one in chart.series)
+    # A heatmap has a list for each of its rows
+    rows = [row if isinstance(row, list) else [row] for row in chart.values]
+    return sum(row.count(None) for row in rows)
 
 
 def _without_fence(answer: str) -> str:

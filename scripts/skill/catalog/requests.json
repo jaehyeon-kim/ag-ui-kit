@@ -23,7 +23,7 @@
   {"name": "radar-4", "request": "Draw the strengths of the product in a radar: Taste 4, Look 3, Price 5.", "chart": "RadarChart", "settings": {}, "numbers": [4, 3, 5]},
   {"name": "gauge-1", "request": "Show how full the warehouse is: 82 %, as a dial from 0 to 100.", "chart": "GaugeChart", "settings": {"max": 100}, "numbers": [82]},
   {"name": "gauge-2", "request": "Show the load of the server as a dial: 0.7 of at most 1.", "chart": "GaugeChart", "settings": {"max": 1}, "numbers": [0.7]},
-  {"name": "gauge-3", "request": "Show the pressure as a dial from 0 to 16 bar. It is 11 bar now. From 12 it is a warning, and from 14 a danger.", "chart": "GaugeChart", "settings": {"max": 16}, "numbers": [11, 12, 14]},
+  {"name": "gauge-3", "request": "Show the pressure as a dial from 0 to 16 bar. It is 11 bar now. From 12 it is a warning, and from 14 a danger.", "chart": "GaugeChart", "settings": {"max": 16, "limits": {"12": "warning", "14": "danger"}}, "numbers": [11, 12, 14]},
   {"name": "gauge-4", "request": "Show the temperature of the cold room on a dial between -10 and 10. It is -4.", "chart": "GaugeChart", "settings": {"min": -10, "max": 10}, "numbers": [-4]},
   {"name": "heatmap-1", "request": "Show the orders by day and hour as a grid whose cells are darker the more there are. Mon: 9:00 4, 12:00 18, 15:00 9. Tue: 9:00 6, 12:00 no number, 15:00 12.", "chart": "HeatmapChart", "settings": {}, "numbers": [4, 18, 9, 6, null, 12]},
   {"name": "heatmap-2", "request": "Show as a coloured grid how often each shop (rows North, South) runs out of each size (columns S, M, L). North: 2, 9, 4. South: 0, 7, 11.", "chart": "HeatmapChart", "settings": {}, "numbers": [2, 9, 4, 0, 7, 11]},

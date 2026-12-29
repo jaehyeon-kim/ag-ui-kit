@@ -2,7 +2,7 @@
 
 **Chat interfaces for AI agents in Python, on the web and in the terminal.**
 
-[AG-UI](https://docs.ag-ui.com/) is an open protocol between an agent and its interface. Pydantic AI, LangGraph, CrewAI, Strands and other frameworks can serve an agent over it. ag-ui-kit is the other side: a chat that shows the agent's answers, draws its results as tables and forms, and asks the user before the agent acts.
+[AG-UI](https://docs.ag-ui.com/) is an open protocol between an agent and its interface. Pydantic AI, LangGraph, CrewAI, Strands and other frameworks can serve an agent over it. ag-ui-kit is the other side: a chat that shows the agent's answers, draws its results as tables, charts and forms, and asks the user before the agent acts.
 
 The Shop Assistant is an agent that lists the orders of a shop and cancels one after approval. This is its chat, in a web page and in a terminal:
 

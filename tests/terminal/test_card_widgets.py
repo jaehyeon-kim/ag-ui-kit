@@ -136,6 +136,48 @@ async def test_charts_of_extreme_numbers_are_drawn():
     assert "5" in await _drawn({"type": "scatter_chart", "series": points})
 
 
+@pytest.mark.parametrize(
+    "ys",
+    [[1e17], [3e16, 3e16], [1e-323, 0], [5e-324], [-1e299, 1e299], [1e12 + 0.5]],
+    ids=["large", "equal", "tiny", "smallest", "wide", "close"],
+)
+async def test_a_chart_of_any_numbers_is_drawn(ys):
+    points = [{"x": y, "y": y} for y in ys]
+    text = await _drawn(
+        {"type": "scatter_chart", "series": [{"name": "n", "points": points}]},
+        {
+            "type": "line_chart",
+            "labels": [str(n) for n in range(len(ys))],
+            "series": [{"name": "n", "values": ys}],
+        },
+    )
+    assert text.count("●") >= len(set(ys)) - (1e-323 in ys)
+    assert text.count("└") == 2
+
+
+async def test_points_that_differ_little_are_all_drawn():
+    points = [{"x": 1_700_000_000_000 + n, "y": 1e12 + n} for n in range(6)]
+    text = await _drawn(
+        {"type": "scatter_chart", "series": [{"name": "n", "points": points}]}
+    )
+    assert text.count("●") == 6
+
+
+async def test_the_shaded_numbers_are_never_cut():
+    names = [str(n) for n in range(24)]
+    text = await _drawn(
+        {
+            "type": "heatmap_chart",
+            "columns": names,
+            "rows": ["Mon"],
+            "values": [list(range(10, 34))],
+        },
+        width=90,
+    )
+    assert "…" not in text
+    assert all(str(n) in text for n in range(10, 34))
+
+
 async def test_the_points_of_one_series_can_be_seen():
     points = [{"x": 1, "y": 4}, {"x": 5, "y": 9}]
     series = [{"name": "A", "points": points}]
@@ -242,6 +284,21 @@ async def test_an_empty_line_stands_below_the_names_of_the_tabs():
         line = next(n for n, text in enumerate(lines) if "━" in text)
         assert lines[line + 1] == ""
         assert lines[line + 2].startswith("Order")
+
+
+async def test_columns_of_very_different_widths_are_drawn():
+    texts = [[{"type": "text", "text": word}] for word in ("Left", "Right")]
+    text = await _drawn({"type": "columns", "columns": texts, "widths": [1e-5, 1e20]})
+    assert "Right" in text
+
+
+async def test_an_option_without_a_value_is_ticked_only_by_the_user():
+    options = [{"label": "None", "value": ""}, *OPTIONS]
+    app = _CardApp(_box("select", options=options, look="list"))
+    async with app.run_test(size=(80, 40)) as pilot:
+        await pilot.pause()
+        assert "(x)" not in screen_text(app)
+        assert app.query_one(CardControl).answer() is None
 
 
 async def test_columns_stand_below_each_other_in_a_narrow_terminal():
@@ -511,6 +568,24 @@ async def test_the_cursor_stays_in_its_box_when_the_card_is_drawn_again():
         assert app.query_one("CardGroup TextArea", TextArea).text == ""
 
 
+@pytest.mark.parametrize("is_long", [False, True])
+async def test_a_box_keeps_the_focus_when_it_gets_more_or_fewer_lines(is_long):
+    cards = ComponentRegistry()
+    cards.state("/long")(
+        lambda long: Card.model_validate({"widgets": [_box("input", multiline=long)]})
+    )
+    states = [[set_state({"long": is_long})], [set_state({"long": not is_long})]]
+    app = ChatApp(ScriptedAgent(states), cards=cards)
+    async with app.run_test(size=(80, 40)) as pilot:
+        await _send(app, pilot, "Go")
+        app.query_one("CardGroup .card-field").focus()
+        await pilot.press(*"abc")
+        await app.session.send("Again")
+        await _idle(app, pilot)
+        assert isinstance(app.focused, Input if is_long else TextArea)
+        assert "abc" in screen_text(app)
+
+
 # Widgets of the application
 
 
@@ -645,6 +720,7 @@ async def test_a_terminal_that_can_draw_loads_only_from_named_servers(
         ("https://other.example.com/a.png", False),
         ("https://images.example.com.evil.example/a.png", False),
         ("https://images.example.com@evil.example/a.png", False),
+        ("https://[images.example.com", False),
     ):
         picture = {"type": "image", "url": url, "alt": "A parcel"}
         has_picture, text = await _with_pictures(_CardApp(picture, media=media))

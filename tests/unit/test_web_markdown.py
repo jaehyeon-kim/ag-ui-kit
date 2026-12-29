@@ -157,6 +157,7 @@ def test_a_code_block_that_still_arrives_is_ended(text: str, end: str) -> None:
         (r"$\frac{a*b}{c*d}$", 1, "inline"),
         ("$$a_{12} * b_{12} * c$$", 1, "block"),
         ("$$\na_1\n+ b_2\n$$", 1, "block"),
+        ("the $n$th and the $(n+1)$st", 2, "inline"),
         ("| a |\n| - |\n| $a_1$ |", 1, "inline"),
     ],
 )
@@ -179,6 +180,13 @@ async def test_a_formula_is_drawn(text: str, count: int, display: str) -> None:
         (r"$\def\a{b*c*d}$", r"$\def\a{b*c*d}$"),
         ("`$a_1$`", "<code>$a_1$</code>"),
         ("$5 and *late* and $6", "$5 and <em>late</em> and $6"),
+        ("Set PATH=$HOME/bin:$PATH", "Set PATH=$HOME/bin:$PATH"),
+        (r"Pay \$5 or 6\$", "Pay $5 or 6$"),
+        (r"`\$a` and \$a$", r"<code>\$a</code> and $a$"),
+        (
+            r"[a](https://a.b/?q=\$1)",
+            r'<a href="https://a.b/?q=$1">a</a>',
+        ),
     ],
 )
 async def test_a_formula_keeps_its_signs(text: str, shown: str) -> None:

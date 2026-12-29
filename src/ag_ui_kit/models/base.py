@@ -21,7 +21,7 @@ Style = Literal["normal", "muted", "info", "success", "warning", "danger"]
 BadgeStyle = Literal["muted", "info", "success", "warning", "danger"]
 """The meaning of the colour of a badge, which always has one."""
 
-_MOST_NUMBER = 1e300
+MOST_NUMBER = 1e300
 """Beyond it, the sums and the axes of a chart would have no number."""
 
 _WEB_ADDRESS = re.compile(r"https?://\S+", re.IGNORECASE)
@@ -30,7 +30,7 @@ _WEB_ADDRESS = re.compile(r"https?://\S+", re.IGNORECASE)
 def _checked_number(value: Any) -> Any:
     """Refuse what is not a number, because a chart or a box has no place for it."""
     is_number = isinstance(value, int | float) and not isinstance(value, bool)
-    if not is_number or not -_MOST_NUMBER < value < _MOST_NUMBER:
+    if not is_number or not -MOST_NUMBER < value < MOST_NUMBER:
         raise ValueError("expected a number such as 3 or 2.5")
     # A browser gets no whole number of more than 64 bits
     return value if -(2**63) <= value < 2**63 else float(value)

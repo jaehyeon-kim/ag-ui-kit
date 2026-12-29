@@ -163,7 +163,9 @@ class CardBoxes(OptionList):
         return found[0] if found else None
 
     def _tick(self, values: str | list[str] | None) -> None:
-        self._chosen = set(values if isinstance(values, list) else [values or ""])
+        if values is None:
+            values = []
+        self._chosen = set(values if isinstance(values, list) else [values])
 
     def choose(self, values: str | list[str] | None) -> None:
         """

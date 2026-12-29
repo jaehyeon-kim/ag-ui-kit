@@ -88,7 +88,7 @@ from ag_ui_kit.models import (
     TimeInput,
     Video,
 )
-from ag_ui_kit.models.base import Group
+from ag_ui_kit.models.base import MOST_NUMBER, Group
 from ag_ui_kit.models.card import MOST_LEVELS
 
 if TYPE_CHECKING:
@@ -496,6 +496,8 @@ class Interfaces:
             }
             self._surfaces.pop(surface_id, None)
             surface = _Surface(surface_id, version, kept)
+            # The user may have left a box with what no card starts with
+            surface.is_used = is_saved
             self._surfaces[surface_id] = surface
             if len(self._surfaces) > MAX_SURFACES:
                 raise InterfaceError("there are too many interfaces")
@@ -519,7 +521,6 @@ class Interfaces:
             )
         elif is_saved and isinstance(update := operation.get(_USER_INPUT), dict):
             found.typed[str(update.get("id"))] = update.get("value")
-            found.is_used = True
 
     def _add_components(self, surface: _Surface, components: Any) -> None:
         for component in components if isinstance(components, list) else []:
@@ -646,10 +647,18 @@ class Interfaces:
         for key, control in self._controls.items():
             if key != widget_id:
                 path = control.path
-                if control.surface is not surface or path is None:
+                if control.surface is not surface or control.event is not None:
                     continue
                 work.count(len(sent))
-                if not any(path[: len(p)] == p or p[: len(path)] == path for p in sent):
+                # A button of the catalog sends the answers of all boxes, and one such as
+                # Cancel checks none
+                has_checks = pressed.component.get("checks") is not False
+                is_sent = pressed.is_widget and control.is_widget and has_checks
+                if path is not None and not is_sent:
+                    is_sent = any(
+                        path[: len(p)] == p or p[: len(path)] == path for p in sent
+                    )
+                if not is_sent:
                     continue
             problem = self._problem(control, values, shown, work)
             if problem:
@@ -1460,6 +1469,9 @@ class _Drawing:
         step = (end - start) / steps if steps and steps > 0 else 1
         if not steps and end - start < 5:
             step = 0.01
+        if not 0 < step <= end - start:
+            # The agent asked for less than one step, or for more than a number can divide
+            step = end - start
         given = as_number(value)
         slider = Slider(
             id=widget_id,
@@ -1913,13 +1925,13 @@ def _as_chart(
     if "scatter" in kind or "bubble" in kind:
         return _as_points(table, numbers, shared) or table
     labels = [as_words(row[0]) for row in table.rows]
-    rows: list[Any] = [[row[n] for row in table.rows] for n in numbers]
+    rows = [[_in_chart(row[n]) for row in table.rows] for n in numbers]
     if "heatmap" in kind:
         return HeatmapChart(
             **shared,
             columns=[table.columns[n] for n in numbers],
             rows=labels,
-            values=[[as_number(row[n]) for n in numbers] for row in table.rows],
+            values=[[_in_chart(row[n]) for n in numbers] for row in table.rows],
         )
     shared["labels"] = labels
     if "pie" in kind or "donut" in kind or "doughnut" in kind:
@@ -1933,6 +1945,12 @@ def _as_chart(
     if "line" in kind or "area" in kind:
         return LineChart(**shared, stacked=is_stacked, area="area" in kind)
     return BarChart(**shared, stacked=is_stacked, horizontal=is_lying)
+
+
+def _in_chart(value: Any) -> float | None:
+    """Return a number that a chart takes, and None, a gap, for any other value."""
+    is_number = isinstance(value, int | float) and not isinstance(value, bool)
+    return value if is_number and abs(value) < MOST_NUMBER else None
 
 
 def _as_points(

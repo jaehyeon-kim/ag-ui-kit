@@ -62,8 +62,15 @@ _TAGS = frozenset(
     ]
 )
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-# A formula has no space inside its dollar signs, so "$5 and $6" is none
-_FORMULA = re.compile(r"\$\$.+?\$\$|\$(?![\s$])[^$`]*[^\s$`]\$(?!\d)")
+# A formula has no space inside its dollar signs, so "$5 and $6" is none. After it comes no
+# letter, so "$HOME/bin:$PATH" is none, apart from an ending such as in "$n$th"
+_FORMULA = re.compile(
+    r"(?<!\\)(?:\$\$.+?\$\$|"
+    r"\$(?![\s$])(?:\\.|[^$`\\])*(?<!\s)\$(?!(?!(?:th|st|nd|rd|s)\b)\w))"
+)
+_ESCAPED = re.compile(r"\\\$")
+_DOLLAR = "\ue000"
+"""Stands for a dollar sign that begins no formula, from `prepare` to the end of `safe_html`."""
 _TICKS = re.compile(r"`+")
 # The Markdown library takes seconds for thousands of backticks in a row, and no text needs
 # that many
@@ -153,7 +160,8 @@ def prepare(text: str) -> str:
 
     Returns:
         The source, in which a code block has an end and a formula such as `$a_1$` keeps
-        its signs, because Markdown would read them as emphasis. A text that would block
+        its signs, because Markdown would read them as emphasis. A dollar sign behind a
+        backslash begins no formula. A text that would block
         the page is one code block, which shows it as it is.
     """
     text = _LONG_TICKS.sub("`" * 50, text)
@@ -214,9 +222,19 @@ def _keep_formulas(line: str) -> str:
             later.pop()
         if start < done or not later:
             continue
-        parts += [_FORMULA.sub(_keep_signs, line[done:start]), line[start : later[-1]]]
+        parts += [_with_signs(line[done:start]), line[start : later[-1]]]
         done = later[-1]
-    return "".join([*parts, _FORMULA.sub(_keep_signs, line[done:])])
+    return "".join([*parts, _with_signs(line[done:])])
+
+
+def _with_signs(text: str) -> str:
+    """Escape the signs of Markdown in formulas, and mark dollar signs that are only signs."""
+    parts = []
+    done = 0
+    for found in _FORMULA.finditer(text):
+        parts += [_ESCAPED.sub(_DOLLAR, text[done : found.start()]), _keep_signs(found)]
+        done = found.end()
+    return "".join([*parts, _ESCAPED.sub(_DOLLAR, text[done:])])
 
 
 def _keep_signs(found: re.Match[str]) -> str:
@@ -252,7 +270,7 @@ class _Cleaner(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         """Keep a tag of the list with its safe attributes."""
-        values = {name: value or "" for name, value in attrs}
+        values = {name: (value or "").replace(_DOLLAR, "$") for name, value in attrs}
         if tag == "img":
             self._write_picture(values)
             return
@@ -292,8 +310,9 @@ class _Cleaner(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         """Write text with its formulas, and the content of a script or a style as text."""
-        if "$" not in data or any(any(self._open.get(tag, ())) for tag in _CODE):
-            self._write_text(data)
+        if any(any(self._open.get(tag, ())) for tag in _CODE):
+            # Code that is only moved to the right keeps the backslash it was written with
+            self._write_text(data.replace(_DOLLAR, r"\$"))
             return
         done = 0
         for found in _FORMULA.finditer(data):
@@ -336,7 +355,7 @@ class _Cleaner(HTMLParser):
         )
 
     def _write_text(self, text: str) -> None:
-        self.parts.append(escape(text, quote=False))
+        self.parts.append(escape(text.replace(_DOLLAR, "$"), quote=False))
 
 
 def _is_safe(tag: str, name: str, value: str) -> bool:

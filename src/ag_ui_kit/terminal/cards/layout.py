@@ -36,11 +36,13 @@ class CardColumns(HorizontalGroup):
 def _columns(widget: models.Columns, drawing: Drawing) -> Widget:
     path = drawing.path
     widths = widget.widths or [1] * len(widget.columns)
+    whole = sum(widths)
     columns = []
     for (place, widgets), width in zip(widget.groups(), widths, strict=True):
         drawn = drawing.draw(widgets, (*path, *place))
         inside = VerticalGroup(*drawn, classes="card-widgets")
-        inside.styles.width = f"{float(width)}fr"
+        # As a share, because Textual reads no number such as 1e-05
+        inside.styles.width = f"{max(width / whole * 100, 0.01):.2f}fr"
         columns.append(inside)
     return CardColumns(*columns, classes="card-columns")
 

@@ -487,14 +487,20 @@ class _Axes:
 
 def _ticks(low: float, high: float, count: int) -> list[float]:
     """Return round numbers that start below the lowest value and end above the highest."""
-    if low == high:
-        low, high = (low - 1, high + 1) if low else (0.0, 1.0)
+    most = max(abs(low), abs(high))
+    if most < 1e-300:
+        # Smaller numbers have no digits left to divide
+        low, high = 0.0, 1.0
+    elif high - low <= most * 1e-12:
+        apart = max(1.0, most * 1e-6)
+        low, high = low - apart, high + apart
     rough = (high - low) / count
-    size = 10 ** math.floor(math.log10(rough))
+    digits = math.floor(math.log10(rough))
+    size = 10.0**digits
     step = next(size * n for n in (1, 2, 2.5, 5, 10) if size * n >= rough * 0.999)
     first, last = math.floor(low / step + 1e-9), math.ceil(high / step - 1e-9)
     # Rounded, because 3 * 0.1 is 0.30000000000000004
-    return [float(f"{n * step:.10g}") for n in range(first, last + 1)]
+    return [round(n * step, 2 - digits) for n in range(first, last + 1)]
 
 
 # Charts that are read as numbers

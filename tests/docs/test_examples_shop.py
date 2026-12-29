@@ -121,12 +121,13 @@ async def test_the_form_books_a_return():
     (day, tomorrow) = (form.card.actions()[1], date.today() + timedelta(days=1))
     assert day.value == day.min == str(tomorrow)
 
-    values = {"reason": "Damaged", "day": str(tomorrow), "note": "A cup is broken."}
+    note = "Please cancel nothing late, I do not return the box."
+    values = {"reason": "Damaged", "day": str(tomorrow), "note": note}
     await click(session, form, "Book the return", values)
     booked = _newest_card(session, "return_order")
     assert _titles(booked)[-1] == f"Return booked for {tomorrow}"
     (timeline,) = widgets(booked, Timeline)
-    assert timeline.events[-1].text == "Damaged: A cup is broken."
+    assert timeline.events[-1].text == f"Damaged: {note}"
     assert shop.ORDERS[1039].status == "return booked"
     assert not any(isinstance(item, StateItem) for item in session.items)
     assert (

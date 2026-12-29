@@ -81,6 +81,15 @@ async def test_the_cards_hold_the_figures_of_desflow(desflow):
     ]
 
 
+def test_the_change_of_a_short_wait_is_not_rounded_twice():
+    """From 0.014 to 0.016 is 14 percent, and from 0.01 to 0.02 would be 100."""
+    run = {"packers": 3, "packed": 2086, "utilisation": 19.7}
+    (wait, *_) = cards.runs_metrics(
+        [run | {"mean_wait": 0.014}, run | {"mean_wait": 0.016}]
+    ).items
+    assert wait.change == "+14 %"
+
+
 def test_a_run_after_one_without_a_wait_has_no_change():
     """With enough packers no order waits, and nothing can be divided by zero."""
     run = {"packers": 9, "packed": 2086, "mean_wait": 0.0, "utilisation": 19.7}

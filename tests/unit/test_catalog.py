@@ -408,6 +408,60 @@ def test_an_agent_with_the_catalog_needs_no_tool() -> None:
     assert card.widgets[1] == Section(title="Now")
 
 
+@pytest.mark.parametrize("value", [{"@path": "/name"}, None], ids=["bound", "free"])
+def test_a_button_runs_the_checks_of_the_boxes_that_it_sends(value: Any) -> None:
+    """A box without a place in the data is checked too, and Cancel checks nothing."""
+    rule = {"condition": {"@path": "/open"}, "message": "The shop is closed"}
+    name = _part("name", "Input", label="Name")
+    name |= {"value": value} if value else {}
+    shown = _shown(
+        _root("name", "go", "no"),
+        name,
+        _part("go", "Button", label="Send"),
+        _part("no", "Button", label="Cancel", checks=False),
+        data={"name": "Ann", "open": False},
+    )
+    shown.apply(
+        [
+            {
+                "version": "1.0",
+                "updateComponents": {
+                    "surfaceId": "s",
+                    "components": [name | {"@checks": [rule]}],
+                },
+            }
+        ]
+    )
+    card = shown.draw()
+    assert card is not None
+    box, go, no = card.actions()
+    assert shown.act(go.id, {box.id: "Ann"}) is None
+    assert "The shop is closed" in str(shown.draw())
+    assert shown.act(no.id, {box.id: "Ann"}) is not None
+
+
+def test_a_kept_interface_is_drawn_again_with_what_the_user_left() -> None:
+    """The option that the user took is gone, so the menu starts empty in both."""
+    menu = _part("menu", "Select", label="Colour", value={"@path": "/colour"})
+    options = [{"label": "Red", "value": "red"}, {"label": "Blue", "value": "blue"}]
+    parts = [_root("menu", "go"), menu | {"options": options}]
+    shown = _shown(*parts, _part("go", "Button", label="Send"), data={"colour": "red"})
+    card = shown.draw()
+    assert card is not None
+    shown.act(card.actions()[1].id, {card.actions()[0].id: "blue"})
+    fewer = {"surfaceId": "s", "components": [menu | {"options": options[:1]}]}
+    shown.apply([{"version": "1.0", "updateComponents": fewer}])
+    again = Interfaces(ALL, Labels())
+    again.apply(shown.operations(), is_saved=True)
+    assert again.draw() == shown.draw() is not None
+
+
+def test_a_catalog_with_a_box_needs_a_button() -> None:
+    """Nothing else sends the answer."""
+    with pytest.raises(ValueError, match="Input needs a Button"):
+        Catalog(widgets=[Header, Input])
+
+
 async def test_an_agent_draws_corrects_itself_and_hears_the_answers() -> None:
     """The tool names the widgets, and a refusal comes back as its result."""
     wrong = [_root("name", "go"), _part("name", "Input", label="Name", size=3)]

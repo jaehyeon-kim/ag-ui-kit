@@ -136,7 +136,10 @@ class _Rows:
         ]
         heads = [rich_text(name) for name in self.table.columns]
         gap = 1 if self.grounds else 3
-        if widths := _widths([heads, *cells], options.max_width, gap):
+        shaded = {column for _, column in self.grounds}
+        # The ground stands one space out at both sides of the number
+        least = dict.fromkeys(shaded, self._widest + 2) if shaded else {}
+        if widths := _widths([heads, *cells], options.max_width, gap, least):
             yield self._as_table(heads, cells, widths)
             return
         for number, row in enumerate(cells):
@@ -180,7 +183,9 @@ class _Rows:
         return text
 
 
-def _widths(rows: list[list[RichText]], room: int, gap: int) -> list[int]:
+def _widths(
+    rows: list[list[RichText]], room: int, gap: int, least: Mapping[int, int]
+) -> list[int]:
     """
     Divide the room between the columns, so that text wraps and no word is cut.
 
@@ -188,14 +193,18 @@ def _widths(rows: list[list[RichText]], room: int, gap: int) -> list[int]:
         rows (list[list[RichText]]): The cells, with the heads first.
         room (int): The width for the whole table.
         gap (int): The spaces between two columns.
+        least (Mapping[int, int]): The width that a column needs at least, by its number.
 
     Returns:
         list[int]: The width of each column, or nothing when the longest words need more.
     """
     columns = list(zip(*rows, strict=True))
     widths = [
-        max((cell_len(w) for cell in column for w in cell.plain.split()), default=1)
-        for column in columns
+        max(
+            least.get(number, 1),
+            *(cell_len(w) for cell in column for w in cell.plain.split()),
+        )
+        for number, column in enumerate(columns)
     ]
     wanted = [max(1, *(cell.cell_len for cell in column)) for column in columns]
     left = room - sum(widths) - gap * (len(columns) - 1)

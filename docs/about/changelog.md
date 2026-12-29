@@ -18,7 +18,7 @@ Each release has one section, with the newest first.
 - **Readable red buttons:** the terminal no longer draws a button of the style `danger` in white on a light red ground.
 - **Address of the chat:** a page of `web.run` no longer tells the servers of its pictures and videos where the chat runs.
 - **Look of the web chat:** larger text, softer borders, suggestions below the message box of an empty chat, and boxes and tables that fit a phone. The names of [Your Own Style](../guides/your-own-style.md#add-a-stylesheet) stay the same.
-- **Upgrading:** a type checker knows a widget by `isinstance(widget, Table)`, no longer by `widget.type == "table"`.
+- **Upgrading:** a type checker knows a widget by `isinstance(widget, Table)`, no longer by `widget.type == "table"`. A card with a widget type that ag-ui-kit does not know is no longer refused: the chat shows its `text`, or says that it cannot show it. To find a misspelt type, use `validate_card` in a test, or [`ag-ui-kit validate`](../cli.md). A `$` begins a formula on the web, and `\$` is only a sign.
 - **Secrets stay hidden:** an error of `HttpAgent` no longer shows the query of the agent's address, nor a token or a password of a header when the agent repeats it.
 
 ## Version 0.3.0

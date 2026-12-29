@@ -11,7 +11,7 @@ from typing import Annotated, Any, ClassVar, Literal, Self
 from pydantic import Field as PydanticField
 from pydantic import JsonValue, field_validator, model_validator
 
-from ag_ui_kit.models.base import Group, Model, Number, as_time
+from ag_ui_kit.models.base import MOST_NUMBER, Group, Model, Number, as_time
 
 
 class Option(Model):
@@ -764,16 +764,16 @@ def _both(given: Any) -> tuple[Any, Any]:
 def _read_number(given: Any) -> int | float | None:
     """Return the number that a text writes, or None."""
     text = "" if given is None else str(given).strip()
+    number: int | float
     try:
-        return int(text)
+        number = int(text)
     except ValueError:
-        pass
-    try:
-        number = float(text)
-    except ValueError:
-        return None
-    # JSON has no form for the others
-    return number if math.isfinite(number) else None
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+    # JSON has no form for an endless number, and a card takes none above the limit
+    return number if -MOST_NUMBER < number < MOST_NUMBER else None
 
 
 def _check_order(least: Any, most: Any) -> None:
@@ -795,8 +795,8 @@ def _number_problem(
         return Problem("high", str(most))
     if step is not None:
         steps = (number - (least or 0)) / step
-        # 0.3 is not three times 0.1 for a computer
-        if abs(steps - round(steps)) > 1e-6:
+        # 0.3 is not three times 0.1 for a computer, and every number fits a step near zero
+        if math.isfinite(steps) and abs(steps - round(steps)) > 1e-6:
             return Problem("step", str(step))
     return None
 

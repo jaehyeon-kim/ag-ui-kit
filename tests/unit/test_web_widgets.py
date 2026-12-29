@@ -135,9 +135,10 @@ async def test_a_slider_is_sent_when_it_is_let_go() -> None:
         await _soon()
         assert got == []
         await user.should_see("30")
-        _use(user, slider).trigger("change")
+        # The page sends the last update after `change`, which has the newest value
+        _use(user, slider).trigger("change", 31)
         await _soon()
-        assert got == [("x", 30, {"x": 30})]
+        assert got == [("x", 31, {"x": 31})]
 
 
 @pytest.mark.parametrize(
@@ -178,7 +179,7 @@ async def test_a_refused_choice_goes_back(
             with user:
                 control.set_value(value)
             if kind is ui.slider:
-                _use(user, control).trigger("change")
+                _use(user, control).trigger("change", value)
             await _soon()
             assert control.value == known
             assert len(got) == count

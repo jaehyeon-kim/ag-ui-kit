@@ -529,12 +529,41 @@ def test_what_lies_too_deep_for_a_card_is_drawn_flat() -> None:
         ({"min": 0, "max": 1, "value": 0.25}, (0, 1, 0.01, 0.25)),
         ({"max": 100, "steps": 20, "value": 5}, (0, 100, 5, 5)),
         ({"max": 1, "steps": 4}, (0, 1, 0.25, None)),
+        ({"max": 10, "steps": 1e-320}, (0, 10, 10, None)),
     ],
 )
 def test_a_slider(given: dict[str, Any], drawn: tuple[Any, ...]) -> None:
     """A number outside has its place at the end, and a short way has small steps."""
     (box,) = _widgets(_root("Slider", **given))
     assert (box.min, box.max, box.step, box.value) == drawn
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "kept"),
+    [
+        *(
+            (kind, "series", [("Late", [2, None, 2]), ("Orders", [0, 1, 2])])
+            for kind in ("Bar", "Line", "Radar")
+        ),
+        ("Pie", "values", [2, None, 2]),
+        ("Heatmap", "values", [[2, 0], [None, 1], [2, 2]]),
+        ("Scatter", "series", [("Orders", [(2, 0), (2, 2)])]),
+    ],
+)
+@pytest.mark.parametrize("number", [1e305, 10**400], ids=["large", "endless"])
+def test_a_number_that_no_chart_takes_is_a_gap(
+    kind: str, field: str, kept: list[Any], number: float
+) -> None:
+    """The other values are drawn."""
+    rows = [{"day": n, "late": number if n == 1 else 2, "orders": n} for n in range(3)]
+    (chart,) = _widgets(_root(f"{kind}Chart", data=rows))
+    assert chart.type == f"{kind.lower()}_chart"
+    shown = getattr(chart, field)
+    if kind == "Scatter":
+        shown = [(one.name, [(p.x, p.y) for p in one.points]) for one in shown]
+    elif field == "series":
+        shown = [(one.name, one.values) for one in shown]
+    assert shown == kept
 
 
 def test_a_slider_without_a_way_is_a_box() -> None:
