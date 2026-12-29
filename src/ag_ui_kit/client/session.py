@@ -125,6 +125,7 @@ from ag_ui_kit.client.items import (
 )
 from ag_ui_kit.client.json_text import replace_texts
 from ag_ui_kit.client.labels import Labels, fill
+from ag_ui_kit.client.media import Media
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.run_state import RunState
 from ag_ui_kit.client.saved import SavedChat, read_chat, write_chat
@@ -273,6 +274,7 @@ class ChatSession:
         commands: Iterable[Command] = (),
         a2ui: A2UI | None = None,
         apps: Apps | None = None,
+        media: Media | None = None,
         inspector: bool = False,
     ) -> None:
         """Prepare a conversation. Nothing is sent before the first message.
@@ -312,6 +314,8 @@ class ChatSession:
                 the agent sends for them is shown as any other activity or result.
             apps: Shows pages of the agent, which are MCP Apps or HTML. Without it, what the
                 agent sends for them is shown as any other activity.
+            media: From which servers pictures in the terminal and the images of a map
+                come. Without it, from none.
             inspector: Whether to keep the events of the last runs, and to show them with
                 the tools and the state. It is for the one who builds the agent.
 
@@ -370,6 +374,8 @@ class ChatSession:
             if pages.TOOL_NAME in self._tools:
                 raise ValueError(f"two front-end tools are named {pages.TOOL_NAME!r}")
             self._tools[pages.TOOL_NAME] = self._page_tool()
+        self.media = media or Media()
+        """From which servers pictures and the images of a map come."""
         self.inspector = Inspector() if inspector else None
         """The events of the last runs, or None when nobody asked for them."""
         # The messages with a password, each with what a file may hold in its place
@@ -2596,7 +2602,10 @@ class ChatSession:
             components: list[dict[str, Any]],
             data: dict[str, Any] | None = None,
         ) -> dict[str, str]:
-            operations = interfaces.new_surface(surfaceId, components, data or {})
+            assert self.a2ui is not None
+            operations = interfaces.new_surface(
+                surfaceId, components, data or {}, self.a2ui.catalog
+            )
             owner = self._interface_with(surfaceId, in_this_turn=True)
             item = owner or self._new_interface(f"{interfaces.ACTIVITY}-{uuid4()}")
             reason = await self._paint(item, operations)
@@ -2606,7 +2615,12 @@ class ChatSession:
                 raise InterfaceError(reason)
             return {"status": "rendered"}
 
-        return FrontendTool(render_a2ui, description=interfaces.TOOL_DESCRIPTION)
+        description = interfaces.TOOL_DESCRIPTION
+        if self.a2ui is not None and self.a2ui.catalog is not None:
+            description = (
+                interfaces.CATALOG_TOOL_DESCRIPTION + self.a2ui.catalog.as_text()
+            )
+        return FrontendTool(render_a2ui, description=description)
 
     async def _hide_drawing_call(self, call_id: str) -> None:
         """Take away the line of a call whose whole result the chat shows below it."""

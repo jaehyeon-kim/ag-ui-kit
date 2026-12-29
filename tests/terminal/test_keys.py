@@ -17,7 +17,7 @@ from ag_ui_kit.client.scripted import (
     say,
     think,
 )
-from ag_ui_kit.terminal import ChatApp, cards
+from ag_ui_kit.terminal import ChatApp, markdown
 from ag_ui_kit.terminal.app import MessageBox
 from ag_ui_kit.terminal.channel import AnswerView, FoldLine
 
@@ -90,9 +90,9 @@ async def test_the_clipboard_of_macos_gets_utf_8(monkeypatch):
     started = []
     monkeypatch.setenv("LC_ALL", "C")
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
-    monkeypatch.setattr(cards.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(markdown.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(
-        cards.subprocess, "run", lambda *a, **options: started.append((a, options))
+        markdown.subprocess, "run", lambda *a, **options: started.append((a, options))
     )
 
     class Screen:
@@ -104,7 +104,7 @@ async def test_the_clipboard_of_macos_gets_utf_8(monkeypatch):
         def notify(self, text, **options):
             pass
 
-    cards.copy_text(Screen(), "Grüße", "Copied")
+    markdown.copy_text(Screen(), "Grüße", "Copied")
     ((command,), options) = started[0]
     assert command == ["/usr/bin/pbcopy"]
     assert options["input"] == "Grüße".encode()
@@ -114,12 +114,12 @@ async def test_the_clipboard_of_macos_gets_utf_8(monkeypatch):
 async def test_a_clipboard_that_hangs_does_not_stop_the_chat(monkeypatch):
     said = []
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
-    monkeypatch.setattr(cards.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(markdown.shutil, "which", lambda name: f"/usr/bin/{name}")
 
     def hang(command, *, timeout, **options):
-        raise cards.subprocess.TimeoutExpired(command, timeout)
+        raise markdown.subprocess.TimeoutExpired(command, timeout)
 
-    monkeypatch.setattr(cards.subprocess, "run", hang)
+    monkeypatch.setattr(markdown.subprocess, "run", hang)
 
     class Screen:
         is_headless = False
@@ -130,7 +130,7 @@ async def test_a_clipboard_that_hangs_does_not_stop_the_chat(monkeypatch):
         def notify(self, text, **options):
             said.append(text)
 
-    cards.copy_text(Screen(), "One", "Copied")
+    markdown.copy_text(Screen(), "One", "Copied")
     assert said == ["One", "Copied"]
 
 

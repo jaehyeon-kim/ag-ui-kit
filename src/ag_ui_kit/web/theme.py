@@ -225,7 +225,7 @@ def chart_theme() -> dict[str, Any]:
         The theme. Its colours are CSS variables, which a chart drawn as SVG follows into
         dark mode.
     """
-    text = {"color": "var(--agk-muted)", "fontFamily": "inherit", "fontSize": 12}
+    text = {"color": "var(--agk-muted)", "fontFamily": "sans-serif", "fontSize": 12}
     line = {"lineStyle": {"color": "var(--agk-border)"}}
     axis = {
         "axisLabel": text,

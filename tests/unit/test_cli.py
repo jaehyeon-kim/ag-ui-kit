@@ -91,6 +91,8 @@ def test_widgets_are_listed_and_shown() -> None:
     assert "columns (list[str], required)" in shown
     assert '"type": "table"' in shown
     assert "Table(" in shown
+    _, _, option = _run("widgets", "select").stdout.partition("\nOption: ")
+    assert "value (str, required)" in option
     unknown = _run("widgets", "chart")
     assert unknown.exit_code == 2
     assert "Use one of text," in unknown.stderr

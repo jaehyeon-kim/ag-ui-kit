@@ -24,6 +24,7 @@ RUN apt-get update \
     && install -d -o chat -g chat /data
 COPY --from=build /opt/ag-ui-kit /opt/ag-ui-kit
 COPY healthcheck.py /opt/healthcheck.py
+COPY LICENSES.md /usr/share/doc/ag-ui-kit/LICENSES.md
 COPY shop /opt/shop
 COPY --chmod=755 shop-assistant /usr/local/bin/shop-assistant
 

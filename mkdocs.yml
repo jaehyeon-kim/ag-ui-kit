@@ -130,6 +130,7 @@ nav:
       - Shared State: guides/shared-state.md
       - Approvals: guides/approvals.md
       - Agent Interfaces: guides/agent-interfaces.md
+      - Widget Catalog: guides/widget-catalog.md
       - Agent Pages: guides/agent-pages.md
       - Front-End Tools: guides/front-end-tools.md
       - Conversations: guides/conversations.md

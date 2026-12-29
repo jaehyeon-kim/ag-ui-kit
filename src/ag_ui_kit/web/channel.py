@@ -27,15 +27,23 @@ from ag_ui_kit.client.items import (
     ToolGroup,
     ToolItem,
 )
+from ag_ui_kit.client.kept import Kept
 from ag_ui_kit.client.labels import Labels
+from ag_ui_kit.client.media import Media
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
 from ag_ui_kit.models import Box, Button, Card
-from ag_ui_kit.web.cards import draw_card
-from ag_ui_kit.web.elements import ON_ENTER, focus, icon_button, switch
+from ag_ui_kit.web.cards import Drawing, draw_again, draw_card
+from ag_ui_kit.web.elements import (
+    ON_ENTER,
+    focus,
+    icon_button,
+    style_charts,
+    switch,
+)
 from ag_ui_kit.web.files import draw_files
 from ag_ui_kit.web.markdown import draw_markdown, prepare
-from ag_ui_kit.web.theme import chart_theme, load_styles
+from ag_ui_kit.web.theme import load_styles
 
 _log = logging.getLogger("ag_ui_kit.web")
 
@@ -87,6 +95,8 @@ class _View:
     drawn: Any = field(default=None)
     """What the view shows now. An equal item is not drawn again, so that a text the user is
     typing into a card stays."""
+    card: Drawing | None = None
+    """The card that the view shows, whose next drawing keeps what the user typed."""
 
 
 @dataclass
@@ -133,6 +143,7 @@ class WebChannel(Channel):
         tool_groups: Callable[[], list[ToolGroup]] | None = None,
         on_edit: Callable[[MessageItem, str], Any] | None = None,
         draw_page: Callable[[ActivityItem], bool] | None = None,
+        media: Media | None = None,
     ) -> None:
         """Prepare the channel. `start` draws it.
 
@@ -148,6 +159,7 @@ class WebChannel(Channel):
             on_edit: Called with a message of the user and its new text.
             draw_page: Draws a page of the agent, and returns False for another activity.
                 Without it, a card shows the text beside the page.
+            media: From which server the images of a map come.
         """
         self._components = components or ComponentRegistry()
         self._on_interaction = on_interaction
@@ -158,6 +170,7 @@ class WebChannel(Channel):
         self._tool_groups = tool_groups
         self._on_edit = on_edit
         self._draw_page = draw_page
+        self._media = media
         # By the id of a tool call, and by that of the first call of a group
         self._tools: dict[str, _View] = {}
         self._groups: dict[str, _Group] = {}
@@ -207,7 +220,12 @@ class WebChannel(Channel):
         Returns:
             The NiceGUI element.
         """
-        return draw_card(card)
+        return draw_card(
+            card,
+            labels=self._labels,
+            components=self._components,
+            media=self._media,
+        )
 
     async def post(self, item: Item) -> _View:
         """Add an item at the end of the list.
@@ -342,6 +360,8 @@ class WebChannel(Channel):
         if view.drawn == look:
             return
         view.drawn = look
+        kept = view.card.kept() if view.card is not None else None
+        view.card = None
         view.element.clear()
         if isinstance(item, ApprovalItem):
             is_open = item.status == "open"
@@ -375,9 +395,9 @@ class WebChannel(Channel):
                 return
             if native and self._draw_component(item):
                 if isinstance(item, ApprovalItem):
-                    self._draw_card(item, item.controls)
+                    self._draw_card(view, item, item.controls, kept)
             elif item.card is not None:
-                self._draw_card(item, item.card)
+                self._draw_card(view, item, item.card, kept)
 
     def _show_actions(self, view: _View, item: MessageItem) -> None:
         """Draw the buttons of an answer, once it is complete."""
@@ -577,15 +597,17 @@ class WebChannel(Channel):
         with ui.column().classes("agk-component") as place:
             try:
                 self._components.draw(item)
-                _style_charts(place)
+                style_charts(place)
             except Exception:  # noqa: BLE001
                 _log.exception("the component for %s %r failed", item.kind, item.name)
                 place.delete()
                 return False
         return True
 
-    def _draw_card(self, item: Item, card: Card) -> None:
-        """Draw a card whose clicks reach the session."""
+    def _draw_card(
+        self, view: _View, item: Item, card: Card, kept: Kept | None
+    ) -> None:
+        """Draw a card whose clicks reach the session, with what the user typed before."""
 
         def act(widget: Button | Box, value: Any, values: dict[str, Any]) -> Any:
             if self._on_interaction is None:
@@ -593,7 +615,19 @@ class WebChannel(Channel):
             action = _Action(item.id, widget, value, values)
             return self._on_interaction(self.decode_interaction(action))
 
-        draw_card(card, act, no_rows=self._labels.no_rows)
+        _, view.card = draw_again(
+            card,
+            act,
+            labels=self._labels,
+            components=self._components,
+            media=self._media,
+            before=kept,
+        )
+        if kept is not None and kept.given:
+            # The box in which the user types is a new one
+            view.element.client.run_javascript(
+                f"agk.goBack(getHtmlElement({view.element.id}))"
+            )
 
 
 def _line(item: Item) -> tuple[Any, ...]:
@@ -651,12 +685,3 @@ def _draw_code(title: str, text: str) -> None:
 def _as_lines(value: Any) -> str:
     """Write a value as JSON with one entry on each line."""
     return json.dumps(value, indent=2, ensure_ascii=False, default=str)
-
-
-def _style_charts(place: ui.column) -> None:
-    """Give each chart of a component the colours of the chat, unless it has its own theme."""
-    for element in place.descendants():
-        if isinstance(element, ui.echart) and element.props.get("theme") is None:
-            element.props["theme"] = chart_theme()
-            # Only as SVG can a chart follow the CSS variables of the theme
-            element.props["renderer"] = "svg"

@@ -4,6 +4,7 @@ from ag_ui_kit.client.a2ui import A2UI
 from ag_ui_kit.client.agent import Agent, HttpAgent
 from ag_ui_kit.client.apps import AppRequest, Apps, Page
 from ag_ui_kit.client.attachments import Attachments
+from ag_ui_kit.client.catalog import Catalog
 from ag_ui_kit.client.check import check_stream
 from ag_ui_kit.client.commands import Command
 from ag_ui_kit.client.errors import (
@@ -19,6 +20,7 @@ from ag_ui_kit.client.errors import (
 )
 from ag_ui_kit.client.items import Attachment, Interaction
 from ag_ui_kit.client.labels import Labels
+from ag_ui_kit.client.media import Media
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.scripted import ScriptedAgent
 from ag_ui_kit.client.session import ChatSession
@@ -35,6 +37,7 @@ __all__ = [
     "Attachment",
     "AttachmentError",
     "Attachments",
+    "Catalog",
     "ChatBusyError",
     "ChatSession",
     "Command",
@@ -45,6 +48,7 @@ __all__ = [
     "HttpAgent",
     "Interaction",
     "Labels",
+    "Media",
     "MissingExtraError",
     "NotSentError",
     "Page",

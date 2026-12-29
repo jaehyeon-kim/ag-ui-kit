@@ -1,5 +1,6 @@
 """The written pages follow the page rules, and the generated ones match the code."""
 
+import json
 import re
 
 import markdown
@@ -7,9 +8,10 @@ import pytest
 import yaml
 from docs_helpers import FENCE, REPO, TITLE, load, pages, section
 
-from ag_ui_kit.models import WIDGETS
+from ag_ui_kit.models import WIDGETS, list_widgets
 
 DOCS = REPO / "docs"
+SITE = "https://jaehyeon.me/ag-ui-kit/"
 # A run command that a test cannot make: an installation, a server or a window that stays open
 _UNTITLED = ("pip install", "uv tool install", "uv run", "claude plugin", "claude mcp")
 
@@ -103,8 +105,21 @@ def test_widgets_page_covers_every_widget_and_field(gen_pages):
         part = reference[start:].split("\n## ", 2)[1]
         for field in set(widget.model_fields) - {"type"}:
             assert f"| `{field}` |" in part, f"{widget.__name__}.{field}"
+        for inner in next(w for w in list_widgets() if w.name == name).parts:
+            _, _, table = part.partition(f"\n**`{inner.class_name}`:** ")
+            assert all(f"| `{field.name}` |" in table for field in inner.fields)
         assert f"assets/widgets/{name}-terminal.svg" in part
         assert (DOCS / "assets" / "widgets" / f"{name}-web.png").exists(), name
+
+
+def test_the_catalog_is_at_the_address_that_it_names(gen_pages):
+    """An agent that opens `catalogId` finds every widget of this version."""
+    (written,) = gen_pages.catalog_file().items()
+    path, text = written
+    catalog = json.loads(text)
+    assert catalog["catalogId"] == f"{SITE}latest/{path}"
+    names = {widget.__name__ for widget in WIDGETS}
+    assert names <= set(catalog["components"])
 
 
 def test_terminal_pictures_show_the_examples(gen_pages):

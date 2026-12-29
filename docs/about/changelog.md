@@ -6,6 +6,17 @@ Each release has one section, with the newest first.
 
 - **A web chat from settings:** `ag-ui-kit serve` opens a page with the agent at an address. It has a login, keeps the conversations of each user apart, and sends a token to an agent that needs one. See [Serve Without Docker](../guides/run-in-docker.md#serve-without-docker).
 - **Docker image:** `ghcr.io/jaehyeon-kim/ag-ui-kit` holds this chat and an example agent, for amd64 and arm64. See [Run in Docker](../guides/run-in-docker.md).
+- **25 more widgets:** four charts, tabs, columns, parts that open, figures, tasks, a timeline, a tree, a diagram, code with its changes, links, media, a map and more inputs. The charts are drawn in the terminal too. See [Widgets](../widgets.md).
+- **Boxes with limits:** every box takes `help` and `required`, and numbers and dates take `min` and `max`. A button sends nothing while an answer is missing or wrong. Set `checks=False` for a button such as Cancel. See [What a Button Does](../guides/cards-and-widgets.md#what-a-button-does).
+- **Cards keep what the user did:** a card that the agent draws again keeps the typed text, the open tab and the open part.
+- **Formulas:** `Markdown` and answers on the web draw LaTeX between `$` signs. See [Widgets](../widgets.md#markdown).
+- **Pictures in the terminal:** a terminal that can draw pictures shows those of the servers in `Media(picture_hosts=[...])`. See [Terminal Channel](../guides/terminal-channel.md#draw-a-textual-widget).
+- **Widgets of your own:** a `CustomWidget` stands in a card beside the others, with a function that draws it for each channel. See [Cards and Widgets](../guides/cards-and-widgets.md#add-a-widget-of-your-own).
+- **Widgets for the agent:** `A2UI(catalog=Catalog(...))` lets an agent draw with the widgets you choose, and tells it what is wrong with a component. The components of A2UI itself use the new widgets too. See [Widget Catalog](../guides/widget-catalog.md).
+- **Readable tables:** the terminal no longer draws the names of columns in white on a light ground.
+- **Address of the chat:** a page of `web.run` no longer tells the servers of its pictures and videos where the chat runs.
+- **Very large numbers:** a chart, a box and a table no longer fail on a whole number of more than 64 bits.
+- **Upgrading:** a type checker knows a widget by `isinstance(widget, Table)`, no longer by `widget.type == "table"`.
 - **Secrets stay hidden:** an error of `HttpAgent` no longer shows the query of the agent's address, nor a token or a password of a header when the agent repeats it.
 
 ## Version 0.3.0

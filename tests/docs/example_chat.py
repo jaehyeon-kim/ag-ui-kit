@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from ag_ui_kit import Button, ChatSession, HttpAgent, Interaction
+from ag_ui_kit import Button, ChatSession, HttpAgent, Interaction, Table
 from ag_ui_kit.client.items import ApprovalItem, Item, ToolItem
 
 
@@ -77,4 +77,4 @@ def rows(item: Item) -> list[list[Any]]:
         list[list[Any]]: The rows of the table.
     """
     assert item.card is not None
-    return next(w.rows for w in item.card.widgets if w.type == "table")
+    return next(w.rows for w in item.card.widgets if isinstance(w, Table))

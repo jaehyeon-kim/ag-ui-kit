@@ -191,8 +191,9 @@ Usage: ag-ui-kit widgets [OPTIONS] [[NAME]]
 
  List the widgets of a card, or show NAME with its fields and an example.
 
- The example is a valid payload as JSON, and the Python code that
- builds it. With --json, the list holds the fields of every widget,
+ The fields of what a field holds, such as the options of a list,
+ follow. The example is a valid payload as JSON, and the Python code
+ that builds it. With --json, the list holds the fields of every widget,
  and NAME gives its example.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────╮

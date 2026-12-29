@@ -10,12 +10,15 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit
+
+from pydantic import ValidationError
 
 from ag_ui_kit.client.a2ui_values import (
     InterfaceError,
@@ -30,8 +33,10 @@ from ag_ui_kit.client.a2ui_values import (
     path_of,
     write,
 )
+from ag_ui_kit.client.catalog import CATALOG_ID, ROOT, Catalog, child_field, child_lists
 from ag_ui_kit.client.json_text import is_too_deep, load_json
 from ag_ui_kit.client.labels import Labels, fill, tool_label
+from ag_ui_kit.client.media import check_hosts
 from ag_ui_kit.client.patterns import PatternError, matches
 from ag_ui_kit.config import (
     MAX_COMPONENTS,
@@ -42,31 +47,52 @@ from ag_ui_kit.config import (
 )
 from ag_ui_kit.models import (
     Actions,
+    Audio,
     BarChart,
     Box,
     Button,
     Card,
     Chart,
+    Checkbox,
+    Collapsible,
+    Columns,
     DateInput,
     Divider,
     Field,
     Fields,
+    Gallery,
+    GaugeChart,
     Header,
+    HeatmapChart,
     Image,
     Input,
     LineChart,
+    Links,
     Markdown,
     NumberInput,
     Option,
     PasswordInput,
     PieChart,
+    Point,
+    PointSeries,
+    RadarChart,
+    ScatterChart,
     Section,
     Select,
     Series,
+    Slider,
+    Tab,
     Table,
+    Tabs,
     Text,
     TimeInput,
+    Video,
 )
+from ag_ui_kit.models.base import Group
+from ag_ui_kit.models.card import MOST_LEVELS
+
+if TYPE_CHECKING:
+    from ag_ui_kit.models.base import Model
 
 ACTIVITY = "a2ui-surface"
 """The type of the activities that hold an interface, as AG-UI's own middleware names it."""
@@ -86,14 +112,19 @@ Show an interactive interface to the user, such as a form, a table or a chart, i
 `components` is a flat list. Each entry has a unique `id`, a `component` with its type, and the
 properties of the type beside them. One entry has the id "root". Refer to children by id.
 
-Types: Column, Row, List and Card (`children`: ids, or `child`: one id), Text (`text`,
-`variant`: h1 to h5, body or caption), Divider, Button (`child`: id of a Text, `variant`:
-primary, `action`: {"event": {"name": "...", "context": {...}}}), TextField (`label`, `value`,
-`variant`: shortText, longText, number or obscured), CheckBox (`label`, `value`), ChoicePicker
-(`label`, `value`, `options`: [{"label", "value"}], `variant`: mutuallyExclusive or
-multipleSelection), Slider (`label`, `value`, `min`, `max`), DateTimeInput (`label`, `value`,
-`enableDate`, `enableTime`), Table (`columns`: [{"key", "label"}], `rows`: a list of objects),
-BarChart, LineChart and PieChart (`title`, `unit`, `data`: [{"label", "value"}]).
+Types: Column, Row, List and Card (`children`: ids, or `child`: one id), Tabs (`tabs`:
+[{"title", "child"}]), Modal (`trigger`: id of a Text, `content`: id of a part that the user
+opens), Text (`text`, `variant`: h1 to h5, body or caption), Divider, Image (`url`,
+`description`), Video and AudioPlayer (`url`, `description`), Button (`child`: id of a Text,
+`variant`: primary, `action`: {"event": {"name": "...", "context": {...}}}), TextField (`label`,
+`value`, `variant`: shortText, longText, number or obscured), CheckBox (`label`, `value`),
+ChoicePicker (`label`, `value`, `options`: [{"label", "value"}], `variant`: mutuallyExclusive or
+multipleSelection, `filterable`), Slider (`label`, `value`, `min`, `max`, `steps`),
+DateTimeInput (`label`, `value`, `enableDate`, `enableTime`), Table (`columns`: [{"key",
+"label"}], `rows`: a list of objects), BarChart, LineChart, AreaChart, PieChart, DonutChart,
+RadarChart, HeatmapChart and ScatterChart (`title`, `unit`, `data`: a list of objects, whose
+first key names the point and whose others hold numbers), GaugeChart (`title`, `unit`, `value`,
+`min`, `max`).
 
 {"@path": "/name"} in place of a value reads it from `data`, and an input writes there. Bind
 the `value` of every input, and name the same paths in the `context` of the button, or you do
@@ -101,6 +132,12 @@ not get what the user typed. `"@checks": [{"condition": {"@call": "required", "a
 {"value": {"@path": "/name"}}}, "message": "Give a name"}]` checks an input.
 
 A pressed button starts your next run with a message "A2UI user action:" and its event."""
+
+CATALOG_TOOL_DESCRIPTION = """\
+Show an interactive card to the user, with charts, tables, forms and other widgets.
+
+"""
+"""Stands before the catalog in the description of the tool."""
 
 _FAILED = "a2ui_recovery_exhausted"
 _USER_INPUT = "userInput"
@@ -131,7 +168,10 @@ _SKIPPED_KEYS = frozenset(
     ]
 )
 _TABLE_KEYS = frozenset(["columns", "rows", "data", "labels", "series", "categories"])
-_CHART_KEYS = _TABLE_KEYS | {"unit"}
+_CHART_KEYS = _TABLE_KEYS | {"unit", "stacked", "horizontal"}
+_GAUGE_KEYS = frozenset(["value", "min", "max", "unit"])
+_MOST_COLUMNS = 6
+_MOST_PROBLEMS = 10
 _PICTURE_KEY = re.compile(r"(?i)(logo|image|avatar|icon|picture|photo|thumbnail)")
 _NAME_KEYS = ("title", "label", "heading", "name", "caption")
 
@@ -152,6 +192,10 @@ class A2UI:
     picture_hosts: Sequence[str] = ()
     """The servers whose pictures are loaded, such as `images.example.com`. A picture from
     another server is a link, because its address can carry data out of the chat."""
+    catalog: Catalog | None = None
+    """The widgets of ag-ui-kit that the tool offers, in place of the general components of
+    A2UI. Without it, the tool describes those, and an agent that names the catalog of
+    ag-ui-kit in its own interface may use every widget."""
 
     def __post_init__(self) -> None:
         """Check the servers.
@@ -159,13 +203,7 @@ class A2UI:
         Raises:
             ValueError: One is an address and not the name of a server.
         """
-        if isinstance(self.picture_hosts, str):
-            raise ValueError('`picture_hosts` takes a list, such as ["example.com"]')  # noqa: TRY004
-        for host in self.picture_hosts:
-            if not host or "/" in host or ":" in host:
-                raise ValueError(
-                    f"{host!r} is not the name of a server. Write it as example.com"
-                )
+        check_hosts(self.picture_hosts)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -197,6 +235,8 @@ class _Surface:
     """The places in the data of those that are bound to it."""
     problems: dict[str, str] = field(default_factory=dict)
     """What is wrong with an input or a button, by widget, since the last click."""
+    is_used: bool = False
+    """Whether it holds anything that the user gave, which is no mistake of the agent."""
 
     @property
     def is_v1(self) -> bool:
@@ -228,12 +268,17 @@ class _Control:
     """Turns the value of the widget into the one that the agent expects."""
     is_given: bool = False
     """Whether the agent or the user gave it a value."""
+    is_widget: bool = False
+    """Whether it is a widget of the catalog, whose button sends the answers of all boxes."""
     drawn: Any = _MISSING
     """The value that the channel sends back when the user changes nothing."""
 
 
 def new_surface(
-    surface_id: str, components: list[dict[str, Any]], data: dict[str, Any]
+    surface_id: str,
+    components: list[dict[str, Any]],
+    data: dict[str, Any],
+    catalog: Catalog | None = None,
 ) -> list[dict[str, Any]]:
     """Turn the arguments of `render_a2ui` into the changes that make an interface.
 
@@ -241,13 +286,19 @@ def new_surface(
         surface_id: The id of the interface.
         components: The components.
         data: The data behind them.
+        catalog: The widgets that the tool offers, None for the components of A2UI.
 
     Returns:
         The changes.
 
     Raises:
-        InterfaceError: No component has the id "root", or one names a child that is missing.
+        InterfaceError: No component has the id "root", one names a child that is missing, or
+            the components of a catalog do not fit together.
     """
+    if catalog is not None:
+        if problems := catalog.problems(components, data):
+            raise InterfaceError(_as_sentence(problems))
+        return _changes(surface_id, components, data, "1.0", catalogId=catalog.id)
     ids = {
         component.get("id") for component in components if _is_text(component.get("id"))
     }
@@ -266,14 +317,31 @@ def new_surface(
                 )
     # The two versions write a path in different ways, and models mix them up
     is_v1 = re.search(r'"@(path|call|checks)"', json.dumps(components)) is not None
-    version = "1.0" if is_v1 else "v0.9"
+    return _changes(surface_id, components, data, "1.0" if is_v1 else "v0.9")
+
+
+def _changes(
+    surface_id: str,
+    components: list[dict[str, Any]],
+    data: dict[str, Any],
+    version: str,
+    **settings: str,
+) -> list[dict[str, Any]]:
+    """Write the changes that make an interface."""
     name = {"surfaceId": surface_id}
     changes: list[dict[str, Any]] = [
-        {"createSurface": name},
+        {"createSurface": name | settings},
         {"updateDataModel": name | {"value": data}},
         {"updateComponents": name | {"components": components}},
     ]
     return [{"version": version, **change} for change in changes]
+
+
+def _as_sentence(problems: Sequence[str]) -> str:
+    """Join what is wrong, so that an agent can correct all of it at once."""
+    more = len(problems) - _MOST_PROBLEMS
+    shown = "; ".join(problems[:_MOST_PROBLEMS])
+    return f"{shown}; and {more} more" if more > 0 else shown
 
 
 def drawn_by_call(arguments: dict[str, Any]) -> list[dict[str, Any]]:
@@ -443,6 +511,7 @@ class Interfaces:
             )
         elif is_saved and isinstance(update := operation.get(_USER_INPUT), dict):
             found.typed[str(update.get("id"))] = update.get("value")
+            found.is_used = True
 
     def _add_components(self, surface: _Surface, components: Any) -> None:
         for component in components if isinstance(components, list) else []:
@@ -490,7 +559,8 @@ class Interfaces:
             The card, or None while there is nothing to see.
 
         Raises:
-            InterfaceError: An interface is too deep, or draws too much.
+            InterfaceError: An interface is too deep or draws too much, or a component of
+                the catalog has a mistake.
         """
         if self._is_pressed:
             self._is_pressed = False
@@ -501,6 +571,8 @@ class Interfaces:
         self._controls = {}
         drawing = _Drawing(self._options, self._labels, controls)
         groups = [drawing.surface(surface) for surface in self._surfaces.values()]
+        if drawing.mistakes:
+            raise InterfaceError(_as_sentence(drawing.mistakes))
         widgets = _merged(_divided([group for group in groups if group]))
         self._controls = controls
         card = Card(widgets=widgets)
@@ -530,6 +602,7 @@ class Interfaces:
     def _act(self, widget_id: str, values: dict[str, Any]) -> UserAction | None:
         for surface in self._surfaces.values():
             surface.problems.clear()
+            surface.is_used = True
         for key, value in values.items():
             control = self._controls.get(key)
             if control is None or control.event is not None:
@@ -549,7 +622,7 @@ class Interfaces:
         work = Work()
         if not self._passes(widget_id, pressed, work):
             return None
-        return self._action(pressed, pressed.event, work)
+        return self._action(pressed, pressed.event, work, values)
 
     def _passes(self, widget_id: str, pressed: _Control, work: Work) -> bool:
         """Check the button and the inputs whose values it sends."""
@@ -612,8 +685,26 @@ class Interfaces:
                 return ""
         return ""
 
+    def _answers(
+        self, surface: _Surface, given: dict[str, Any], *, has_secrets: bool
+    ) -> dict[str, Any]:
+        """Return the answer of every box of the catalog, by the id of its component."""
+        found: dict[str, Any] = {}
+        for key, control in self._controls.items():
+            if not control.is_widget or control.surface is not surface:
+                continue
+            if key in given and control.event is None:
+                name = "/".join([control.component["id"], *control.scope.path])
+                is_empty = key in surface.secret_ids and not has_secrets
+                found[name] = "" if is_empty else given[key]
+        return found
+
     def _action(
-        self, pressed: _Control, event: dict[str, Any], work: Work
+        self,
+        pressed: _Control,
+        event: dict[str, Any],
+        work: Work,
+        given_values: dict[str, Any],
     ) -> UserAction:
         """Write the message about a pressed button."""
         surface = pressed.surface
@@ -625,13 +716,17 @@ class Interfaces:
         context = given if isinstance(given, dict) else {}
         timestamp = datetime.now(UTC).isoformat(timespec="seconds")
 
-        def written(data: Any) -> str:
+        def written(data: Any, *, has_secrets: bool) -> str:
             values = Values(data, is_v1=surface.is_v1, work=work)
+            answers: dict[str, Any] = {}
+            if pressed.is_widget:
+                answers = self._answers(surface, given_values, has_secrets=has_secrets)
             action: dict[str, Any] = {
                 "name": event["name"],
                 "surfaceId": surface.id,
                 "sourceComponentId": pressed.component["id"],
-                "context": {
+                "context": answers
+                | {
                     key: _or_none(values, value, pressed.scope)
                     for key, value in context.items()
                 },
@@ -643,7 +738,9 @@ class Interfaces:
             return ACTION_PREFIX + json.dumps(action, ensure_ascii=False)
 
         return UserAction(
-            text=text, content=written(surface.data), kept=written(public)
+            text=text,
+            content=written(surface.data, has_secrets=True),
+            kept=written(public, has_secrets=False),
         )
 
 
@@ -679,6 +776,10 @@ class _Drawing:
         self._controls = controls
         self._work = Work()
         self._parts = 0
+        self.mistakes: list[str] = []
+        """What is wrong with the components of the catalog, for the agent."""
+        # A card holds three levels, and what lies deeper is drawn without a container
+        self._level = 1
         self._seen: set[tuple[str, Path]] = set()
         self._surface: _Surface
         self._values: Values
@@ -705,6 +806,9 @@ class _Drawing:
         if depth > MAX_SURFACE_DEPTH:
             raise InterfaceError("the interface is nested too deep")
         self._count()
+        catalog = self._catalog_of(component)
+        if catalog is not None:
+            return self._widget(catalog, component, scope, depth)
         kind = component["component"]
         draw = _KNOWN.get(kind)
         if draw is None:
@@ -717,7 +821,241 @@ class _Drawing:
     def _value(self, component: dict[str, Any], key: str, scope: Scope) -> Any:
         return _or_none(self._values, component.get(key), scope)
 
+    # Components of the catalog of ag-ui-kit
+
+    def _catalog_of(self, component: dict[str, Any]) -> Catalog | None:
+        """Return the catalog of a component when it is one with widgets."""
+        name = component.get("@catalogId", self._surface.created.get("catalogId"))
+        catalog = self._options.catalog
+        if catalog is not None and name == catalog.id:
+            return catalog
+        return _ALL_WIDGETS if catalog is None and name == CATALOG_ID else None
+
+    def _mistake(
+        self,
+        component: dict[str, Any],
+        place: str,
+        expected: str,
+        given: Any = _MISSING,
+    ) -> None:
+        """Remember what an agent has to correct: the place, what it takes and what it has."""
+        name = f"{component['id'][:80]!r} ({component['component'][:80]})"
+        text = f"{name}, field {place[:80]}: {expected}"
+        if given is not _MISSING:
+            written = as_words(given) if given is not None else "null"
+            text += f", not {written[:80]!r}"
+        self.mistakes.append(text)
+
+    def _widget(
+        self, catalog: Catalog, component: dict[str, Any], scope: Scope, depth: int
+    ) -> list[Any]:
+        """Draw a widget from the fields that the agent wrote."""
+        name = component["component"]
+        if name == ROOT:
+            if component["id"] != "root":
+                self._mistake(
+                    component, "component", 'only the entry with the id "root" is one'
+                )
+                return []
+            (widgets,) = self._held(catalog, component, scope, depth) or [[]]
+            return widgets
+        kind = catalog.find(name)
+        if kind is None:
+            names = ", ".join(catalog.names())
+            self._mistake(component, "component", f"expected one of {names}", name)
+            return []
+        is_level = issubclass(kind, Group) and kind.is_level
+        if is_level and self._level >= MOST_LEVELS:
+            reason = (
+                "is inside two other containers, and a card has no room for a third"
+            )
+            self._mistake(component, "component", reason)
+            return []
+        fields, waiting = self._values_of(component, scope)
+        if issubclass(kind, Group):
+            with self._inside(is_level):
+                held = self._held(catalog, component, scope, depth)
+            if held is None:
+                return []
+            fields |= _with_children(name, component, held)
+        control = self._control_of(kind, component, scope, fields)
+        widget = self._built(catalog, kind, component, fields, waiting)
+        if widget is None:
+            return []
+        self._count_words(fields)
+        if control is not None and isinstance(widget, Box):
+            return self._box(widget, getattr(widget, "value", None))
+        return self._allowed(component, widget)
+
+    def _held(
+        self, catalog: Catalog, component: dict[str, Any], scope: Scope, depth: int
+    ) -> list[list[Any]] | None:
+        """Draw the children, one list for each group, or return None after a mistake."""
+        allowed = catalog.children(component["component"])
+        place = child_field(component["component"])
+        groups: list[list[Any]] = []
+        for group in child_lists(component):
+            if not isinstance(group, list | dict):
+                given = "nothing" if group is None else group
+                self._mistake(component, place, "expected a list of ids", given)
+                return None
+            widgets: list[Any] = []
+            for name, inner in self._children(group, scope):
+                child = self._surface.components.get(name) if _is_text(name) else None
+                kind = child["component"] if child else ""
+                if (
+                    child
+                    and self._catalog_of(child) is catalog
+                    and catalog.find(kind)
+                    and kind not in allowed
+                ):
+                    names = ", ".join(allowed)
+                    self._mistake(
+                        component, place, f"holds only {names}", f"{name}: {kind}"
+                    )
+                    continue
+                widgets += self._draw(name, inner, depth + 1)
+            groups.append(widgets)
+        return groups
+
+    def _values_of(
+        self, component: dict[str, Any], scope: Scope
+    ) -> tuple[dict[str, Any], set[str]]:
+        """Work out the fields, and name those whose data has not come yet."""
+        fields: dict[str, Any] = {}
+        waiting: set[str] = set()
+        held = child_field(component["component"])
+        for key, raw in component.items():
+            if key in ("id", "component", held) or key.startswith("@"):
+                continue
+            if key == "action" and component["component"] == "Button":
+                continue
+            try:
+                value = self._values.value(raw, scope)
+            except (UnknownFunctionError, PatternError) as error:
+                self._mistake(component, key, str(error))
+                continue
+            if value is None and raw is not None:
+                waiting.add(key)
+            else:
+                fields[key] = value
+        return fields, waiting
+
+    def _control_of(
+        self,
+        kind: type[Model],
+        component: dict[str, Any],
+        scope: Scope,
+        fields: dict[str, Any],
+    ) -> _Control | None:
+        """Prepare a button or a box: its id, its event and what the user gave."""
+        if not issubclass(kind, Button | Box):
+            return None
+        label = as_words(fields.get("label"))[:_MAX_ID]
+        control = _Control(self._surface, component, scope, label=label, is_widget=True)
+        fields["id"] = widget_id = self._add(control)
+        if issubclass(kind, Button):
+            action = component.get("action", {"event": {"name": component["id"]}})
+            event = action.get("event") if isinstance(action, dict) else None
+            if not isinstance(event, dict) or not isinstance(event.get("name"), str):
+                expected = 'expected {"event": {"name": ...}}'
+                self._mistake(component, "action", expected, action)
+            control.event = event if isinstance(event, dict) else {"name": ""}
+            return control
+        if issubclass(kind, PasswordInput):
+            self._surface.secret_ids.add(widget_id)
+            return control
+        control.path = self._values.binding(component.get("value"), scope)
+        if control.path is None and widget_id in self._surface.typed:
+            fields["value"] = self._surface.typed[widget_id]
+        control.is_given = fields.get("value") is not None
+        return control
+
+    def _built(
+        self,
+        catalog: Catalog,
+        kind: type[Model],
+        component: dict[str, Any],
+        fields: dict[str, Any],
+        waiting: set[str],
+    ) -> Any:
+        """Build a widget, or say what is wrong with its fields and return None."""
+        given = {key: value for key, value in fields.items() if key != "type"}
+        try:
+            return kind.model_validate(given)
+        except ValidationError as error:
+            mistakes = error.errors(include_url=False)
+        if self._surface.is_used and "value" in given:
+            # The user can leave a box with something that no card starts with
+            del given["value"]
+            return self._built(catalog, kind, component, given, waiting)
+        for mistake in mistakes:
+            # A class of a widget is a part of the place, and says nothing to an agent
+            place = [str(p) for p in mistake["loc"] if not str(p).startswith("(")]
+            if place and place[0] in waiting:
+                continue
+            expected = mistake["msg"].removeprefix("Value error, ")
+            if mistake["type"] == "extra_forbidden":
+                takes = ", ".join(catalog.fields(component["component"]))
+                expected = f"there is no such field. It takes {takes}"
+                self._mistake(component, ".".join(place), expected)
+            elif mistake["type"] == "missing":
+                self._mistake(component, ".".join(place), "is missing")
+            elif not place:
+                self._mistake(component, "(all)", expected)
+            else:
+                self._mistake(component, ".".join(place), expected, mistake["input"])
+        return None
+
+    def _count_words(self, value: Any) -> None:
+        """Count what a widget shows, as the values of A2UI's own components are."""
+        if isinstance(value, dict):
+            value = list(value.values())
+        if isinstance(value, list):
+            self._work.count(len(value))
+            for entry in value:
+                self._count_words(entry)
+        elif isinstance(value, str):
+            self._work.count(len(value))
+
+    def _allowed(self, component: dict[str, Any], widget: Any) -> list[Any]:
+        """Put a link in the place of a picture, a film or a sound of any other server."""
+        if isinstance(widget, Links):
+            for number, link in enumerate(widget.items):
+                if not web_address(link.url):
+                    place = f"items.{number}.url"
+                    self._mistake(
+                        component, place, "is no address of a web page", link.url
+                    )
+            return [widget]
+        if isinstance(widget, Image | Gallery):
+            pictures = widget.images if isinstance(widget, Gallery) else [widget]
+            if all(self._may_load(one.url, is_picture=True) for one in pictures):
+                return [widget]
+            return [w for one in pictures for w in _link(one.alt, web_address(one.url))]
+        if isinstance(widget, Video | Audio) and not self._may_load(widget.url):
+            return _link(widget.title, web_address(widget.url))
+        return [widget]
+
+    def _may_load(self, url: str, *, is_picture: bool = False) -> bool:
+        """Tell whether a browser may ask for an address without a click."""
+        if is_picture and _PICTURE_DATA.fullmatch(url):
+            return True
+        address = web_address(url)
+        return (
+            bool(address) and urlsplit(address).hostname in self._options.picture_hosts
+        )
+
     # Components that hold others
+
+    @contextmanager
+    def _inside(self, is_container: bool = True) -> Iterator[None]:
+        """Draw what a container holds, one level deeper in the card."""
+        self._level += is_container
+        try:
+            yield
+        finally:
+            self._level -= is_container
 
     def _children(self, value: Any, scope: Scope) -> list[tuple[Any, Scope]]:
         """List the children, one for each entry of the data with a template."""
@@ -785,8 +1123,36 @@ class _Drawing:
         return [widget for group in groups for widget in group]
 
     def _row(self, component: dict[str, Any], scope: Scope, depth: int) -> list[Any]:
-        groups = self._groups(component, scope, depth)
+        """Draw children beside each other: as one line, as fields or as columns."""
+        value = component.get("children", component.get("child"))
+        children = self._children(value, scope)
+        has_room = self._level < MOST_LEVELS and 1 < len(children) <= _MOST_COLUMNS
+        groups: list[list[Any]] = []
+        weights: list[Any] = []
+        with self._inside(has_room):
+            for name, inner in children:
+                if group := self._draw(name, inner, depth + 1):
+                    groups.append(group)
+                    weights.append(self._surface.components[name].get("weight"))
         widgets = [widget for group in groups for widget in group]
+        line = self._line(groups, widgets)
+        if line is not None:
+            return line
+        if not has_room or len(groups) < 2:
+            return self._joined(component, groups)
+        numbers = [
+            as_number(w) if isinstance(w, int | float) else None for w in weights
+        ]
+        widths = [n for n in numbers if n is not None and n > 0]
+        return [
+            Columns(
+                columns=[_merged(group) for group in groups],
+                widths=widths if len(widths) == len(groups) else None,
+            )
+        ]
+
+    def _line(self, groups: list[list[Any]], widgets: list[Any]) -> list[Any] | None:
+        """Draw a row as one line or as fields, or return None when it takes more."""
         if len(widgets) < 2:
             return widgets
         if all(isinstance(widget, Button | Box | Actions) for widget in widgets):
@@ -803,7 +1169,7 @@ class _Drawing:
         if pairs and all(pairs):
             return [Fields(fields=[pair for pair in pairs if pair is not None])]
         if not all(_words_of(widget) for widget in widgets):
-            return self._joined(component, groups)
+            return None
         first, rest = widgets[0], widgets[1:]
         if all(isinstance(widget, Header) for widget in widgets):
             return [Header(text=" ".join(widget.text for widget in widgets))]
@@ -819,23 +1185,42 @@ class _Drawing:
         # The address of a link takes no room in the line
         if len(re.sub(r"\]\([^)]*\)", "]", text)) <= _MAX_LINE:
             return [Markdown(text=text)]
-        return self._joined(component, groups)
+        return None
 
     def _tabs(self, component: dict[str, Any], scope: Scope, depth: int) -> list[Any]:
-        """Draw every tab below its title, so that nothing is hidden."""
-        widgets: list[Any] = []
+        """Draw tabs, or each of them below its title where the card is too deep for them."""
+        has_room = self._level < MOST_LEVELS
+        drawn: list[tuple[str, list[Any]]] = []
         tabs = component.get("tabs")
-        for tab in tabs if isinstance(tabs, list) else []:
-            if isinstance(tab, dict):
-                title = self._values.text(tab.get("title"), scope)
-                inner = self._draw(tab.get("child"), scope, depth + 1)
-                widgets += [Section(title=title), *inner] if title else inner
+        with self._inside(has_room):
+            for tab in tabs if isinstance(tabs, list) else []:
+                if isinstance(tab, dict):
+                    title = _plain(self._values.text(tab.get("title"), scope)).strip()
+                    inner = self._draw(tab.get("child"), scope, depth + 1)
+                    if title or inner:
+                        drawn.append((title, _merged(inner)))
+        if has_room and len(drawn) > 1:
+            return [
+                Tabs(
+                    tabs=[
+                        Tab(label=title or str(number), widgets=inner)
+                        for number, (title, inner) in enumerate(drawn, start=1)
+                    ]
+                )
+            ]
+        widgets: list[Any] = []
+        for title, inner in drawn:
+            widgets += [Section(title=title), *inner] if title else inner
         return widgets
 
     def _modal(self, component: dict[str, Any], scope: Scope, depth: int) -> list[Any]:
-        """Draw what a window would show, below the words of its button."""
+        """Draw what a window would show as a part that opens below its button's words."""
         title = self._words(component.get("trigger"), scope, depth + 1)
-        inner = self._draw(component.get("content"), scope, depth + 1)
+        has_room = bool(title) and self._level < MOST_LEVELS
+        with self._inside(has_room):
+            inner = self._draw(component.get("content"), scope, depth + 1)
+        if has_room and inner:
+            return [Collapsible(title=title, widgets=_merged(inner))]
         return [Section(title=title), *inner] if title and inner else inner
 
     # Components that show something
@@ -891,12 +1276,16 @@ class _Drawing:
         return _link(alt, address)
 
     def _media(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
-        """Draw a link to a film or a sound, which plays outside the chat."""
+        """Draw a film or a sound, or a link to it when its server is not a named one."""
         url = web_address(self._text(component, "url", scope).strip())
         label = self._text(component, "description", scope) or self._spoken(
             component, scope
         )
-        return _link(label or urlsplit(url).path.rpartition("/")[2] or url, url)
+        label = label or urlsplit(url).path.rpartition("/")[2] or url
+        if not url or urlsplit(url).hostname not in self._options.picture_hosts:
+            return _link(label, url)
+        player = Video if component["component"] == "Video" else Audio
+        return [player(url=url, title=_plain(label))]
 
     def _spoken(self, component: dict[str, Any], scope: Scope) -> str:
         """Return the label of a component for a screen reader."""
@@ -997,8 +1386,12 @@ class _Drawing:
             )
             widget_id = self._add(control, part)
             is_primary = component.get("variant") == "primary"
+            # `act` checks the boxes whose values this button sends, and no others
             button = Button(
-                id=widget_id, label=label, style="primary" if is_primary else "default"
+                id=widget_id,
+                label=label,
+                style="primary" if is_primary else "default",
+                checks=False,
             )
             return self._with_problem(widget_id, button)
         call = action.get("functionCall") if isinstance(action, dict) else None
@@ -1049,10 +1442,26 @@ class _Drawing:
             return number if most is None else min(number, most)
 
         widget_id, label, value = self._field(component, scope, read=read)
-        if least is not None and most is not None:
-            label = f"{label} ({as_words(least)} … {as_words(most)})"
-        box = NumberInput(id=widget_id, label=label, value=as_number(value))
-        return self._box(box, box.value)
+        start = 0 if least is None else least
+        end = 100 if most is None else most
+        if start >= end:
+            number = NumberInput(id=widget_id, label=label, value=as_number(value))
+            return self._box(number, number.value)
+        steps = as_number(self._value(component, "steps", scope))
+        # Without steps, a short way still has a hundred places or more
+        step = (end - start) / steps if steps and steps > 0 else 1
+        if not steps and end - start < 5:
+            step = 0.01
+        given = as_number(value)
+        slider = Slider(
+            id=widget_id,
+            label=label,
+            min=start,
+            max=end,
+            step=int(step) if step == int(step) else step,
+            value=None if given is None else min(max(given, start), end),
+        )
+        return self._box(slider, slider.value)
 
     def _date(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
         has_time = component.get("enableTime") is True
@@ -1072,15 +1481,8 @@ class _Drawing:
         return self._box(box, box.value)
 
     def _check_box(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
-        """Draw a list with one option, which the user picks or not."""
         widget_id, label, value = self._field(component, scope, read=bool)
-        box = Select(
-            id=widget_id,
-            label="",
-            options=[Option(label=label, value="true")],
-            multiple=True,
-            value=["true"] if is_true(value) else [],
-        )
+        box = Checkbox(id=widget_id, label=label, value=is_true(value))
         return self._box(box, box.value)
 
     def _choice(self, component: dict[str, Any], scope: Scope, _: int) -> list[Any]:
@@ -1113,6 +1515,8 @@ class _Drawing:
             options=[Option(label=text, value=key) for key, text in options.items()],
             multiple=is_multiple,
             value=chosen if is_multiple else next(iter(chosen), None),
+            look="list" if component.get("displayStyle") == "checkbox" else None,
+            search=component.get("filterable") is True,
         )
         return self._box(choice, choice.value)
 
@@ -1127,13 +1531,17 @@ class _Drawing:
             (text for key in _NAME_KEYS if (text := self._text(component, key, scope))),
             "",
         )
-        table = self._table(component, scope, name)
+        table = self._gauge(component, scope, name) or self._table(
+            component, scope, name
+        )
         widgets: list[Any] = []
         if table is not None:
             widgets.append(table)
         elif name:
             widgets.append(Section(title=_plain(name)))
         drawn = _CHART_KEYS if isinstance(table, Chart) else _TABLE_KEYS
+        if isinstance(table, GaugeChart):
+            drawn = _GAUGE_KEYS
         fields: list[Field] = []
         buttons: list[Any] = []
         used = {next((k for k in _NAME_KEYS if component.get(k)), "")}
@@ -1193,6 +1601,27 @@ class _Drawing:
             _is_text(name) and name in self._surface.components for name in names
         )
 
+    def _gauge(
+        self, component: dict[str, Any], scope: Scope, name: str
+    ) -> GaugeChart | None:
+        """Read a gauge, which has one number in place of rows."""
+        value = as_number(self._value(component, "value", scope))
+        if "gauge" not in component["component"].lower() or value is None:
+            return None
+        least = as_number(self._value(component, "min", scope))
+        most = as_number(self._value(component, "max", scope))
+        start, end = 0 if least is None else least, 100 if most is None else most
+        if start >= end:
+            return None
+        return GaugeChart(
+            title=_plain(name) or None,
+            value=value,
+            min=start,
+            max=end,
+            unit=_plain(self._text(component, "unit", scope)) or None,
+            text=self._spoken(component, scope) or None,
+        )
+
     def _table(
         self, component: dict[str, Any], scope: Scope, name: str
     ) -> Table | Chart | None:
@@ -1209,7 +1638,7 @@ class _Drawing:
             return None
         self._count(len(rows))
         table = self._as_table(rows, columns, _plain(name) or None)
-        if "chart" not in kind and "graph" not in kind:
+        if not any(word in kind for word in ("chart", "graph", "heatmap")):
             return table
         numbers = [n for n in range(len(table.columns)) if table.is_numeric(n)]
         if not numbers:
@@ -1220,6 +1649,8 @@ class _Drawing:
             numbers,
             unit=_plain(self._text(component, "unit", scope)) or None,
             text=self._spoken(component, scope) or None,
+            is_stacked=is_true(self._value(component, "stacked", scope)),
+            is_lying=is_true(self._value(component, "horizontal", scope)),
         )
 
 
@@ -1245,6 +1676,26 @@ _KNOWN: dict[str, Callable[[_Drawing, dict[str, Any], Scope, int], list[Any]]] =
     "CheckBox": _Drawing._check_box,
     "ChoicePicker": _Drawing._choice,
 }
+
+
+_ALL_WIDGETS = Catalog()
+
+
+def _with_children(
+    name: str, component: dict[str, Any], held: list[list[Any]]
+) -> dict[str, Any]:
+    """Return the field of a container with the widgets in the place of their ids."""
+    place = child_field(name)
+    if name == "Columns":
+        return {place: held}
+    if name == "Tabs":
+        return {
+            place: [
+                {**tab, "widgets": widgets}
+                for tab, widgets in zip(component[place], held, strict=True)
+            ]
+        }
+    return {place: held[0]}
 
 
 def _is_text(value: Any) -> bool:
@@ -1436,30 +1887,61 @@ def _as_table(rows: list[Any], columns: Any, caption: str | None) -> Table:
 
 
 def _as_chart(
-    kind: str, table: Table, numbers: list[int], *, unit: str | None, text: str | None
-) -> Chart:
+    kind: str,
+    table: Table,
+    numbers: list[int],
+    *,
+    unit: str | None,
+    text: str | None,
+    is_stacked: bool,
+    is_lying: bool,
+) -> Chart | Table:
     """Draw the rows as the chart that the name of a component asks for.
 
     The first column names the points, and each column of numbers is a series. A pie shows the
-    first of them.
+    first of them, and a scatter chart sets the second against the first.
     """
+    shared: dict[str, Any] = {"title": table.caption, "unit": unit, "text": text}
+    if "scatter" in kind or "bubble" in kind:
+        return _as_points(table, numbers, shared) or table
     labels = [as_words(row[0]) for row in table.rows]
     rows: list[Any] = [[row[n] for row in table.rows] for n in numbers]
-    shared: dict[str, Any] = {
-        "title": table.caption,
-        "unit": unit,
-        "text": text,
-        "labels": labels,
-    }
+    if "heatmap" in kind:
+        return HeatmapChart(
+            **shared,
+            columns=[table.columns[n] for n in numbers],
+            rows=labels,
+            values=[[as_number(row[n]) for n in numbers] for row in table.rows],
+        )
+    shared["labels"] = labels
     if "pie" in kind or "donut" in kind or "doughnut" in kind:
-        return PieChart(**shared, values=rows[0])
-    series = [
+        return PieChart(**shared, values=rows[0], ring="pie" not in kind)
+    shared["series"] = [
         Series(name=table.columns[n], values=values)
         for n, values in zip(numbers, rows, strict=True)
     ]
+    if "radar" in kind and len(labels) > 2:
+        return RadarChart(**shared)
     if "line" in kind or "area" in kind:
-        return LineChart(**shared, series=series)
-    return BarChart(**shared, series=series)
+        return LineChart(**shared, stacked=is_stacked, area="area" in kind)
+    return BarChart(**shared, stacked=is_stacked, horizontal=is_lying)
+
+
+def _as_points(
+    table: Table, numbers: list[int], shared: dict[str, Any]
+) -> ScatterChart | None:
+    """Set two columns of numbers against each other."""
+    if len(numbers) < 2:
+        return None
+    x, y = numbers[:2]
+    pairs = [(as_number(row[x]), as_number(row[y])) for row in table.rows]
+    points = [Point(x=a, y=b) for a, b in pairs if a is not None and b is not None]
+    return ScatterChart(
+        **shared,
+        x_label=table.columns[x],
+        y_label=table.columns[y],
+        series=[PointSeries(name=table.columns[y], points=points)],
+    )
 
 
 def _as_cell(value: Any) -> Any:

@@ -179,6 +179,8 @@ The image starts [`ag-ui-kit serve`](../cli.md). Each of its options has a varia
 
 [`web.Colors`](../api.md#ag_ui_kit.web.Colors) lists the roles of the colours. A logo from a file needs a volume that puts it into the container.
 
+The image holds the package latex2mathml, which draws formulas, with its MIT licence in `/usr/share/doc/ag-ui-kit/LICENSES.md`. It does not hold textual-image, because it has no terminal chat.
+
 `/health` answers without a login and says only that the chat runs. Docker asks it to tell whether the container is healthy.
 
 ## Keep and Remove Conversations

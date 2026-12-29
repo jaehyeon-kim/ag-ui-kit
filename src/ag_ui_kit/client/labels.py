@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 
 from ag_ui_kit.client.items import ReasoningItem, SubagentItem, ToolGroup
+from ag_ui_kit.models import Problem
 
 TOOL_STATUS = {
     "running": "running",
@@ -201,6 +202,56 @@ class Labels:
     value_no_number: str = "{field} takes a number, not {value}"
     value_no_json: str = "{field} takes JSON such as {example}, not {value}"
     value_invalid: str = "{field} is not valid"
+    value_low: str = "{field} must be {limit} or more"
+    value_high: str = "{field} must be {limit} or less"
+    value_early: str = "{field} must be {limit} or later"
+    value_late: str = "{field} must be {limit} or earlier"
+    value_step: str = "{field} goes up in steps of {limit}"
+    value_order: str = "{field} ends before it starts"
+
+    # The widgets of a card
+    required: str = "required"
+    """Stands beside the label of a box that has to be filled in."""
+    range_start: str = "From"
+    range_end: str = "To"
+    limits: str = "{min} to {max}"
+    """Stands in the empty number box that the terminal draws for a slider."""
+    search: str = "Search"
+    no_match: str = "Nothing found"
+    stars: str = "{count} of {max}"
+    """The name of each star of a rating, for a screen reader."""
+    task_waiting: str = "waiting"
+    task_running: str = "running"
+    task_done: str = "done"
+    task_failed: str = "failed"
+    task_skipped: str = "skipped"
+    tasks_done: str = "{done} of {count} done"
+    alert_info: str = "Note"
+    """The four names of the sign of an alert, for a screen reader."""
+    alert_success: str = "Success"
+    alert_warning: str = "Warning"
+    alert_danger: str = "Error"
+    rise: str = "up"
+    """Reads the sign of a change aloud, as `fall` does."""
+    fall: str = "down"
+    trend: str = "Trend: {values}"
+    chart: str = "Chart"
+    """The name of a chart without a title and a text, for a screen reader."""
+    more_values: str = "{count} more"
+    """Ends a list of numbers that is too long to show or to read aloud."""
+    diagram: str = "Diagram"
+    map: str = "Map"
+    video: str = "Video"
+    audio: str = "Sound"
+    larger: str = "Show {name} larger"
+    smaller: str = "Close the large picture"
+    new_tab: str = "opens in a new tab"
+    rows_shown: str = "{first} to {last} of {count}"
+    """Stands below a table with pages."""
+    earlier_rows: str = "Earlier rows"
+    later_rows: str = "Later rows"
+    not_shown: str = "This chat cannot show {type}."
+    """Stands in place of a widget that is not known and brings no text."""
 
     # An interface that the agent draws
     interface_building: str = "Drawing"
@@ -298,6 +349,20 @@ class Labels:
         if seconds < 2:
             return self.thought_briefly
         return fill(self.thought, seconds=str(seconds))
+
+    def problem(self, name: str, problem: Problem) -> str:
+        """Return why the answer of a box is not sent.
+
+        Args:
+            name: The label of the box.
+            problem: What is wrong.
+
+        Returns:
+            The line that stands below the box.
+        """
+        text: str = getattr(self, f"value_{problem.kind}")
+        # The label comes last, because an agent may write braces into it
+        return fill(fill(text, limit=problem.limit), field=name)
 
     def tool_group(self, group: ToolGroup) -> str:
         """Return the line for several calls in a row.

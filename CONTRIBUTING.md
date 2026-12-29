@@ -48,9 +48,9 @@ Run the tests of the package in full once before you push or open a pull request
 
 ## Add a Widget
 
-1. Write the model in `src/ag_ui_kit/models.py`, with a description of each field and an example, and add it to `WIDGETS`.
-2. Draw it in `src/ag_ui_kit/web/cards.py` and in `src/ag_ui_kit/terminal/cards.py`.
-3. Test both, with hostile text in each field.
+1. Write the model in the module of its group in `src/ag_ui_kit/models/`, such as `charts.py`, with a description of each field and an `EXAMPLE`. Add it to `Widget` in `card.py`.
+2. Draw it in the module of the same name in `src/ag_ui_kit/web/cards/` and in `src/ag_ui_kit/terminal/cards/`, and add the function to the table `DRAW` of both.
+3. Add its settings to `tests/unit/test_widgets.py`, which puts hostile text in each field in both channels. Test its keyboard and its name for a screen reader in `tests/unit/test_web_widgets.py` and `tests/terminal/test_card_widgets.py`.
 4. Add its picture from a browser to `docs/assets/widgets/`, name the widget in `scripts/skill/SKILL.template.md`, and run `scripts/gen_skill.py` and `scripts/public_api.py`.
 
 ## Add a Channel

@@ -27,6 +27,7 @@ from ag_ui_kit.client import (
     ComponentRegistry,
     ConversationStore,
     FrontendTool,
+    Media,
     NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
@@ -51,6 +52,7 @@ from ag_ui_kit.web.elements import (
     switch,
 )
 from ag_ui_kit.web.files import Files
+from ag_ui_kit.web.headers import ReferrerPolicy
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.inspector import InspectorPanel
 from ag_ui_kit.web.login import log_out, user_of_page
@@ -95,6 +97,7 @@ def run(
     commands: Iterable[Command] = (),
     a2ui: A2UI | None = None,
     apps: Apps | None = None,
+    media: Media | None = None,
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
@@ -151,6 +154,8 @@ def run(
             cannot.
         apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
             them apart. Without it, their text.
+        media: From which server the images of a map come. Without it, a map is a list of
+            its places.
         inspector: Whether to show a button that opens the events, the tools and the
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
@@ -188,6 +193,7 @@ def run(
         "commands": tuple(commands),
         "a2ui": a2ui,
         "apps": apps,
+        "media": media,
         "inspector": inspector,
     }
 
@@ -227,6 +233,7 @@ def run(
                 login_name=user_of_page(),
             )
 
+    app.add_middleware(ReferrerPolicy)
     ui.run(
         page,
         host=host,
@@ -261,6 +268,7 @@ def chat(
     commands: Iterable[Command] = (),
     a2ui: A2UI | None = None,
     apps: Apps | None = None,
+    media: Media | None = None,
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
@@ -316,6 +324,8 @@ def chat(
             cannot.
         apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
             them apart. Without it, their text.
+        media: From which server the images of a map come. Without it, a map is a list of
+            its places.
         inspector: Whether to show a button that opens the events, the tools and the
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
@@ -360,6 +370,7 @@ def chat(
         commands=commands,
         a2ui=a2ui,
         apps=apps,
+        media=media,
         inspector=inspector,
     )
     if layout not in ("inline", "sidebar", "popup"):
@@ -407,6 +418,7 @@ class _Chat:
             tool_groups=session.tool_groups,
             on_edit=lambda item, text: self._do(session.edit(item.id, text)),
             draw_page=self._draw_page,
+            media=session.media,
         )
         self._delivery = Delivery(session, channel)
         self._title: ui.label | None = None

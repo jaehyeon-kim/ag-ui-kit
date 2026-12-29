@@ -91,6 +91,8 @@ The question "Which orders are late?" now shows the table:
   3 are late.
 ```
 
+[`Columns`](../widgets.md#columns), [`Tabs`](../widgets.md#tabs) and [`Collapsible`](../widgets.md#collapsible) hold widgets of their own. One of them can hold another, and that one holds no third. The boxes in them count as boxes of the card.
+
 ## What a Button Does
 
 A click sends the button's `value` as the user's next message. Without a value, it sends the label.
@@ -125,7 +127,43 @@ async def save_note(interaction, session):
 actions = {"save-note": save_note}
 ```
 
-`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. The answer of a `NumberInput` is a number, and an empty number, date or time is `None`. A `Select` in a card without a button sends its choice at once.
+`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. The answer of a `NumberInput` is a number, and an empty number, date or time is `None`. In a card without a button, a `Select`, a `Checkbox`, a `Rating` and a `Slider` send their answer at once, and a box to type in does not.
+
+A button first checks `required`, `min` and `max` of every box, also in a closed tab. A box with a wrong answer says why, and nothing is sent. Set `checks=False` on a button such as Cancel, which sends without the check.
+
+## Add a Widget of Your Own
+
+A card can hold a widget that ag-ui-kit does not have. Its model is a subclass of `CustomWidget`, with a type that has a point in its name. A function draws it, and `components.widget` registers the function:
+
+```python title="docs/snippets/cards-and-widgets/own_widget.py:widget" hl_lines="1 4 17 20"
+class Shelves(CustomWidget):
+    """The shelves of a warehouse, and which of them are full."""
+
+    type: Literal["shop.shelves"] = "shop.shelves"
+    full: dict[str, bool]
+
+
+cards = ComponentRegistry()
+components = ComponentRegistry()
+
+
+@cards.tool("find_space")
+def space(result):
+    """Draw the shelves that the tool returned."""
+    free = [name for name, is_full in result.items() if not is_full]
+    text = f"Free: {', '.join(free)}"
+    return Card(widgets=[Header(text="Shelves"), Shelves(full=result, text=text)])
+
+
+@components.widget(Shelves)
+def shelves(widget):
+    """Draw one box for each shelf in the browser."""
+    with ui.row():
+        for name, is_full in widget.full.items():
+            ui.badge(f"{name} {'full' if is_full else 'free'}", outline=not is_full)
+```
+
+Pass both registries to the chat, as `cards` and `components`. The card is checked, saved and sent as any other. Each channel has a function of its own, because one draws with NiceGUI and the other returns a Textual widget. A channel without a function shows the `text` of the widget.
 
 ## Check a Card
 

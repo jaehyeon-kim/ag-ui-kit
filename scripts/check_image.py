@@ -333,6 +333,10 @@ def check(project: Project, port: int) -> None:
     expect("the chat of the guide opens", ask(chat).status, lambda s: s == 200)
     user = project.run_in_chat("import os; print(os.getuid())")
     expect("it runs without root", user, lambda text: text == "1000")
+    notice = project.run_in_chat(
+        "print(open('/usr/share/doc/ag-ui-kit/LICENSES.md').read())"
+    )
+    expect("it holds the licence", notice, lambda text: "latex2mathml" in text)
     host = f"http://host.docker.internal:{port}"
     answer = project.run_in_chat(TALK, SHOP)
     expect(

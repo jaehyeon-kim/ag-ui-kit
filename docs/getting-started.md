@@ -18,6 +18,13 @@ pip install "ag-ui-kit[web,terminal]"
 | `ag-ui-kit[mcp]` | the command `mcp`, a server for AI coding assistants |
 | `ag-ui-kit[all]` | all of these |
 
+Two packages serve one feature each, so check their licences before you ship a program with them:
+
+| Extra | Package | What it does | Size | Licence |
+|---|---|---|---|---|
+| `web` | [latex2mathml](https://pypi.org/project/latex2mathml/) | formulas in `Markdown` and in answers | 79 KB | MIT |
+| `terminal` | [textual-image](https://pypi.org/project/textual-image/) | pictures in a terminal that can draw them | 184 KB, and [Pillow](https://pypi.org/project/pillow/) | LGPL 3.0 or later |
+
 ## Choose a Channel
 
 - **Web:** several people use the chat, or it is part of a page with charts and forms.

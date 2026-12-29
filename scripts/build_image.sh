@@ -26,6 +26,6 @@ cp "$root"/examples/{__init__,models}.py "$context/shop/examples/"
 cp "$root"/examples/shop_assistant/{__init__,agent,scripted}.py \
   "$context/shop/examples/shop_assistant/"
 cp "$root/docker/serve_shop.py" "$context/shop/"
-cp "$root/docker/healthcheck.py" "$root/docker/shop-assistant" "$context/"
+cp "$root"/docker/{healthcheck.py,shop-assistant,LICENSES.md} "$context/"
 docker build ${PLATFORM:+--platform "$PLATFORM"} --file "$root/docker/Dockerfile" \
   --tag "$tag" "$context"

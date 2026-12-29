@@ -7,7 +7,7 @@ import typer
 from pydantic import BaseModel, Field
 
 from ag_ui_kit.cli._common import JsonOption, refuse, show, show_document
-from ag_ui_kit.models import WidgetInfo, list_widgets, widget_example
+from ag_ui_kit.models import WidgetField, WidgetInfo, list_widgets, widget_example
 
 # The examples --help prints after the options
 _EPILOG = """
@@ -47,8 +47,9 @@ def _widgets(
 ) -> None:
     """List the widgets of a card, or show NAME with its fields and an example.
 
-    The example is a valid payload as JSON, and the Python code that
-    builds it. With --json, the list holds the fields of every widget,
+    The fields of what a field holds, such as the options of a list,
+    follow. The example is a valid payload as JSON, and the Python code
+    that builds it. With --json, the list holds the fields of every widget,
     and NAME gives its example.
     """
     if name is None:
@@ -69,11 +70,19 @@ def _widgets(
         return
     (widget,) = [widget for widget in list_widgets() if widget.name == name]
     show(f"{widget.name}: {widget.description}\n\nFields:")
-    for field in widget.fields:
+    _show_fields(widget.fields)
+    for part in widget.parts:
+        show(f"\n{part.class_name}: {part.description}")
+        _show_fields(part.fields)
+    show(f"\nJSON:\n{json.dumps(example.payload, indent=2, ensure_ascii=False)}")
+    show(f"\nPython:\n{example.code}")
+
+
+def _show_fields(fields: list[WidgetField]) -> None:
+    """Print one line for each field."""
+    for field in fields:
         kind = " | ".join(field.allowed) or field.type
         default = (
             "required" if field.required else f"default {json.dumps(field.default)}"
         )
         show(f"  {field.name} ({kind}, {default}): {field.description}")
-    show(f"\nJSON:\n{json.dumps(example.payload, indent=2, ensure_ascii=False)}")
-    show(f"\nPython:\n{example.code}")

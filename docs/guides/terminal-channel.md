@@ -67,7 +67,7 @@ A slash at the start of the message box lists the [commands of your application]
 
 ## Draw a Textual Widget
 
-The terminal draws every card. It shows the numbers of a chart as a table. To draw something else, such as a line of bars, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
+The terminal draws every card, also its charts. To draw something else, such as a line of bars, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/terminal-channel/example.py:component"
 components = ComponentRegistry()
@@ -106,7 +106,7 @@ if __name__ == "__main__":
 
 An error in the function is caught, and the card, or else the line of the tool call, takes the widget's place. An error in the `compose` or `render` of the widget itself ends the chat.
 
-A picture in a card appears as its description and its address, because many terminals cannot draw pictures.
+A picture in a card appears as its description and its address. A terminal that knows the graphics protocol of Kitty or Sixel draws it, when `media=Media(picture_hosts=["images.example.com"])` names its server or the card holds it as a `data:` address. A picture of more than 10 MB or 25 million pixels is not loaded.
 
 ## Your Own Style
 

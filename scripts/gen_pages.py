@@ -2,7 +2,8 @@
 
 mkdocs-gen-files runs this file during every build. It writes CLI Reference from the
 `--help` output of each command, and Widgets from the card models. None is kept in the
-repository, so a change to a command or a widget shows up in the next build.
+repository, so a change to a command or a widget shows up in the next build. It also writes
+the widgets as a catalog of A2UI, at the address that its `catalogId` names.
 
 The page builders are plain functions so the tests and the skill's generator can call them.
 """
@@ -12,7 +13,7 @@ import json
 import re
 from unittest import mock
 
-from ag_ui_kit.models import WIDGETS, Card, WidgetInfo, list_widgets, widget_example
+from ag_ui_kit.models import WIDGETS, Card, WidgetField, list_widgets, widget_example
 
 # The address of each page that moved or was removed, and the page that took its place, as a
 # path from the old page's folder. Each old address gets a page that opens the new one.
@@ -97,12 +98,12 @@ def _default(value: object) -> str:
     return json.dumps(value) if isinstance(value, str) else repr(value)
 
 
-def _fields_table(widget: WidgetInfo) -> list[str]:
-    """The table of a widget's fields, or a sentence when it has none."""
-    if not widget.fields:
+def _fields_table(fields: list[WidgetField]) -> list[str]:
+    """The table of the fields, or a sentence when there are none."""
+    if not fields:
         return ["It has no fields."]
     lines = ["| Field | Type | Default | Description |", "|---|---|---|---|"]
-    for field in widget.fields:
+    for field in fields:
         # A | inside a table cell is read as the end of the cell on GitHub
         kind = field.type.replace(" | ", " or ")
         default = "required" if field.required else f"`{_default(field.default)}`"
@@ -135,7 +136,10 @@ def widgets_reference(pictures: bool = False) -> str:
     for widget in list_widgets():
         example = widget_example(widget.name)
         lines += ["", f"## {widget.class_name}", "", widget.description, ""]
-        lines += _fields_table(widget)
+        lines += _fields_table(widget.fields)
+        for part in widget.parts:
+            lines += ["", f"**`{part.class_name}`:** {part.description}", ""]
+            lines += _fields_table(part.fields)
         lines += ["", "```python", example.code, "```", ""]
         payload = json.dumps(example.payload, indent=2)
         lines += ["```json", payload, "```"]
@@ -197,12 +201,27 @@ def terminal_pictures() -> dict[str, str]:
     return pictures
 
 
+def catalog_file() -> dict[str, str]:
+    """
+    Write the widgets as a catalog of A2UI.
+
+    Returns:
+        dict[str, str]: The JSON, by its path in the site.
+    """
+    from ag_ui_kit import Catalog
+
+    catalog = Catalog().as_json()
+    path = catalog["catalogId"].partition("/latest/")[2]
+    return {path: json.dumps(catalog, indent=2) + "\n"}
+
+
 def _write_site_files() -> None:
     """Write the generated pages into the site that MkDocs builds."""
     import mkdocs_gen_files
 
     pages = {"cli.md": cli_reference(), "widgets.md": widgets_reference(pictures=True)}
     pages |= {f"assets/widgets/{k}": svg for k, svg in terminal_pictures().items()}
+    pages |= catalog_file()
     pages |= {f"{old}/index.html": redirect(new) for old, new in MOVED_PAGES.items()}
     for path, content in pages.items():
         with mkdocs_gen_files.open(path, "w") as file:

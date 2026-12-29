@@ -151,17 +151,38 @@ def test_a_code_block_that_still_arrives_is_ended(text: str, end: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("text", "count", "display"),
+    [
+        ("$a_1$ and $b_2$", 2, "inline"),
+        (r"$\frac{a*b}{c*d}$", 1, "inline"),
+        ("$$a_{12} * b_{12} * c$$", 1, "block"),
+        ("$$\na_1\n+ b_2\n$$", 1, "block"),
+        ("| a |\n| - |\n| $a_1$ |", 1, "inline"),
+    ],
+)
+async def test_a_formula_is_drawn(text: str, count: int, display: str) -> None:
+    """The signs of Markdown in it are no emphasis, and nothing is loaded for it."""
+    seen: list[str] = []
+    async with user_simulation(
+        lambda: seen.append(draw_markdown(text).props["innerHTML"])
+    ) as user:
+        await user.open("/")
+    assert seen[0].count(f'<math display="{display}">') == count
+    assert "$" not in seen[0]
+    assert "<em>" not in seen[0]
+
+
+@pytest.mark.parametrize(
     ("text", "shown"),
     [
-        ("$a_1$ and $b_2$", "$a_1$ and $b_2$"),
-        (r"$\frac{a*b}{c*d}$", r"$\frac{a*b}{c*d}$"),
-        ("$$a_{12} * b_{12} * c$$", "$$a_{12} * b_{12} * c$$"),
+        (r"$\let\a=b*c*d$", r"$\let\a=b*c*d$"),
+        (r"$\def\a{b*c*d}$", r"$\def\a{b*c*d}$"),
         ("`$a_1$`", "<code>$a_1$</code>"),
         ("$5 and *late* and $6", "$5 and <em>late</em> and $6"),
     ],
 )
 async def test_a_formula_keeps_its_signs(text: str, shown: str) -> None:
-    """A formula is shown as it was written, and a price does not start one."""
+    """One that cannot be drawn is shown as it was written, and a price starts none."""
     seen: list[str] = []
     async with user_simulation(
         lambda: seen.append(draw_markdown(text).props["innerHTML"])

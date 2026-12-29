@@ -12,6 +12,7 @@
 | `user` | `None` | a function that names the user, who then sees only their own conversations |
 | `attachments` | `None` | the files that a message may have, as [Attachments](attachments.md) shows |
 | `a2ui` | `None` | interfaces that the agent draws, as [Interfaces Made by the Agent](agent-interfaces.md) shows |
+| `media` | `None` | the server for the images of a [`Map`](../widgets.md#map), as `Media(map_tiles=..., map_credit=...)`. Without it, a map is a list of its places |
 | `apps` | `None` | pages that the agent brings along, as [Pages of the Agent](agent-pages.md) shows |
 | `inspector` | `False` | a panel with the events of the agent, as [Inspector](inspector.md) shows |
 | `voice` | `None` | a microphone, and answers read aloud, as [Speak and Listen](#speak-and-listen) shows |
@@ -41,7 +42,7 @@ The page has no login. Put it behind one before other computers can open it, bec
 
 ## Draw a Component
 
-A card has [`BarChart`, `LineChart` and `PieChart`](../widgets.md#barchart). The web channel draws them, and the terminal shows their numbers as a table. For a chart with options of its own, or anything else that no widget shows, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
+A card has [seven charts](../widgets.md#barchart), which both channels draw. For a chart with options of its own, or anything else that no widget shows, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/web-channel/example.py:component"
 components = ComponentRegistry()

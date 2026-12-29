@@ -1,6 +1,7 @@
 """Each example file of a guide runs, and its page shows what it prints or draws."""
 
 import asyncio
+import copy
 import json
 import runpy
 import subprocess
@@ -15,7 +16,8 @@ from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
 
-from ag_ui_kit import A2UI, ChatSession, Interaction, check_stream, web
+from ag_ui_kit import A2UI, ChatSession, Interaction, Labels, check_stream, web
+from ag_ui_kit.client.a2ui import InterfaceError, Interfaces, new_surface
 from ag_ui_kit.client.items import ActivityItem
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
@@ -98,6 +100,8 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
         "docs/snippets/cards-and-widgets/action.py",
         "docs/snippets/conversations/users.py",
         "docs/snippets/agent-interfaces/example.py",
+        "docs/snippets/widget-catalog/example.py",
+        "docs/snippets/cards-and-widgets/own_widget.py",
         "docs/snippets/agent-pages/example.py",
         "docs/snippets/inspector/example.py",
         "docs/snippets/several-agents/headers.py",
@@ -180,6 +184,43 @@ async def test_an_interface_made_by_the_agent():
             Interaction(item_id=form.id, widget_id=send, values=values)
         )
         assert session.items[-1].text.startswith("Thank you.")
+
+
+async def test_a_card_that_the_agent_writes_with_the_catalog():
+    """The slider's answer comes back, and the page shows what a mistake gives."""
+    module = example("widget-catalog")
+    session = ChatSession(module.agent, a2ui=module.interfaces)
+    await session.send("How many packers do we need tomorrow?")
+    (card,) = (item for item in session.items if isinstance(item, ActivityItem))
+    kinds = [widget.type for widget in card.card.widgets]
+    assert kinds == ["header", "bar_chart", "slider", "button"]
+    packers, plan = card.card.widgets[2].id, card.card.widgets[3].id
+    click = Interaction(item_id=card.id, widget_id=plan, values={packers: 4})
+    await session.interact(click)
+    assert session.items[-1].text == "I planned **4 packers** for tomorrow."
+
+    broken = copy.deepcopy(module.COMPONENTS)
+    broken[2]["series"][0]["values"] = [18, "9 min", 7]
+    shown = Interfaces(module.interfaces, Labels())
+    shown.apply(new_surface("shift", broken, module.DATA, module.catalog))
+    with pytest.raises(InterfaceError) as refused:
+        shown.draw()
+    refusal = (SNIPPETS / "widget-catalog" / "refusal.txt").read_text().strip()
+    assert refusal in str(refused.value)
+
+
+async def test_a_widget_of_the_application():
+    """The web draws the shelves, and the terminal shows the text of the widget."""
+    module = example("cards-and-widgets", "own_widget")
+    app = ChatApp(module.agent, cards=module.cards, suggestions=["Where is space?"])
+    (output,) = await screens(app, ["Where is space?"])
+    assert "Free: A2, B1" in output
+    file = SNIPPETS / "cards-and-widgets" / "own_widget.py"
+    async with user_simulation(main_file=file) as user:
+        await user.open("/")
+        await user.should_see("Where is space?", retries=100)
+        user.find("Where is space?").click()
+        await user.should_see("A1 full", retries=100)
 
 
 @pytest.mark.parametrize("name", ["example", "agent"])
@@ -327,6 +368,7 @@ def test_each_output_has_a_run():
         "guides/shared-state.md": 2,
         "guides/terminal-channel.md": 1,
         "guides/test-an-interface.md": 3,
+        "guides/widget-catalog.md": 1,
         "how-it-works.md": 1,
     }
 

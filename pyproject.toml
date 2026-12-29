@@ -68,10 +68,15 @@ web = [
     # Releases before 4.2.0 have published security advisories, among them script
     # injection through the data of ui.echart.
     "nicegui>=4.2.0,<5",
+    # Writes a formula as MathML. MIT, without dependencies.
+    "latex2mathml>=3.81.0,<4",
 ]
 terminal = [
     # 8.2.8 is the release the terminal channel was written against.
     "textual>=8.2.8,<9",
+    # Draws a picture where the terminal can. LGPL, used as it is and not copied. It brings
+    # Pillow. 0.12.0 is the last release for Python 3.11, and later ones need 3.12.
+    "textual-image>=0.12.0,<1",
 ]
 mcp = [
     # `ag-ui-kit mcp` serves its tools with the SDK's MCPServer. The range is desflow's,
@@ -174,9 +179,19 @@ warn_return_any = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-# Only a docs test imports it, and it ships no types.
-module = ["markdown"]
+# Only tests import them, and they ship no types.
+module = ["jsonschema", "markdown"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# NiceGUI brings it to colour code, and it ships no types.
+module = ["pygments.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# scripts/moving_pictures.py was written without the types of Pillow, which textual-image brings
+module = ["PIL.*"]
+follow_imports = "skip"
 
 [tool.importlinter]
 root_package = "ag_ui_kit"

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: report-and-form
+expected_outcome: |
+  cards.py registers a card for the result of shift_report with the figures, a line chart and a form whose button checks its boxes, and a test that passed shows what the button and Cancel do.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,7 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "shift",
+    "catalogId": "https://jaehyeon.me/ag-ui-kit/latest/a2ui/v1/catalog.json"
+  }
+}

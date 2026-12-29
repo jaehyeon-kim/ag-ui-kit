@@ -12,7 +12,7 @@ from textual.containers import VerticalGroup, VerticalScroll
 from textual.content import Content
 from textual.message import Message
 from textual.widget import Widget
-from textual.widgets import Button, Select, Static
+from textual.widgets import Button, Input, Static, TextArea
 from textual.widgets.markdown import MarkdownStream
 
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Interaction
@@ -27,6 +27,7 @@ from ag_ui_kit.client.items import (
     ToolGroup,
     ToolItem,
 )
+from ag_ui_kit.client.kept import Kept
 from ag_ui_kit.client.labels import Labels
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
@@ -36,11 +37,12 @@ from ag_ui_kit.terminal.box import EditBox, MessageBox, file_lines
 from ag_ui_kit.terminal.cards import (
     CardBoxes,
     CardButton,
-    CardSelect,
+    CardControl,
     SafeMarkdown,
     card_values,
     copy_text,
     draw_card,
+    keep_card,
 )
 from ag_ui_kit.terminal.text import content, plain
 
@@ -240,27 +242,40 @@ class ItemView(VerticalGroup):
         self._drawn = look
         self.set_class(getattr(item, "status", "") == "open", "-open")
         self.set_class(getattr(item, "level", "") == "error", "-error")
-        widgets, focused = self._widgets(), self._focused_control()
+        kept, focused = keep_card(self), self._focused_control()
+        widgets = self._widgets(kept)
         async with self.batch():
             await self.remove_children()
             await self.mount_all(widgets)
         if focused is not None:
             self._focus_again(*focused)
 
-    def _focused_control(self) -> tuple[str, int | None] | None:
-        """Tell which control of the card has the focus, and which of its lines."""
+    def _focused_control(self) -> tuple[str, Any] | None:
+        """Tell which control of the card has the focus, and where in it the cursor is."""
         control = self.screen.focused if self.is_attached else None
         if control is None or self not in control.ancestors:
             return None
-        line = control.highlighted if isinstance(control, CardBoxes) else None
-        return _control_id(control), line
+        place: Any = None
+        if isinstance(control, CardBoxes):
+            place = control.highlighted
+        elif isinstance(control, Input):
+            place = control.cursor_position
+        elif isinstance(control, TextArea):
+            place = control.cursor_location
+        return _control_id(control), place
 
-    def _focus_again(self, name: str, line: int | None) -> None:
+    def _focus_again(self, name: str, place: Any) -> None:
         """Go to the same control of the card that took the place of another one."""
         for control in self.query("CardButton, .card-field"):
             if name and _control_id(control) == name:
                 if isinstance(control, CardBoxes):
-                    control.highlighted = line
+                    control.highlighted = place
+                elif isinstance(control, Input):
+                    # The next key would replace a text that is selected
+                    control.select_on_focus = False
+                    control.cursor_position = place
+                elif isinstance(control, TextArea):
+                    control.move_cursor(place)
                 control.focus(scroll_visible=False)
                 return
 
@@ -288,7 +303,8 @@ class ItemView(VerticalGroup):
         """Whether this whole text is on the screen already."""
         return any(m.source == plain(text) for m in self.query(SafeMarkdown))
 
-    def _widgets(self) -> list[Widget]:
+    def _widgets(self, kept: Kept) -> list[Widget]:
+        """Draw the item, with what the user typed into its card before."""
         item, labels = self.item, self.labels
         widgets: list[Widget] = []
         native = self._native()
@@ -308,10 +324,19 @@ class ItemView(VerticalGroup):
         if native is not None:
             widgets.append(native)
             if isinstance(item, ApprovalItem):
-                widgets.append(draw_card(item.controls, labels))
+                widgets.append(self._card(item.controls, kept))
         elif item.card is not None:
-            widgets.append(draw_card(item.card, labels))
+            widgets.append(self._card(item.card, kept))
         return widgets
+
+    def _card(self, card: Card, kept: Kept) -> Widget:
+        return draw_card(
+            card,
+            self.labels,
+            components=self._components,
+            media=self.session.media,
+            before=kept,
+        )
 
     def _native(self) -> Widget | None:
         """Draw an item with the application's own function, if it has one."""
@@ -711,7 +736,12 @@ class TerminalChannel(Channel):
         Returns:
             Widget: One Textual widget that holds the card.
         """
-        return draw_card(card, self.session.labels)
+        return draw_card(
+            card,
+            self.session.labels,
+            components=self.components,
+            media=self.session.media,
+        )
 
     async def post(self, item: Item) -> ItemView:
         """
@@ -814,29 +844,25 @@ class TerminalChannel(Channel):
             self.view.remove_class("-started")
 
     def decode_interaction(
-        self, payload: Button.Pressed | Select.Changed | CardBoxes.Changed
+        self, payload: Button.Pressed | CardControl.Given
     ) -> Interaction:
         """
-        Turn a click on a card's button, or a choice in its list or its check boxes,
-        into an interaction.
+        Turn a click on a card's button, or a choice in a card without one, into an
+        interaction.
 
         Args:
-            payload (Button.Pressed | Select.Changed | CardBoxes.Changed): Textual's
-                message for it, or the one of the check boxes.
+            payload (Button.Pressed | CardControl.Given): Textual's message for the
+                click, or the one of the box.
 
         Returns:
             Interaction: The item, the button or the list with its value, and the values
                 of the card's lists and boxes.
         """
-        widget: CardButton | CardSelect | CardBoxes
+        widget: CardButton | CardControl
         value: Any
-        if isinstance(payload, Select.Changed):
-            assert isinstance(payload.select, CardSelect)
-            widget = payload.select
-            widget_id, value = widget.name or "", payload.value
-        elif isinstance(payload, CardBoxes.Changed):
-            widget = payload.boxes
-            widget_id, value = widget.name or "", widget.chosen
+        if isinstance(payload, CardControl.Given):
+            widget = payload.box
+            widget_id, value = widget.box.id, widget.answer()
         else:
             assert isinstance(payload.button, CardButton)
             widget = payload.button
