@@ -77,10 +77,15 @@ def plan_form(result):
     )
 
 
+async def plan(interaction, session):
+    """Send the day, because a button alone sends only its label."""
+    await session.send(f"Plan the shift of {interaction.values['day']}.")
+
+
 async def test_only_cancel_works_without_a_day():
     """The chat keeps the click on Plan back, so the agent gets no run."""
     agent = ScriptedAgent([call_tool("plan_form", result="shown"), say("OK.")])
-    app = ChatApp(agent, cards=cards)
+    app = ChatApp(agent, cards=cards, actions={"plan": plan})
 
     async with app.run_test() as pilot:
         await app.session.send("Plan the next shift.")
