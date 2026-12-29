@@ -37,7 +37,8 @@ ENV PATH=/opt/ag-ui-kit/bin:$PATH \
     AG_UI_KIT_CONVERSATIONS=/data/conversations.db
 USER chat
 WORKDIR /home/chat
-VOLUME /data
+# Without VOLUME, because each container of the example agent, which stores nothing, would
+# leave an unnamed volume behind. The Compose file gives /data a volume with a name
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --start-interval=1s \
     CMD ["python", "/opt/healthcheck.py"]
