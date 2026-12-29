@@ -1,0 +1,274 @@
+"""Draws the Markdown of an agent, with only the HTML that Markdown itself makes.
+
+Markdown lets HTML through. NiceGUI's own sanitizer stops scripts, but not an element that
+covers the buttons of the page, a form that posts to another server, or a picture that sends
+data to one. So each tag outside a short list is shown as text.
+"""
+
+from __future__ import annotations
+
+import re
+from html import escape
+from html.parser import HTMLParser
+
+from nicegui import ui
+
+_TAGS = frozenset(
+    [
+        "a",
+        "b",
+        "blockquote",
+        "br",
+        "code",
+        "dd",
+        "del",
+        "div",
+        "dl",
+        "dt",
+        "em",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "hr",
+        "i",
+        "kbd",
+        "li",
+        "ol",
+        "p",
+        "pre",
+        "s",
+        "span",
+        "strong",
+        "sub",
+        "sup",
+        "table",
+        "tbody",
+        "td",
+        "th",
+        "thead",
+        "tr",
+        "ul",
+    ]
+)
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+# A formula has no space inside its dollar signs, so "$5 and $6" is none
+_FORMULA = re.compile(r"\$\$.+?\$\$|\$(?![\s$])[^$`]*[^\s$`]\$(?!\d)")
+_TICKS = re.compile(r"`+")
+# The Markdown library takes seconds for thousands of backticks in a row, and no text needs
+# that many
+_LONG_TICKS = re.compile(r"`{50,}")
+# A line that starts more than 20 levels deep in quotes, or 80 spaces to the right in a list
+_LEVELS = re.compile(r"(?:[ \t]*>){21}|[ \t]{80,}(?:[-*+]|\d+\.)[ \t]")
+_SIGNS = re.compile(r"[\\_*\[\]]")
+_VOID = frozenset({"br", "hr"})
+_LINKS = ("https://", "http://", "mailto:")
+_PICTURES = ("https://", "http://")
+
+# What the Markdown library writes: the alignment of a column, the number a list starts
+# with, and the classes of the code colouring
+_ATTRIBUTES = {
+    ("td", "style"): re.compile(r"text-align: ?(left|center|right);?"),
+    ("th", "style"): re.compile(r"text-align: ?(left|center|right);?"),
+    ("ol", "start"): re.compile(r"\d{1,9}"),
+    ("span", "class"): re.compile(r"[a-z][a-z0-9]{0,2}"),
+    ("div", "class"): re.compile(r"codehilite"),
+}
+
+
+def draw_markdown(text: str) -> ui.markdown:
+    """Draw Markdown that an agent may have written at the current place of the page.
+
+    Args:
+        text: The Markdown source.
+
+    Returns:
+        The NiceGUI element. A later `set_content` is made safe in the same way.
+    """
+    element = ui.markdown(prepare(text), sanitize=safe_html).classes("agk-markdown")
+    # With a function, NiceGUI turns its sanitizer in the browser off. Both together also
+    # hold when one of them has a fault.
+    element.props["sanitize"] = True
+    return element
+
+
+def _is_heavy(text: str) -> bool:
+    """Tell whether the Markdown library would take seconds for a text, or fail on it.
+
+    Its time grows with the square of the number of brackets, comments and pipes in a line,
+    and it calls itself for each level of a quote or a list.
+    """
+    return (
+        text.count("[") > 1000
+        or text.count("<!--") > 200
+        or any(
+            line.count("|") > 1000 or _LEVELS.match(line) is not None
+            for line in text.split("\n")
+        )
+    )
+
+
+def prepare(text: str) -> str:
+    """Make the Markdown of an agent ready to draw, also while it still arrives.
+
+    Args:
+        text: The Markdown source up to now.
+
+    Returns:
+        The source, in which a code block has an end and a formula such as `$a_1$` keeps
+        its signs, because Markdown would read them as emphasis. A text that would block
+        the page is one code block, which shows it as it is.
+    """
+    text = _LONG_TICKS.sub("`" * 50, text)
+    if _is_heavy(text):
+        return f"{'`' * 51}\n{text}\n{'`' * 51}"
+    lines = []
+    fence = ""
+    for line in text.split("\n"):
+        found = _FENCE.match(line)
+        if found is not None:
+            marks, rest = found.groups()
+            if not fence:
+                fence = marks
+            elif marks.startswith(fence) and not rest.strip():
+                fence = ""
+        elif not fence and "$" in line:
+            line = _keep_formulas(line)
+        lines.append(line)
+    return "\n".join([*lines, fence] if fence else lines)
+
+
+def _keep_formulas(line: str) -> str:
+    """Escape the signs of Markdown in the formulas of a line, and leave code as it is."""
+    # Code ends at the next run of as many backticks. Finding it in lists takes one pass,
+    # and a pattern would search the rest of the line again for each run.
+    ends: dict[int, list[int]] = {}
+    runs = [(found.start(), found.end()) for found in _TICKS.finditer(line)]
+    for start, end in reversed(runs):
+        ends.setdefault(end - start, []).append(end)
+    parts = []
+    done = 0
+    for start, end in runs:
+        later = ends[end - start]
+        while later and later[-1] <= end:
+            later.pop()
+        if start < done or not later:
+            continue
+        parts += [_FORMULA.sub(_keep_signs, line[done:start]), line[start : later[-1]]]
+        done = later[-1]
+    return "".join([*parts, _FORMULA.sub(_keep_signs, line[done:])])
+
+
+def _keep_signs(found: re.Match[str]) -> str:
+    """Escape the signs of Markdown in one formula."""
+    return _SIGNS.sub(r"\\\g<0>", found.group())
+
+
+def safe_html(html: str) -> str:
+    """Keep the HTML that Markdown makes, and show every other tag as text.
+
+    Args:
+        html: The HTML of a Markdown text.
+
+    Returns:
+        HTML without styles, forms and pictures. A picture becomes a link to its address.
+    """
+    cleaner = _Cleaner()
+    cleaner.feed(html)
+    cleaner.close()
+    return "".join(cleaner.parts)
+
+
+class _Cleaner(HTMLParser):
+    """Writes the allowed tags again, and everything else as text."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        # For each tag, whether the ones that are still open were kept
+        self._open: dict[str, list[bool]] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Keep a tag of the list with its safe attributes."""
+        values = {name: value or "" for name, value in attrs}
+        if tag == "img":
+            self._write_picture(values)
+            return
+        # A `div` is kept only around coloured code
+        kept = tag in _TAGS and (tag != "div" or values.get("class") == "codehilite")
+        if tag not in _VOID:
+            self._open.setdefault(tag, []).append(kept)
+        if not kept:
+            self._write_text(self.get_starttag_text() or f"<{tag}>")
+            return
+        safe = [
+            f' {name}="{escape(value)}"'
+            for name, value in values.items()
+            if _is_safe(tag, name, value)
+        ]
+        self.parts.append(f"<{tag}{''.join(safe)}>")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Treat `<br />` as `<br>`, because a browser ignores the slash."""
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        """Close a tag as it was opened."""
+        if tag in _VOID:
+            return
+        still_open = self._open.get(tag)
+        if still_open:
+            kept = still_open.pop()
+        elif tag in _TAGS:
+            return
+        else:
+            kept = False
+        if kept:
+            self.parts.append(f"</{tag}>")
+        else:
+            self._write_text(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        """Write text, and the content of a script or a style as text."""
+        self._write_text(data)
+
+    def handle_comment(self, data: str) -> None:
+        """Show a comment, so that nothing in an answer is hidden from the user."""
+        self._write_text(f"<!--{data}-->")
+
+    def handle_decl(self, decl: str) -> None:
+        """Show a declaration as text."""
+        self._write_text(f"<!{decl}>")
+
+    def unknown_decl(self, data: str) -> None:
+        """Show a declaration as text."""
+        self._write_text(f"<![{data}]>")
+
+    def handle_pi(self, data: str) -> None:
+        """Show a processing instruction as text."""
+        self._write_text(f"<?{data}>")
+
+    def _write_picture(self, values: dict[str, str]) -> None:
+        """Write a link in place of a picture, which the browser would load by itself.
+
+        A request for a picture can carry what the agent read to any server.
+        """
+        address = values.get("src", "").strip()
+        text = escape(values.get("alt") or address or "picture")
+        is_link = address.lower().startswith(_PICTURES) and not self._open.get("a")
+        self.parts.append(
+            f'<a href="{escape(address)}">{text}</a>' if is_link else text
+        )
+
+    def _write_text(self, text: str) -> None:
+        self.parts.append(escape(text, quote=False))
+
+
+def _is_safe(tag: str, name: str, value: str) -> bool:
+    """Tell whether an attribute of an allowed tag may stay."""
+    if tag == "a":
+        return name == "title" or (name == "href" and value.lower().startswith(_LINKS))
+    pattern = _ATTRIBUTES.get((tag, name))
+    return pattern is not None and pattern.fullmatch(value) is not None

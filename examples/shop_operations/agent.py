@@ -1,0 +1,194 @@
+"""Shop Operations: a coordinator that delegates to a services and a simulation agent.
+
+It needs Docker, odctl and desflow:
+    uv tool install "odctl[mcp]>=1.15.0"
+    uv tool install "desflow[mcp,kafka]>=1.11.0"
+Before the first run: odctl init, in this folder
+Run it with: uv run --all-extras python -m examples.shop_operations.agent
+"""
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+from fastmcp.client.transports import StdioTransport
+from pydantic import BaseModel
+from pydantic_ai import Agent, DeferredToolRequests, RunContext
+from pydantic_ai.conversation_store import InMemoryConversationStore
+from pydantic_ai.mcp import CallToolFunc, MCPToolset
+from pydantic_ai.ui.ag_ui import AGUIAdapter
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from examples.models import example_model
+from examples.shop_operations.scripted import coordinator, services_answer, simulation
+from examples.simulation_agent.agent import Run, read_run
+
+
+# --8<-- [start:deps]
+@dataclass
+class Found:
+    """What the tools of the two delegates found. The three agents share it."""
+
+    containers: list[dict[str, Any]] = field(default_factory=list)
+    runs: list[Run] = field(default_factory=list)
+
+
+async def keep(
+    ctx: RunContext[Found], call_tool: CallToolFunc, name: str, args: dict[str, Any]
+) -> Any:
+    """
+    Call a tool of odctl or desflow, and keep its rows for the coordinator.
+
+    Args:
+        ctx (RunContext[Found]): The run of the delegate, which holds the shared rows.
+        call_tool (CallToolFunc): Calls the tool on the MCP server.
+        name (str): The name of the tool.
+        args (dict[str, Any]): The arguments that the model chose.
+
+    Returns:
+        Any: What the delegate's model reads.
+    """
+    result: Any = await call_tool(name, args)
+    if name == "ps":
+        ctx.deps.containers = result["containers"]
+    elif name == "run":
+        result = read_run(result)
+        ctx.deps.runs.append(result)
+    return result
+
+
+# --8<-- [end:deps]
+
+FOLDER = str(Path(__file__).parent)
+
+# --8<-- [start:services]
+odctl = MCPToolset[Found](
+    StdioTransport(
+        "odctl", ["mcp", "--allow-changes"], env=dict(os.environ), cwd=FOLDER
+    ),
+    process_tool_call=keep,
+    init_timeout=30,
+    # The first start of a service downloads its images
+    read_timeout=1800,
+)
+READ_ONLY = {"list", "explain", "ps", "info", "logs"}
+
+services_agent = Agent(
+    example_model(services_answer),
+    name="services_agent",
+    deps_type=Found,
+    toolsets=[odctl.filtered(lambda ctx, tool: tool.name in READ_ONLY)],
+    instructions=(
+        "You report on local services with the tools of odctl. Kafka is the profile "
+        "kafka-lite. Call ps with the profile, then answer in one sentence."
+    ),
+)
+# --8<-- [end:services]
+
+# --8<-- [start:simulation]
+desflow = MCPToolset[Found](
+    StdioTransport("desflow", ["mcp", "--allow-changes"], cwd=FOLDER),
+    process_tool_call=keep,
+    init_timeout=30,
+    # How often the model may correct a call that desflow refused
+    max_retries=3,
+)
+SIMULATION_TOOLS = {"check", "explain", "run"}
+
+simulation_agent = Agent(
+    example_model(simulation),
+    name="simulation_agent",
+    deps_type=Found,
+    toolsets=[desflow.filtered(lambda ctx, tool: tool.name in SIMULATION_TOOLS)],
+    instructions=(
+        "You simulate a shop with the tools of desflow. The model of the shop is the "
+        "file shop_kafka.yaml. Call check with the file only. Then call run with the "
+        'file, until "3600", seed 7 and variables {"PACKERS": "<number>"}, and no '
+        "other argument. Only run sends the orders to Kafka, so never answer before "
+        "it. Answer in one sentence. Only when the question asks for more than 10 "
+        "packers, add that the shop has room for 10, so the run used 10."
+    ),
+)
+# --8<-- [end:simulation]
+
+# --8<-- [start:coordinator]
+agent = Agent(
+    example_model(coordinator),
+    name="shop_operations",
+    deps_type=Found,
+    output_type=[str, DeferredToolRequests],
+    instructions=(
+        "You run the operations of a simulated shop. Ask the services agent whether "
+        "Kafka runs. When it does not and the user wants it, start the profile "
+        "kafka-lite, then ask again. When Kafka runs, ask the simulation agent for "
+        "the run. Never ask for permission in your answer: call the tool, and the "
+        "interface asks the user. When the user denies it, say that the user denied "
+        "the start. When the user asks again, call the tool again. The interface "
+        "shows tables, so answer in one sentence."
+    ),
+)
+# --8<-- [end:coordinator]
+
+
+# --8<-- [start:delegate]
+class ServicesReport(BaseModel):
+    """The services agent's answer, with the containers it saw."""
+
+    answer: str
+    containers: list[dict[str, Any]]
+
+
+@agent.tool
+async def ask_services(ctx: RunContext[Found], question: str) -> ServicesReport:
+    """Ask the services agent about the local services, such as whether Kafka runs."""
+    result = await services_agent.run(question, deps=ctx.deps, usage=ctx.usage)
+    return ServicesReport(answer=result.output, containers=ctx.deps.containers)
+
+
+# --8<-- [end:delegate]
+
+
+# --8<-- [start:approval]
+@agent.tool_plain(requires_approval=True)
+async def start_services(profiles: list[str]) -> str:
+    """Start profiles of odctl, such as kafka-lite. A person approves each call."""
+    return str(await odctl.direct_call_tool("up", {"profiles": profiles}))
+
+
+# --8<-- [end:approval]
+
+
+class SimulationReport(BaseModel):
+    """The simulation agent's answer, with its runs and the topic they wrote to."""
+
+    answer: str
+    runs: list[Run]
+    topic: str = "sim-events"
+
+
+@agent.tool
+async def ask_simulation(ctx: RunContext[Found], question: str) -> SimulationReport:
+    """Ask the simulation agent to run the shop and send its orders to Kafka."""
+    result = await simulation_agent.run(question, deps=ctx.deps, usage=ctx.usage)
+    return SimulationReport(answer=result.output, runs=ctx.deps.runs)
+
+
+conversations = InMemoryConversationStore()
+
+
+async def run(request: Request) -> Response:
+    """Answer one AG-UI run."""
+    return await AGUIAdapter.dispatch_request(
+        request, agent=agent, deps=Found(), conversation_store=conversations
+    )
+
+
+app = Starlette(routes=[Route("/", run, methods=["POST"])])
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8000)

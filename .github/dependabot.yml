@@ -1,13 +1,28 @@
 version: 2
 updates:
-  # Automate GitHub Actions updates (e.g., checkout@v6 -> v7)
+  # Automate GitHub Actions updates (for example, checkout@v6 -> v7)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    # One pull request a week for all updates, so each update does not start a run.
+    groups:
+      all:
+        patterns: ["*"]
+    # A push to main that conflicts with an open pull request would rebase it and
+    # start its full run again; comment `@dependabot rebase` to rebase one.
+    rebase-strategy: "disabled"
 
-  # Automate Python dependency updates through the workspace's uv.lock
+  # Python dependencies: the uv ecosystem updates uv.lock, so the versions CI tests
+  # follow new releases.
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
+    # One pull request a week for all updates, so each update does not start a run.
+    groups:
+      all:
+        patterns: ["*"]
+    # A push to main that conflicts with an open pull request would rebase it and
+    # start its full run again; comment `@dependabot rebase` to rebase one.
+    rebase-strategy: "disabled"

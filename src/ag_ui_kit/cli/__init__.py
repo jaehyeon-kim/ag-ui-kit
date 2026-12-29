@@ -1,0 +1,55 @@
+"""The `ag-ui-kit` command.
+
+Each command lives in its own module, which parses the arguments and calls the package. A
+module imports a toolkit only when its command runs, so every command shows its help after a
+plain install.
+"""
+
+from typing import Annotated
+
+import typer
+
+from ag_ui_kit.cli import check, mcp, run, validate, widgets
+
+app = typer.Typer(
+    help="Chat with an AG-UI agent in the terminal, and check its cards and its stream.",
+    no_args_is_help=True,
+    add_completion=False,
+    epilog="""
+[bold underline]Examples:[/bold underline]\n
+  [dim]# Chat with the agent at an address[/dim]\n
+  $ [bold cyan]ag-ui-kit run http://127.0.0.1:8000/[/bold cyan]\n\n
+  [dim]# See one widget as JSON and as Python code[/dim]\n
+  $ [bold cyan]ag-ui-kit widgets table[/bold cyan]\n\n
+  [dim]# Find the event that breaks a rule of AG-UI[/dim]\n
+  $ [bold cyan]ag-ui-kit check answer.sse[/bold cyan]
+""",
+)
+
+
+def _show_version(value: bool) -> None:
+    """Print the version and stop, when the option was given."""
+    if value:
+        from importlib.metadata import version
+
+        typer.echo(version("ag-ui-kit"))
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            help="Print the installed version and exit.",
+            callback=_show_version,
+            is_eager=True,
+        ),
+    ] = False,
+) -> None:
+    """Chat with an AG-UI agent in the terminal, and check its cards and its stream."""
+
+
+for _module in (run, widgets, validate, check, mcp):
+    _module.register(app)

@@ -14,8 +14,8 @@ A clear and concise description of what the bug is.
 
 Steps to reproduce the behavior:
 
-1. Which agent back end were you connecting to? (e.g., a Strands agent through `ag-ui-strands`)
-2. Run this Python script '...'
+1. Which agent back end were you connecting to? (for example, Pydantic AI with `AGUIAdapter`)
+2. Run this Python script / CLI command '...'
 3. See error
 
 **Expected behavior**
@@ -33,12 +33,13 @@ If applicable, paste the full Python traceback or terminal output here:
 
 **Environment (please complete the following information):**
 
-- OS: [e.g. Ubuntu 22.04, macOS Sonoma, Windows 11]
-- Python Version: [e.g. 3.12]
-- Package and version: [e.g. ag-ui-kit-nicegui 0.1.0]
-- `ag-ui-protocol`, and `nicegui` or `textual` versions: [e.g. 1.0.0 and 3.17.1]
+- OS: [for example, Ubuntu 22.04, macOS Sonoma, Windows 11]
+- Python Version: [for example, 3.12]
+- `ag-ui-kit` Version: [what `ag-ui-kit --version` prints]
+- Extras installed: [for example, `[web]`, `[all]`, or none]
+- `nicegui` or `textual` Version: [for example, 4.2.0]
 
 ## **Additional context**
 
-- Which AG-UI events was the agent sending when it failed, if known?
+- What does `ag-ui-kit check` say about a saved answer of the agent?
 - Add any other context about the problem here.

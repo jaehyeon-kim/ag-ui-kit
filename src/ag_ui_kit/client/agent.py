@@ -1,0 +1,259 @@
+"""Transport: posts a run to an agent and reads its events.
+
+The names follow `@ag-ui/client`, the official TypeScript client, so that the official Python
+client can take the place of this module when it is released.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from typing import Any, Protocol, runtime_checkable
+
+import httpx
+from ag_ui.core import AgentCapabilities, BaseEvent, RunAgentInput
+from pydantic import ValidationError
+
+from ag_ui_kit.client.chunks import ChunkExpander
+from ag_ui_kit.client.enforce import Warn, parse_event
+from ag_ui_kit.client.errors import AgentError, StreamError
+from ag_ui_kit.client.sse import read_events
+from ag_ui_kit.client.verify import Verifier
+from ag_ui_kit.config import CONNECT_TIMEOUT, MAX_STREAM_SIZE, READ_TIMEOUT
+
+_log = logging.getLogger("ag_ui_kit.client")
+
+
+@runtime_checkable
+class Agent(Protocol):
+    """What a chat needs of an agent. `HttpAgent` and `ScriptedAgent` have it."""
+
+    def run(self, run_input: RunAgentInput) -> AsyncIterator[BaseEvent]:
+        """Start a run and yield its events.
+
+        Args:
+            run_input: The thread, its messages, the tools, the state and the context.
+
+        Returns:
+            The events, checked and with chunks expanded.
+        """
+        ...
+
+    async def get_capabilities(self) -> AgentCapabilities | None:
+        """Return what the agent says it supports.
+
+        Returns:
+            The capabilities, or None when the agent does not say.
+        """
+        ...
+
+
+class HttpAgent:
+    """An AG-UI agent behind an HTTP address.
+
+    Example:
+        ```python
+        agent = HttpAgent("http://127.0.0.1:8000/")
+        async for event in agent.run(run_input):
+            print(event.type)
+        ```
+    """
+
+    def __init__(
+        self,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        capabilities: AgentCapabilities | None = None,
+        capabilities_url: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        warn: Warn | None = None,
+    ) -> None:
+        """Describe the agent. Nothing is sent before the first run.
+
+        Args:
+            url: Address of the agent's AG-UI endpoint.
+            headers: Headers for every request, such as an authorization.
+            capabilities: What the agent supports, when the application knows it.
+            capabilities_url: Address that answers with the capabilities as JSON. AG-UI
+                defines their shape and no address, so the agent has to name one.
+            transport: Transport of httpx, such as `httpx.ASGITransport(app)` in a test.
+            warn: Called with a sentence for each part of a stream that is left out. Without
+                it, the sentence goes to the logger `ag_ui_kit.client`.
+
+        Raises:
+            AgentError: The address does not start with http:// or https://.
+        """
+        for address in (url, capabilities_url):
+            if address is not None and not address.lower().startswith(
+                ("http://", "https://")
+            ):
+                raise AgentError(
+                    f"the agent's address {address!r} must start with http:// or https://"
+                )
+        self.url = url
+        self.headers = dict(headers or {})
+        self._capabilities = capabilities
+        self._capabilities_url = capabilities_url
+        self._transport = transport
+        self._warn = warn or _log.warning
+
+    async def run(self, run_input: RunAgentInput) -> AsyncIterator[BaseEvent]:
+        """Post a run and yield its events as they arrive.
+
+        Args:
+            run_input: The thread, its messages, the tools, the state and the context.
+
+        Yields:
+            The events, checked and with chunks expanded.
+
+        Raises:
+            AgentError: The agent cannot be reached, or it refused the run.
+            StreamError: The stream breaks a rule of AG-UI, or ends before the run does.
+        """
+        async with self._post(run_input) as response:
+            content_type = response.headers.get("content-type", "")
+            values = read_events(response.aiter_text(), content_type=content_type)
+            async for event in process_events(values, self._warn):
+                yield event
+
+    async def fetch(self, run_input: RunAgentInput) -> str:
+        """Post a run and return its stream as text, without checking it.
+
+        Args:
+            run_input: The thread, its messages, the tools, the state and the context.
+
+        Returns:
+            The Server-Sent Events as the agent sent them, for `check_stream`.
+
+        Raises:
+            AgentError: The agent cannot be reached, or it refused the run.
+            StreamError: The connection breaks, or the answer passes the limit on its size.
+        """
+        chunks: list[str] = []
+        size = 0
+        async with self._post(run_input) as response:
+            async for chunk in response.aiter_text():
+                size += len(chunk)
+                if size > MAX_STREAM_SIZE:
+                    raise StreamError(
+                        f"the answer is longer than {MAX_STREAM_SIZE} characters, the limit"
+                    )
+                chunks.append(chunk)
+        return "".join(chunks)
+
+    @asynccontextmanager
+    async def _post(self, run_input: RunAgentInput) -> AsyncIterator[httpx.Response]:
+        """Post a run, and turn errors of the connection into those of this package."""
+        headers = {
+            "Accept": "text/event-stream",
+            "Cache-Control": "no-store",
+            "Content-Type": "application/json",
+            **self.headers,
+        }
+        body = run_input.model_dump_json(by_alias=True)
+        try:
+            async with (
+                self._client() as client,
+                client.stream(
+                    "POST", self.url, content=body, headers=headers
+                ) as response,
+            ):
+                await self._check_response(response)
+                yield response
+        except (httpx.RemoteProtocolError, httpx.ReadError) as error:
+            raise StreamError(
+                f"the connection to {self.url} broke before the run ended "
+                f"({str(error) or type(error).__name__})"
+            ) from error
+        except httpx.TimeoutException as error:
+            raise AgentError(
+                f"the agent at {self.url} did not answer in time"
+            ) from error
+        except httpx.HTTPError as error:
+            raise AgentError(
+                f"cannot reach the agent at {self.url} ({str(error) or type(error).__name__}). "
+                "Check that it runs and that the address is right"
+            ) from error
+
+    async def get_capabilities(self) -> AgentCapabilities | None:
+        """Return what the agent says it supports.
+
+        Returns:
+            The capabilities given to the constructor, or those the capabilities address
+            answers with. None when there are none or they are not valid, because a chat works
+            without them.
+        """
+        if self._capabilities is None and self._capabilities_url is not None:
+            try:
+                async with self._client() as client:
+                    response = await client.get(
+                        self._capabilities_url, headers=self.headers
+                    )
+                    response.raise_for_status()
+                self._capabilities = AgentCapabilities.model_validate_json(
+                    response.content
+                )
+            except (httpx.HTTPError, ValidationError) as error:
+                reason = (str(error) or type(error).__name__).splitlines()[0]
+                self._warn(f"no capabilities from {self._capabilities_url}: {reason}")
+        return self._capabilities
+
+    def _client(self) -> httpx.AsyncClient:
+        """Return a client for one request."""
+        return httpx.AsyncClient(
+            timeout=httpx.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT),
+            transport=self._transport,
+        )
+
+    async def _check_response(self, response: httpx.Response) -> None:
+        """Raise an error that names the status and the agent's own words, if it refused."""
+        if response.status_code == httpx.codes.OK:
+            return
+        if response.is_redirect:
+            target = response.headers.get("location", "another address")
+            raise AgentError(
+                f"the agent at {self.url} moved to {target}. Use that address instead"
+            )
+        text = ""
+        async for chunk in response.aiter_text():
+            text += chunk
+            if len(text) > 300:
+                break
+        reason = " ".join(text[:300].split()) or response.reason_phrase
+        raise AgentError(
+            f"the agent at {self.url} refused the run with status "
+            f"{response.status_code}: {reason}"
+        )
+
+
+async def process_events(
+    values: AsyncIterator[Any], warn: Warn
+) -> AsyncIterator[BaseEvent]:
+    """Turn the JSON values of a stream into checked events.
+
+    Args:
+        values: The parsed JSON of each event.
+        warn: Called with a sentence for each part that is left out.
+
+    Yields:
+        The events that AG-UI describes, with chunks expanded.
+
+    Raises:
+        StreamError: An event is malformed or out of order, or the stream ends before a run
+            does.
+    """
+    expander = ChunkExpander()
+    verifier = Verifier()
+    async for value in values:
+        event = parse_event(value, warn)
+        if event is None:
+            continue
+        for expanded in expander.expand(event):
+            verifier.check(expanded)
+            yield expanded
+    if verifier.ended is None:
+        raise StreamError(
+            "the stream ended before the run did: no RUN_FINISHED or RUN_ERROR"
+        )

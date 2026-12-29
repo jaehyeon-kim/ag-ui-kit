@@ -1,0 +1,1115 @@
+/* The styles of the web channel.
+
+   Each rule starts with a class of the chat, `agk`, so the rest of a page is not touched.
+   The layer is one that NiceGUI declares: it is stronger than Quasar and NiceGUI, and weaker
+   than a Tailwind class or a stylesheet that an application adds. */
+
+@layer components {
+  /* The colours by role. `theme.py` reads the defaults from here. A chat sets them, and a
+     card outside of one. A card inside a chat keeps the theme of the chat. */
+  .agk:not(.agk *),
+  .agk-chat {
+    --agk-page: var(--agk-light-page, #ffffff);
+    --agk-surface: var(--agk-light-surface, #ffffff);
+    --agk-quiet: var(--agk-light-quiet, #f2f4f7);
+    --agk-text: var(--agk-light-text, #1c1f26);
+    --agk-muted: var(--agk-light-muted, #5b6270);
+    --agk-border: var(--agk-light-border, #e2e5ea);
+    --agk-control: var(--agk-light-control, #858c99);
+    --agk-primary: var(--agk-light-primary, #2563eb);
+    --agk-on-primary: var(--agk-light-on-primary, #ffffff);
+    --agk-accent: var(--agk-light-accent, #235edf);
+    --agk-success: var(--agk-light-success, #15713f);
+    --agk-warning: var(--agk-light-warning, #8a5300);
+    --agk-danger: var(--agk-light-danger, #b42318);
+    color-scheme: light;
+  }
+  .body--dark :is(.agk:not(.agk *), .agk-chat):not(.agk-light),
+  .agk-dark:is(.agk:not(.agk *), .agk-chat) {
+    --agk-page: var(--agk-dark-page, #131418);
+    --agk-surface: var(--agk-dark-surface, #1b1d23);
+    --agk-quiet: var(--agk-dark-quiet, #262930);
+    --agk-text: var(--agk-dark-text, #e7e9ee);
+    --agk-muted: var(--agk-dark-muted, #a2a9b6);
+    --agk-border: var(--agk-dark-border, #333741);
+    --agk-control: var(--agk-dark-control, #747c8b);
+    --agk-primary: var(--agk-dark-primary, #2563eb);
+    --agk-on-primary: var(--agk-dark-on-primary, #ffffff);
+    --agk-accent: var(--agk-dark-accent, #6692f1);
+    --agk-success: var(--agk-dark-success, #6fcf97);
+    --agk-warning: var(--agk-dark-warning, #f0b95c);
+    --agk-danger: var(--agk-dark-danger, #f58c82);
+    color-scheme: dark;
+  }
+  .agk {
+    --agk-sans: var(
+      --agk-font,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      "Noto Sans",
+      Arial,
+      sans-serif
+    );
+    --agk-mono: var(
+      --agk-mono-font,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Consolas,
+      "Liberation Mono",
+      monospace
+    );
+    /* The radius of a card, and the ones that follow it */
+    --agk-corner: var(--agk-radius, 12px);
+    --agk-corner-small: calc(var(--agk-corner) * 2 / 3);
+    --agk-corner-large: calc(var(--agk-corner) * 1.5);
+    --q-primary: var(--agk-primary);
+    color: var(--agk-text);
+    font-family: var(--agk-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    letter-spacing: normal;
+    overflow-wrap: break-word;
+  }
+
+  /* Read by a screen reader only */
+  .agk .agk-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The page of web.run */
+  .agk-page {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    background: var(--agk-page);
+  }
+
+  /* Layout: title, conversation, message box */
+  .agk-chat {
+    position: relative;
+    display: flex;
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  .agk-title {
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--agk-border);
+  }
+  .agk-title-text {
+    font-weight: 600;
+    line-height: 24px;
+  }
+  .agk-logo {
+    display: block;
+    width: auto;
+    max-width: 10rem;
+    height: 24px;
+    object-fit: contain;
+  }
+  .agk-welcome .agk-logo {
+    height: 48px;
+    margin-bottom: 12px;
+  }
+  /* The second logo takes the place of the first one in dark mode */
+  .agk .agk-logo-dark,
+  .body--dark .agk:not(.agk-light) .agk-logo-light:has(+ .agk-logo-dark),
+  .agk-dark .agk-logo-light:has(+ .agk-logo-dark) {
+    display: none;
+  }
+  .body--dark .agk:not(.agk-light) .agk-logo-dark,
+  .agk-dark .agk-logo-dark {
+    display: block;
+  }
+  .agk-place {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    gap: 0;
+    width: 100%;
+    min-height: 0;
+  }
+  .agk-area {
+    display: flex;
+    flex-flow: column-reverse nowrap;
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  /* Both keep room for a scroll bar, so that the message box stands under the messages */
+  .agk-view {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+  }
+  .agk-view > .agk-newest {
+    display: none;
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    width: 36px;
+    padding: 0;
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+    transform: translateX(-50%);
+  }
+  .agk-view[data-scrolled] > .agk-newest {
+    display: inline-flex;
+  }
+  .agk-area,
+  .agk-bottom {
+    scrollbar-width: thin;
+    scrollbar-gutter: stable both-edges;
+  }
+  .agk-bottom {
+    flex: none;
+    overflow: hidden;
+  }
+  .agk-column,
+  .agk-foot {
+    box-sizing: border-box;
+    flex: none;
+    width: 100%;
+    max-width: 48rem;
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+  .agk-column {
+    gap: 16px;
+    margin-bottom: auto;
+    padding-block: 20px 24px;
+  }
+  .agk-foot {
+    gap: 10px;
+    padding-block: 8px 16px;
+  }
+
+  .agk-footer {
+    gap: 4px;
+    align-items: center;
+    width: 100%;
+    margin-bottom: -6px;
+    text-align: center;
+  }
+
+  /* A chat over the page: the button in the corner, and the panel that it opens */
+  .agk-launcher,
+  .agk-panel {
+    position: fixed;
+    z-index: 2000;
+    box-shadow: 0 8px 32px rgb(0 0 0 / 0.2);
+  }
+  .agk-over > .agk-launcher {
+    right: 20px;
+    bottom: 20px;
+    width: 56px;
+    height: 56px;
+    border-radius: min(28px, calc(var(--agk-corner) * 2.4));
+  }
+  .agk-launcher .q-icon {
+    font-size: 26px;
+  }
+  .agk-panel {
+    overflow: hidden;
+    border: 1px solid var(--agk-border);
+    background: var(--agk-page);
+  }
+  .agk-panel-sidebar {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(100vw, var(--agk-panel-width, 420px));
+    border-width: 0 0 0 1px;
+  }
+  .agk-panel-popup {
+    right: 20px;
+    bottom: 20px;
+    width: var(--agk-panel-width, 400px);
+    height: min(var(--agk-panel-height, 640px), calc(100dvh - 40px));
+    border-radius: var(--agk-corner-large);
+  }
+  @media (max-width: 480px) {
+    .agk-panel-popup {
+      inset: 0;
+      width: auto;
+      height: auto;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+  .agk-title > .agk-button-quiet {
+    margin: -4px -6px -4px auto;
+  }
+
+  /* The empty chat: a greeting above the message box, both in the middle */
+  .agk-welcome,
+  .agk-empty .agk-place {
+    display: none;
+  }
+  .agk-empty .agk-welcome {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 16px 16px 24px;
+    text-align: center;
+  }
+  .agk-empty::after {
+    content: "";
+    flex: 1.2 1 0;
+  }
+  .agk-greeting {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .agk-hint {
+    color: var(--agk-muted);
+  }
+  .agk-empty .agk-suggestions {
+    justify-content: center;
+  }
+
+  /* Items of the conversation */
+  .agk-list {
+    gap: 16px;
+    width: 100%;
+  }
+  .agk-item {
+    position: relative;
+    box-sizing: border-box;
+    gap: 8px;
+    width: 100%;
+  }
+  .agk-item:empty,
+  .agk-list:empty {
+    display: none;
+  }
+  .agk-item + .agk-user {
+    margin-top: 8px;
+  }
+  .agk-tool:not(:has(.agk-card, .agk-component)) + .agk-tool {
+    margin-top: -12px;
+  }
+  .agk-tool:not(:has(.agk-card, .agk-component)) + :is(.agk-state, .agk-approval, .agk-activity) {
+    margin-top: -8px;
+  }
+  .agk-bubble {
+    align-self: flex-end;
+    min-width: 0;
+    max-width: 80%;
+    padding: 8px 16px;
+    border-radius: var(--agk-corner-large);
+    background: var(--agk-quiet);
+    white-space: pre-wrap;
+  }
+
+  /* The buttons of an answer: always below the last one, and below another one while the
+     pointer or the focus is there. An answer that goes on has none. */
+  .agk-message-actions {
+    align-items: center;
+    gap: 2px;
+    margin: -4px 0 0 -7px;
+    transition: opacity 0.12s;
+  }
+  .agk-busy .agk-message-actions {
+    visibility: hidden;
+  }
+  .agk-item:has(+ :is(.agk-tool, .agk-group, .agk-reasoning, .agk-approval, .agk-activity, .agk-assistant))
+    .agk-message-actions {
+    display: none;
+  }
+  @media (hover: hover) {
+    .agk-item:has(~ .agk-assistant):not(:hover, :focus-within) .agk-message-actions {
+      opacity: 0;
+    }
+  }
+  .agk-message-actions .agk-icon-button {
+    width: 30px;
+    min-height: 30px;
+  }
+  .agk-message-actions .agk-icon-button .q-icon {
+    font-size: 18px;
+  }
+  .agk-message-actions .agk-button[aria-pressed="true"] {
+    color: var(--agk-accent);
+  }
+  .agk-message-actions .agk-message-action {
+    min-height: 30px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  /* A picture or letters beside the first item of each speaker, when the brand has them */
+  .agk-with-assistant .agk-item:not(.agk-user) {
+    --agk-speaker-text: var(--agk-assistant-text, "");
+    --agk-speaker-picture: var(--agk-assistant-picture, none);
+    padding-left: 40px;
+  }
+  .agk-with-user .agk-user {
+    --agk-speaker-text: var(--agk-user-text, "");
+    --agk-speaker-picture: var(--agk-user-picture, none);
+    padding-right: 40px;
+  }
+  .agk-with-assistant
+    :is(
+      .agk-item:not(.agk-user):first-child,
+      .agk-user + .agk-item:not(.agk-user),
+      .agk-user + .agk-item:empty + .agk-item:not(.agk-user)
+    )::before,
+  .agk-with-user .agk-user::before {
+    content: var(--agk-speaker-text) / "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: min(50%, var(--agk-corner-large));
+    background: var(--agk-quiet) var(--agk-speaker-picture) center / cover no-repeat;
+    color: var(--agk-muted);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .agk-with-user .agk-user::before {
+    top: 6px;
+    right: 0;
+    left: auto;
+  }
+
+  /* A tool call: one quiet line, which opens to its details */
+  .agk-call {
+    width: 100%;
+    color: var(--agk-muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .agk-call-line.q-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 28px;
+    padding: 4px 6px 4px 0;
+    border-radius: var(--agk-corner-small);
+    color: inherit;
+  }
+  .agk-call-line .q-focus-helper {
+    display: none;
+  }
+  .agk-call-line:hover {
+    color: var(--agk-text);
+  }
+  .agk-call-line .q-item__section--side {
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+  }
+  .agk-call-line .q-expansion-item__toggle-icon,
+  .agk-call-icon {
+    font-size: 18px;
+  }
+  .agk-call-name {
+    font-weight: 500;
+  }
+  .agk-call-waiting :is(.agk-call-icon, .agk-call-status) {
+    color: var(--agk-warning);
+  }
+  .agk-call-failed :is(.agk-call-icon, .agk-call-status) {
+    color: var(--agk-danger);
+  }
+  .agk-call-running .agk-call-icon {
+    animation: agk-turn 1s linear infinite;
+  }
+  .agk-call .nicegui-expansion-content {
+    gap: 4px;
+    margin: 4px 0 4px 8px;
+    padding: 0 0 0 15px;
+    border-left: 1px solid var(--agk-border);
+  }
+  .agk-detail-title:not(:first-child) {
+    margin-top: 4px;
+  }
+  .agk-detail {
+    box-sizing: border-box;
+    width: 100%;
+    max-height: 20rem;
+    padding: 8px 12px;
+    overflow: auto;
+    border-radius: var(--agk-corner-small);
+    background: var(--agk-quiet);
+    color: var(--agk-text);
+    font-family: var(--agk-mono);
+    font-size: 12.5px;
+    white-space: pre-wrap;
+  }
+
+  /* Several calls in a row are one line, which opens to them */
+  .agk-button.agk-group-line {
+    min-height: 28px;
+    padding: 4px 6px 4px 0;
+    color: var(--agk-muted);
+    font-size: 13px;
+  }
+  .agk-group-line::before {
+    display: none;
+  }
+  .agk-group-line:hover {
+    color: var(--agk-text);
+  }
+  .agk-group-line .q-btn__content {
+    flex-wrap: nowrap;
+    gap: 6px;
+    text-align: left;
+  }
+  .agk-group-arrow {
+    font-size: 18px;
+    transition: transform 0.2s;
+  }
+  .agk-group-line[aria-expanded="true"] .agk-group-arrow {
+    transform: rotate(180deg);
+  }
+  .agk-item.agk-folded {
+    display: none;
+  }
+  .agk-item.agk-tool.agk-grouped {
+    margin-top: -16px;
+  }
+  .agk-group + .agk-item.agk-tool.agk-grouped {
+    margin-top: -12px;
+  }
+  .agk-grouped > .agk-call {
+    box-sizing: border-box;
+    width: calc(100% - 8px);
+    margin-left: 8px;
+    padding-left: 15px;
+    border-left: 1px solid var(--agk-border);
+  }
+
+  /* What the agent thinks: a line like a tool call, whose text is quieter than an answer */
+  .agk-reasoning + .agk-item:not(.agk-user) {
+    margin-top: -8px;
+  }
+  .agk-thinks .agk-call-icon {
+    animation: agk-pulse 1.6s ease-in-out infinite;
+  }
+  .agk-reasoning .q-item.disabled,
+  .agk-reasoning .q-item.disabled * {
+    opacity: 1 !important;
+    cursor: default !important;
+  }
+  .agk-reasoning .disabled .q-expansion-item__toggle-icon {
+    display: none;
+  }
+  .agk-reasoning .agk-markdown {
+    max-height: 20rem;
+    overflow-y: auto;
+    color: var(--agk-muted);
+    font-size: 14px;
+  }
+
+  /* Cards, and the frame around a component that has no card of its own */
+  .agk-card,
+  .agk-component:not(:has(> .q-card)) {
+    box-sizing: border-box;
+    gap: 12px;
+    width: 100%;
+    padding: 16px;
+    border: 1px solid var(--agk-border);
+    border-radius: var(--agk-corner);
+    background: var(--agk-surface);
+    color: var(--agk-text);
+    box-shadow: none;
+  }
+  .agk-component:empty {
+    display: none;
+  }
+  .agk-open .agk-card,
+  .agk-open .agk-component:not(:has(> .q-card)) {
+    border-color: color-mix(in srgb, var(--agk-warning) 60%, var(--agk-surface));
+  }
+  .agk-card > * {
+    max-width: 100%;
+  }
+  .agk-heading {
+    gap: 0;
+  }
+  .agk-heading-text {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+  }
+  .agk-section {
+    gap: 2px;
+  }
+  .agk-section-title {
+    font-weight: 600;
+  }
+  .agk-small {
+    color: var(--agk-muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .agk-text {
+    white-space: pre-wrap;
+  }
+  .agk-text-muted {
+    color: var(--agk-muted);
+  }
+  .agk-text-success {
+    color: var(--agk-success);
+    font-weight: 500;
+  }
+  .agk-text-warning {
+    color: var(--agk-warning);
+    font-weight: 500;
+  }
+  .agk-text-danger {
+    color: var(--agk-danger);
+    font-weight: 500;
+  }
+  .agk-fields {
+    width: 100%;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: 4px 24px;
+  }
+  .agk-field-name {
+    color: var(--agk-muted);
+  }
+  .agk-figure {
+    gap: 8px;
+  }
+  .agk-picture {
+    display: block;
+    max-width: 100%;
+    max-height: 24rem;
+    border-radius: var(--agk-corner-small);
+  }
+  .agk-line {
+    flex: none;
+    background: var(--agk-border);
+  }
+
+  /* Table: its text stands under the title of the card, and it scrolls inside the card */
+  .agk-table {
+    width: 100%;
+    background: transparent;
+    color: inherit;
+  }
+  .agk-table .q-table__middle {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .agk-table th {
+    height: 36px;
+    padding: 0 0 0 24px;
+    border-color: var(--agk-border);
+    color: var(--agk-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .agk-table th:focus-visible {
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 2px var(--agk-accent);
+    color: var(--agk-text);
+  }
+  .agk-table td {
+    height: 40px;
+    padding: 6px 0 6px 24px;
+    border-color: var(--agk-border);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-table :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .agk-table .agk-cell-number {
+    font-variant-numeric: tabular-nums;
+  }
+  .agk-table .agk-cell-long {
+    min-width: 16rem;
+    white-space: normal;
+  }
+  .agk-badge {
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: var(--agk-corner-large);
+    background: var(--agk-quiet);
+    color: var(--agk-muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .agk-badge-success {
+    background: color-mix(in srgb, var(--agk-success) 12%, var(--agk-surface));
+    color: var(--agk-success);
+  }
+  .agk-badge-warning {
+    background: color-mix(in srgb, var(--agk-warning) 12%, var(--agk-surface));
+    color: var(--agk-warning);
+  }
+  .agk-badge-danger {
+    background: color-mix(in srgb, var(--agk-danger) 12%, var(--agk-surface));
+    color: var(--agk-danger);
+  }
+
+  /* Buttons. The ring is a shadow, because Quasar removes every outline */
+  .agk-button {
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--agk-corner-small);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: normal;
+    transition: background-color 0.12s;
+  }
+  .agk-button::before {
+    border: 1px solid transparent;
+    box-shadow: none;
+  }
+  .agk-button .q-focus-helper {
+    display: none;
+  }
+  .agk-button-default {
+    background: var(--agk-surface);
+    color: var(--agk-text);
+  }
+  .agk-button-default::before {
+    border-color: var(--agk-control);
+  }
+  .agk-button-default:hover {
+    background: var(--agk-quiet);
+  }
+  .agk-button-primary {
+    background: var(--agk-primary);
+    color: var(--agk-on-primary);
+  }
+  .agk-button-primary:hover {
+    background: color-mix(in srgb, var(--agk-primary) 88%, var(--agk-text));
+  }
+  .agk-icon-button {
+    width: 32px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0;
+  }
+  .agk-icon-button .q-icon {
+    font-size: 20px;
+  }
+  .agk-button-quiet {
+    background: transparent;
+    color: var(--agk-muted);
+  }
+  .agk-button-quiet:hover {
+    background: var(--agk-quiet);
+    color: var(--agk-text);
+  }
+  .agk-button-danger {
+    background: var(--agk-surface);
+    color: var(--agk-danger);
+  }
+  .agk-button-danger::before {
+    border-color: currentColor;
+  }
+  .agk-button-danger:hover {
+    background: color-mix(in srgb, var(--agk-danger) 12%, var(--agk-surface));
+  }
+  .agk-button:focus-visible,
+  .agk-call-line:focus-visible,
+  .agk-copy:focus-visible,
+  .agk-markdown a:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px var(--agk-surface),
+      0 0 0 4px var(--agk-accent);
+  }
+  .agk-actions {
+    align-items: flex-end;
+    gap: 8px;
+    width: 100%;
+  }
+
+  /* Lists and boxes, each with its label above */
+  .agk-control {
+    gap: 4px;
+    min-width: min(14rem, 100%);
+    max-width: 100%;
+  }
+  .agk-control-wide {
+    width: 100%;
+  }
+  .agk-label {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .agk-input {
+    width: 100%;
+    font-size: 14px;
+  }
+  .agk-input .q-field__control {
+    height: auto;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--agk-corner-small);
+    background: var(--agk-surface);
+    color: var(--agk-accent);
+  }
+  .agk-input .q-field__control::before {
+    border: 1px solid var(--agk-control);
+  }
+  .agk-input .q-field__control:hover::before {
+    border-color: var(--agk-text);
+  }
+  .agk-input .q-field__marginal {
+    height: 36px;
+    color: var(--agk-muted);
+    font-size: 20px;
+  }
+  .agk-input .q-field__native {
+    min-height: 36px;
+    padding: 6px 0;
+    line-height: 24px;
+  }
+  .agk-input :is(.q-field__native, .q-field__input),
+  .agk-box .q-field__native {
+    color: var(--agk-text);
+  }
+  .agk-input .q-field__native::placeholder,
+  .agk-box .q-field__native::placeholder {
+    color: var(--agk-muted);
+    opacity: 1;
+  }
+  .agk-menu {
+    border: 1px solid var(--agk-border);
+    border-radius: var(--agk-corner-small);
+    background: var(--agk-surface);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.14);
+    font-size: 14px;
+  }
+  .agk-menu .q-item {
+    min-height: 36px;
+    padding: 6px 12px;
+    color: var(--agk-text);
+  }
+  .agk-menu .q-item--active {
+    background: var(--agk-quiet);
+    font-weight: 500;
+  }
+
+  /* Suggestions, status and message box */
+  .agk-suggestions {
+    gap: 8px;
+    width: 100%;
+  }
+  .agk-suggestions:empty {
+    display: none;
+  }
+  .agk-suggestion {
+    max-width: 100%;
+    min-height: 32px;
+    padding: 5px 14px;
+    border-radius: min(16px, var(--agk-corner-large));
+    background: var(--agk-surface);
+    color: var(--agk-text);
+    font-size: 13px;
+  }
+  .agk-suggestion::before {
+    border-color: var(--agk-border);
+  }
+  .agk-suggestion:hover {
+    background: var(--agk-quiet);
+  }
+  .agk-suggestion .q-btn__content {
+    text-align: left;
+  }
+  .agk-status:empty {
+    position: absolute;
+  }
+  .agk-composer {
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 5px 5px 16px;
+    border: 1px solid var(--agk-control);
+    border-radius: min(22px, calc(var(--agk-corner) * 2));
+    background: var(--agk-surface);
+  }
+  .agk-composer:focus-within {
+    border-color: var(--agk-accent);
+    box-shadow: 0 0 0 1px var(--agk-accent);
+  }
+  .agk-box {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 15px;
+  }
+  .agk-box .q-field__control {
+    height: auto;
+    min-height: 32px;
+    padding: 0;
+  }
+  .agk-box .q-field__native {
+    min-height: 32px;
+    max-height: 12rem;
+    padding: 4px 0;
+    overflow-y: auto;
+    line-height: 24px;
+  }
+  .agk-send {
+    flex: none;
+    height: 32px;
+    border-radius: min(16px, var(--agk-corner-large));
+  }
+
+  /* The agent works */
+  .agk-working {
+    display: flex;
+    gap: 5px;
+    padding: 6px 0;
+  }
+  /* The line "Thinking" says it already */
+  .agk-list:has(> .agk-thinks:last-child) + .agk-working {
+    display: none;
+  }
+  .agk-with-assistant .agk-working {
+    margin-left: 40px;
+  }
+  .agk-working span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--agk-control);
+    animation: agk-pulse 1.2s ease-in-out infinite;
+  }
+  .agk-working span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .agk-working span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+
+  /* Lines about the chat itself */
+  .agk-notice-line {
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    color: var(--agk-muted);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-notice-line .q-icon {
+    flex: none;
+    font-size: 20px;
+  }
+  .agk-notice-line .agk-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .agk-notice-line .agk-retry {
+    flex: none;
+    min-height: 32px;
+    margin: -6px -6px -6px 4px;
+    font-size: 13px;
+  }
+  .agk-notice-error {
+    padding: 10px 12px;
+    border-radius: var(--agk-corner-small);
+    background: color-mix(in srgb, var(--agk-danger) 12%, var(--agk-surface));
+    color: var(--agk-danger);
+  }
+
+  /* The Markdown of an agent */
+  .agk-markdown {
+    width: 100%;
+    min-width: 0;
+  }
+  .agk-markdown p {
+    margin: 0 0 12px;
+  }
+  .agk-markdown :is(h1, h2, h3, h4, h5, h6) {
+    margin: 20px 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .agk-markdown h1 {
+    font-size: 20px;
+  }
+  .agk-markdown h2 {
+    font-size: 18px;
+  }
+  .agk-markdown h3 {
+    font-size: 16px;
+  }
+  .agk-markdown :is(ul, ol) {
+    margin: 0 0 12px;
+    padding-inline-start: 24px;
+  }
+  .agk-markdown li {
+    margin: 4px 0;
+  }
+  .agk-markdown li > :is(p, ul, ol) {
+    margin-bottom: 0;
+  }
+  .agk-markdown li::marker {
+    color: var(--agk-muted);
+  }
+  .agk-markdown :is(a, a:hover, a:visited) {
+    border-radius: 2px;
+    color: var(--agk-accent);
+    text-underline-offset: 2px;
+  }
+  .agk-markdown a:hover {
+    text-decoration-thickness: 2px;
+  }
+  .agk-markdown :is(code, kbd) {
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: var(--agk-quiet);
+    font-family: var(--agk-mono);
+    font-size: 0.875em;
+  }
+  .agk-markdown pre {
+    margin: 0 0 12px;
+    padding: 12px 16px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    border-radius: var(--agk-corner-small);
+    background: var(--agk-quiet);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: normal;
+  }
+  .agk-markdown pre code {
+    padding: 0;
+    background: none;
+    font-size: inherit;
+  }
+  .agk-markdown .codehilite {
+    position: relative;
+  }
+  .agk-copy {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--agk-quiet);
+    color: var(--agk-muted);
+    font-size: 18px;
+    cursor: pointer;
+  }
+  .agk-copy:hover {
+    background: var(--agk-surface);
+    color: var(--agk-text);
+  }
+  /* NiceGUI colours code by the mode of the page, outside every layer. These colours follow
+     the theme, and `!important` in a layer is stronger than a rule outside of one. */
+  .agk-markdown .codehilite span {
+    border: 0 !important;
+    color: inherit !important;
+  }
+  .agk-markdown .codehilite :is(.k, .kc, .kd, .kn, .kr, .kt, .nt, .ow) {
+    color: var(--agk-accent) !important;
+  }
+  .agk-markdown .codehilite :is(.s, .s1, .s2, .sa, .sb, .sd, .se, .si, .na) {
+    color: var(--agk-success) !important;
+  }
+  .agk-markdown .codehilite :is(.m, .mi, .mf, .mh, .no) {
+    color: var(--agk-warning) !important;
+  }
+  .agk-markdown .codehilite :is(.c, .c1, .cm, .ch, .cp) {
+    color: var(--agk-muted) !important;
+  }
+  .agk-markdown blockquote {
+    margin: 0 0 12px;
+    padding: 0 0 0 14px;
+    border-left: 3px solid var(--agk-border);
+    color: var(--agk-muted);
+  }
+  .agk-markdown hr {
+    margin: 16px 0;
+    background-color: var(--agk-border);
+  }
+  .agk-markdown table {
+    display: block;
+    max-width: 100%;
+    margin: 0 0 12px;
+    overflow-x: auto;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-markdown :is(th, td) {
+    padding: 8px 24px 8px 0;
+    border: 0 solid var(--agk-border);
+    border-bottom-width: 1px;
+  }
+  .agk-markdown th {
+    color: var(--agk-muted);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: start;
+  }
+  .agk-markdown > :first-child {
+    margin-top: 0;
+  }
+  .agk-markdown > :last-child,
+  .agk-markdown > :last-child > pre {
+    margin-bottom: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .agk-working span,
+    .agk-thinks .agk-call-icon,
+    .agk-call-running .agk-call-icon {
+      animation: none;
+    }
+  }
+}
+
+@keyframes agk-pulse {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@keyframes agk-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}

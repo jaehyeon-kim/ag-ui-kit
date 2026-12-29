@@ -1,0 +1,171 @@
+site_name: ag-ui-kit
+site_description: Put any AG-UI agent in a browser page or a terminal, in Python.
+# mike appends a folder to site_url when it deploys a version. canonical_version
+# below makes that folder latest/, so every version's pages name the same page
+# under latest/ as canonical and search engines index one copy, not one per release.
+site_url: https://jaehyeon.me/ag-ui-kit/
+repo_url: https://github.com/jaehyeon-kim/ag-ui-kit
+repo_name: ag-ui-kit
+
+theme:
+  name: material
+  favicon: assets/favicon.png
+  logo: assets/favicon.png
+  palette:
+    - scheme: default
+      primary: black
+      accent: light blue
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: black
+      accent: light blue
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    # Each code block gets a copy button and a button to select lines by their
+    # numbers; docs/javascripts/code-lines.js adds a third that hides the line numbers.
+    - content.code.copy
+    - content.code.select
+    # Previous and next links at the foot of each page, so a reader can follow
+    # the pages in nav order: each guide builds on the pages before it.
+    - navigation.footer
+    # A section whose first page is index.md opens that page when its title is
+    # chosen, so Guides, Examples and AI Assistants each open their overview.
+    - navigation.indexes
+    # Each page holds only the open part of the sidebar, and a closed section's title
+    # links to its first page, so About opens Why ag-ui-kit.
+    - navigation.prune
+    # The search completes the word being typed, marks the found words on the page
+    # it opens, and gives a link to a search.
+    - search.suggest
+    - search.highlight
+    - search.share
+
+plugins:
+  # Splits a name at its dots and slashes, so each part of it is found, and keeps
+  # the underscores. scripts/search_ranking.py ranks the pages.
+  - search:
+      separator: '[\s\-,:=/()\[\]{}"`|]+|\.(?!\d)|&[lg]t;|&quot;|&amp;'
+  - mike:
+      canonical_version: latest
+  # Writes the CLI Reference and Widgets pages at build time.
+  - gen-files:
+      scripts:
+        - scripts/gen_pages.py
+  # llms.txt and llms-full.txt for AI assistants: an index of the pages with their
+  # links, and the pages themselves as Markdown. scripts/llmstxt_sections.py
+  # builds the sections from the nav. mike serves each version under its own folder,
+  # so the links point at latest/, where the current pages are.
+  - llmstxt:
+      base_url: https://jaehyeon.me/ag-ui-kit/latest/
+      full_output: llms-full.txt
+      sections: {} # required by the plugin; filled from the nav by the hook
+  # Builds Python API from the docstrings
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_root_full_path: true # Shows the path to import the object from
+            show_root_toc_entry: true # Puts the object in the page's contents
+            show_root_heading: true # Shows the object's name as a heading
+            show_source: false
+            # The arguments of the constructor are listed under the class
+            merge_init_into_class: true
+            filters: ["!^_"]
+            docstring_section_style: table
+
+# local_links.py makes local addresses clickable, with rel="nofollow".
+# release_links.py points links to files on main at the release tag.
+# search_ranking.py says which pages the search puts first.
+hooks:
+  - scripts/local_links.py
+  - scripts/llmstxt_sections.py
+  - scripts/release_links.py
+  - scripts/search_ranking.py
+
+# Files the pages show and the tests run. They are not pages.
+exclude_docs: |
+  snippets/
+
+# `mkdocs serve` rebuilds when a file here changes, as it does for docs/
+watch:
+  - src
+  - scripts
+
+# A link to a heading that does not exist is a warning, which --strict fails.
+validation:
+  anchors: warn
+  nav:
+    omitted_files: warn
+    not_found: warn
+
+extra_css:
+  - stylesheets/extra.css
+  - stylesheets/tables.css
+  - stylesheets/code-lines.css
+
+extra_javascript:
+  - javascripts/code-lines.js
+
+extra:
+  version:
+    provider: mike
+  # Same property as the blog, desflow and odctl, so all sit in one view. Filter by /ag-ui-kit/.
+  analytics:
+    provider: google
+    property: G-076N8WCGWZ
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - How It Works: how-it-works.md
+  - Guides:
+      - guides/index.md
+      - Connect an Agent: guides/connect-an-agent.md
+      - Cards and Widgets: guides/cards-and-widgets.md
+      - Shared State: guides/shared-state.md
+      - Approvals: guides/approvals.md
+      - Front-End Tools: guides/front-end-tools.md
+      - Web Channel: guides/web-channel.md
+      - Your Own Style: guides/your-own-style.md
+      - Terminal Channel: guides/terminal-channel.md
+      - Test an Interface: guides/test-an-interface.md
+  - Examples:
+      - examples/index.md
+      - Shop Assistant: examples/shop-assistant.md
+      - Simulation Agent: examples/simulation-agent.md
+      - Local Services Agent: examples/local-services-agent.md
+      - Shop Operations: examples/shop-operations.md
+  - AI Assistants:
+      - ai/index.md
+      - Plugin: ai/plugin.md
+      - Agent Skill: ai/agent-skill.md
+      - MCP Server: ai/mcp-server.md
+  - CLI Reference: cli.md
+  - Widgets: widgets.md
+  - Python API: api.md
+  - About:
+      - Why ag-ui-kit: about/why-ag-ui-kit.md
+      - Changelog: about/changelog.md
+
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true

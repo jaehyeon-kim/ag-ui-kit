@@ -1,0 +1,128 @@
+# Architecture
+
+This file is for contributors. It shows how a message becomes a run and a picture on the screen, which module of `src/ag_ui_kit` may import which, what is inside `client`, and where each part of the repository lives. [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/) explains runs, events and approvals for users.
+
+## Overview
+
+The agent and the interface are two programs. Between them is AG-UI: the interface posts a request, and the agent answers with a stream of events. The diagram follows one message of the user from the message box to the agent and back. The word on a line says what it does.
+
+```
+              the user types, clicks and answers
+                             │
+                             ▼
+                  WebChannel or ChatApp ◄──────────────────────┐
+                (web, terminal: the toolkit)                   │ draws and
+                             │ send, interact                  │ updates
+                             ▼                                 │
+                        ChatSession ── changes of items ──► Delivery
+              (client: messages, state, tools,             (channels)
+                  approvals, cards)
+                   │ run              ▲ events
+                   ▼                  │
+                  HttpAgent or ScriptedAgent
+                   │ POST             ▲ Server-Sent Events
+                   ▼                  │
+                 the agent, in a process of its own
+```
+
+- `ChatSession`: one conversation. It posts the runs, keeps the messages and the shared state, runs front-end tools, and holds the approvals that wait. `session.items` is what the screen shows, from top to bottom. It imports no toolkit, so a test uses it without a screen.
+- `Delivery`: tells one channel about each change of an item, one at a time. For a channel without `streams` or `edits` in its `ChannelCapabilities`, it leaves out those changes.
+- `WebChannel`, `ChatApp`: draw an item as elements of NiceGUI or widgets of Textual, change it in place, and turn a click back into an `Interaction`.
+- `HttpAgent`: an agent behind an address. `ScriptedAgent` has the same two methods and plays fixed steps, for tests and for trying an interface.
+
+A run can lead to another without the user. When the agent calls a front-end tool, the session runs the Python function and posts the result with the next run. When the run ends with an interrupt, the session shows an approval, and the answer goes out as the `resume` of the next run.
+
+## Modules
+
+The diagram lists the modules from the top of the source to the bottom, one layer of the contract in `pyproject.toml` on each row. A module may import any module below it and none above it, and the two channels do not import each other. `uv run --all-extras lint-imports` checks it.
+
+```
+                    mcp_server
+                        │
+                        ▼
+                       cli
+                 ┌──────┴──────┐
+                 ▼             ▼
+                web         terminal
+                 └──────┬──────┘
+                        ▼
+                     channels
+                        │
+                        ▼
+                      client
+                        │
+                        ▼
+                      models
+                        │
+                        ▼
+                      config
+
+  The imports against the order that the contract allows:
+
+  ✗ cli.mcp ──► mcp_server
+```
+
+`ag-ui-kit mcp` starts the server, and the server calls the functions of the other commands. So `cli/mcp.py` imports `mcp_server` inside its command, when both are loaded.
+
+`web`, `terminal` and `mcp_server` need an extra. Nothing imports them at the top of a module outside their own folder, so the core works without a toolkit.
+
+## Inside Client
+
+The answer of an agent passes through one module after the other. Each module does one check or one change, and an event that passes all of them follows the rules of AG-UI 1.0.
+
+```
+  bytes of the answer
+        │
+        ▼
+      sse          frames and JSON, with a limit on the size and the depth of an event
+        │
+        ▼
+     enforce       JSON becomes an event of ag_ui.core; an unknown field is left out with a warning
+        │
+        ▼
+     chunks        a chunk event becomes the start, content and end events it stands for
+        │
+        ▼
+     verify        the order of the events: nothing before RUN_STARTED, no text without its start
+        │
+        ▼
+     run_state     the messages, the shared state and the open interrupts
+        │
+        ▼
+     session       the items of the chat, and the next run
+
+  agent            HttpAgent, which posts a run and calls the first four
+  scripted         ScriptedAgent and the steps of its script
+  check            the first four on a saved answer, for `ag-ui-kit check`
+  items            what a chat shows: messages, tool calls, state, activities, approvals
+  labels           every text that a chat shows of its own, for another language
+  json_text        JSON that an agent wrote, for `sse` and `tools`, with the limit on its depth
+  registry         ComponentRegistry, which finds the function that draws an item
+  tools            front-end tools and the JSON Schema of their arguments
+  interrupts       an interrupt becomes a question, and its answer a `resume`
+  errors           every error that the package raises
+```
+
+An event that breaks a rule stops the run with a `StreamError` that names the event. The chat shows it and takes the next message.
+
+## Code Map
+
+| Folder | What it holds |
+|---|---|
+| `src/ag_ui_kit/models.py` | `Card` and the twelve widgets, as Pydantic models, with an example of each |
+| `src/ag_ui_kit/config.py` | settings that more than one module uses, such as the size limit of an event |
+| `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
+| `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
+| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
+| `src/ag_ui_kit/terminal/` | the same three files for Textual, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
+| `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
+| `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |
+| `tests/unit/` | each module, the public API, the commands, the MCP tools and the web channel |
+| `tests/terminal/` | the terminal channel, on a screen in memory |
+| `tests/conformance/` | the streams of the AG-UI 1.0 specification, each sent through `HttpAgent` |
+| `tests/docs/` | the pages, their code, the examples, the skill, the plugin and this file |
+| `docs/` | the pages, with the code they show in `docs/snippets/` |
+| `examples/` | four agents built with Pydantic AI, each with its cards and both channels |
+| `scripts/` | the generators, the hooks of the docs site, the install checks and the release notes |
+| `scripts/skill/` | the skill as it is written, before the generator fills it in, and its evaluation |
+| `skills/`, `plugin/` | the skill and the plugin, written by `scripts/gen_skill.py` |

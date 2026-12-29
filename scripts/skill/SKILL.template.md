@@ -1,0 +1,134 @@
+---
+name: ag-ui-kit
+description: Put an AG-UI agent, such as a Pydantic AI agent, on the web or in the terminal from Python with ag-ui-kit, show its tool results and state as cards, ask for approvals, and check its AG-UI stream. Use when a task mentions ag-ui-kit or AG-UI in Python, a chat interface for a Python agent, or an AG-UI endpoint that a client refuses.
+license: MIT
+compatibility: ag-ui-kit {{version}} or later, Python 3.11 or later
+metadata:
+  ag-ui-kit-version: "{{version}}"
+---
+
+# ag-ui-kit
+
+ag-ui-kit puts any agent that speaks AG-UI in front of people: in a browser with NiceGUI, or in a terminal with Textual. It is the interface side. The agent side comes from a framework, such as Pydantic AI with its `AGUIAdapter`.
+
+Read each reference page at the exact path given below, with nothing added. Claude Code fills in the first part of the path with the folder that holds this file; in a tool that does not fill it in, that first part stands for the same folder.
+
+## Install
+
+| Install | Adds |
+|---|---|
+| `pip install ag-ui-kit` | the client, cards, `ScriptedAgent`, and the commands `widgets`, `validate` and `check` |
+| `pip install "ag-ui-kit[web]"` | `ag_ui_kit.web`: the chat in a browser |
+| `pip install "ag-ui-kit[terminal]"` | `ag_ui_kit.terminal`: the chat in a terminal, and `ag-ui-kit run` |
+| `pip install "ag-ui-kit[mcp]"` | `ag-ui-kit mcp`: the tools below for an AI assistant |
+| `pip install "ag-ui-kit[all]"` | all three |
+
+Install Pydantic AI's side with `pip install "pydantic-ai-slim[ag-ui]" uvicorn`.
+
+## Order of Work
+
+1. **Give the agent an address.** Two parts run as two processes: the agent's endpoint and the interface. For a Pydantic AI agent, write the endpoint from [references/pydantic-ai.md](skill:references/pydantic-ai.md). Change nothing else in the user's agent, unless a later step needs it.
+2. **Open a chat.** Start with no cards:
+
+   ```python
+   from ag_ui_kit import web
+
+   if __name__ in {"__main__", "__mp_main__"}:
+       web.run("http://127.0.0.1:8000/", title="Shop Assistant")
+   ```
+
+   For a terminal, use `terminal.run` with the same options and `if __name__ == "__main__":`. Without a file of your own, `ag-ui-kit run http://127.0.0.1:8000/` opens the terminal chat.
+3. **Add cards** for the results that are better seen than read, as [Cards](#cards) says.
+4. **Test it** without a model, as [references/testing.md](skill:references/testing.md) shows. A test needs no browser and no terminal.
+5. **Tell the user the two commands to start**, the agent first.
+
+## Cards
+
+A card is a list of widgets: `Text`, `Markdown`, `Header`, `Section`, `Fields`, `Image`, `Divider`, `Actions`, `Button`, `Select`, `Input` and `Table`. [references/widgets.md](skill:references/widgets.md) has the fields and an example of each. A function in a `ComponentRegistry` takes the data and returns the card:
+
+```python
+from ag_ui_kit import Card, ComponentRegistry, Header, Table
+
+cards = ComponentRegistry()
+
+
+@cards.tool("list_orders")
+def orders(result):
+    return Card(widgets=[Header(text="Orders"), Table.from_records(result)])
+```
+
+Pass it as `cards=cards` to `web.run` or `terminal.run`. The same cards work on both.
+
+| Decorator | The function takes | Use it for |
+|---|---|---|
+| `@cards.tool("name")` | the tool's result, parsed from JSON | data that a call returns once |
+| `@cards.state("/orders")` | the part of the shared state at that JSON pointer | data that changes while the agent works; the card changes in place |
+| `@cards.activity("type")` | the content of an activity | progress that is not part of the conversation |
+| `@cards.approval("name")` | the arguments of the call that waits | what the user approves; the buttons are added below it |
+
+Rules:
+
+- The numbers of a card come from the data, never from text the model wrote. When the agent answers with a table in its text, add a card for the tool's result and tell the agent not to repeat it.
+- Do not register one piece of data twice, as a tool and as a state, or the user sees it twice.
+- `Table.from_records` takes a list of mappings. With an empty list it needs `columns={"id": "Order"}`, which also picks and names the columns. A tool that may return nothing needs it.
+- A function for the web channel only, such as a chart, goes into a second registry that is passed as `components=`. It draws NiceGUI elements and returns nothing. In the terminal, it returns a Textual widget.
+
+A click on a `Button` runs the function in `actions={"button_id": function}`, which takes the interaction and the session. Without one, the click sends the button's value or label to the agent as the user's message. `interaction.values` holds what the user typed and picked in the card.
+
+## Options of the Chat
+
+`web.run`, `web.chat`, `terminal.run` and `terminal.ChatApp` take the same options:
+
+| Option | What it is |
+|---|---|
+| `title` | title of the chat |
+| `cards`, `components` | the two registries above |
+| `suggestions` | messages to offer as buttons, or a function of the session that returns them |
+| `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
+| `tools` | functions with `@frontend_tool`, which the agent may call and which run in the interface's process; make a slow one `async`, or every chat of a web page waits for it |
+| `actions` | functions for the clicks, by the id of the button |
+| `state` | the shared state to start from |
+| `headers` | headers for every request to the agent, such as an authorization; read a secret from the environment |
+| `labels` | a `Labels` with the texts of the chat, for another language or other names of the tools |
+| `message_actions` | functions of an answer and the session, by the label of their button |
+| `on_rating`, `on_error` | functions that take a rated answer and the session, or an error |
+| `theme` | colours: a `web.Theme`, or in the terminal a `Theme` of Textual, or a dark and a light one |
+| `parts` | functions of the session that draw the `title`, the `welcome` or a `footer` with the toolkit |
+
+`web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
+
+`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
+
+## Approvals
+
+A tool that changes something a person should decide on ends the run with an interrupt. ag-ui-kit shows Approve and Deny with no code. In Pydantic AI, the tool needs `requires_approval=True` and the agent needs `DeferredToolRequests` in its `output_type`. The endpoint needs a conversation store, so that the resumed run continues from the call the agent really made. [references/pydantic-ai.md](skill:references/pydantic-ai.md) has all three. A front-end tool asks with `@frontend_tool(approval=True)`.
+
+## Check What You Wrote
+
+- [ ] Each card function ran in a test with a real result of its tool, an empty one included.
+- [ ] A card written as JSON passes `ag-ui-kit validate card.json`.
+- [ ] The agent's answer passes `ag-ui-kit check answer.sse`. [references/testing.md](skill:references/testing.md) has the request that saves it.
+- [ ] The user knows how to start the agent and the interface.
+
+`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one as JSON and as Python code. `widgets`, `validate` and `check` take `--json`. `validate` and `check` exit with 1 when they find a mistake.
+
+When the MCP server of ag-ui-kit is connected, its tools `list_widgets`, `show_example`, `validate_card` and `check_stream` return the same documents. The user starts it with `ag-ui-kit mcp --allow-changes` to let `check_stream` post a message to a live agent, which then runs its tools and may call a paid model.
+
+## When the Chat Shows an Error
+
+| Message | What to do |
+|---|---|
+| cannot reach the agent | start the agent first, and compare the port and the path with its route |
+| refused the run with status 404 or 405 | the endpoint is at another path, or it does not take POST |
+| refused the run with status 422 | the endpoint is not an AG-UI endpoint, or its `ag-ui-protocol` is older than 1.0 |
+| an event breaks a rule | save the answer, run `ag-ui-kit check` on it, and repair the endpoint at the first event it names; do not change the interface |
+
+An endpoint written by hand is where most broken streams come from. Use the adapter of the agent's framework in its place when there is one.
+
+## References
+
+- [references/pydantic-ai.md](skill:references/pydantic-ai.md): an endpoint, shared state, approvals, MCP tools and several agents
+- [references/testing.md](skill:references/testing.md): scripted agents and models, and checking a stream
+- [references/widgets.md](skill:references/widgets.md): every widget with its fields and an example
+- [references/api.md](skill:references/api.md): every public name with its signature and arguments
+- [references/cli.md](skill:references/cli.md): the help of every command

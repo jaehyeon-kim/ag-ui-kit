@@ -1,0 +1,266 @@
+"""Each example file of a guide runs, and its page shows what it prints or draws."""
+
+import asyncio
+import json
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from docs_helpers import FENCE, REPO, pages
+from example_chat import answer, tools
+from nicegui import ui
+from nicegui.testing import user_simulation
+from pydantic_ai.mcp import MCPToolset
+from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
+
+from ag_ui_kit import ChatSession, web
+from ag_ui_kit.mcp_server import build_server
+from ag_ui_kit.terminal import ChatApp
+
+LATE = "Which orders are late?"
+# The buttons that the user presses in the chat of each guide
+CHATS = {
+    "cards-and-widgets": [LATE],
+    "shared-state": [LATE, "Cancel order 1042"],
+    "approvals": ["Cancel order 1042.", "Approve"],
+    "front-end-tools": ["Print the label of order 1042.", "Approve"],
+}
+
+
+@pytest.mark.parametrize("topic", CHATS)
+async def test_the_chat_of_a_guide(topic, monkeypatch, tmp_path):
+    module = example(topic)
+    if topic == "front-end-tools":
+        monkeypatch.setattr(module, "LABELS", tmp_path / "labels.txt")
+    shown = await screens(ChatApp(module.agent, **module.options), CHATS[topic])
+    if topic == "front-end-tools":
+        assert module.LABELS.read_text() == "order 1042\n"
+    for number, output in enumerate(shown, 1):
+        assert_on_page(f"guides/{topic}.md", f"{topic}-{number}", output)
+
+
+async def test_the_guide_of_approvals_goes_on_after_deny():
+    """The denied call has its end, so the next question works."""
+    module = example("approvals")
+    session = ChatSession(module.agent, cards=module.cards)
+    for approve in (False, True):
+        await session.send("Cancel order 1042.")
+        assert session.status == "waiting"
+        await answer(session, approve=approve)
+        assert session.status == "idle"
+    assert tools(session) == [("cancel_order", "denied"), ("cancel_order", "done")]
+
+
+async def test_the_guide_of_shared_state_draws_nothing_before_the_orders():
+    """The state of the start has no orders, and the function is not called."""
+    module = example("shared-state")
+    options = module.options
+    session = ChatSession(module.agent, cards=options["cards"], state=options["state"])
+    await session.start()
+    assert session.items == []
+
+
+def _run_file(path, *arguments, monkeypatch):
+    """Run a file as a reader does, up to the call that opens the window or the page."""
+    opened = []
+    monkeypatch.setattr("nicegui.ui.run", lambda *_, **options: opened.append(options))
+    monkeypatch.setattr(ChatApp, "run", lambda self: opened.append(self))
+    monkeypatch.setattr(sys, "argv", [str(path), *arguments])
+    if path.is_relative_to(SNIPPETS):
+        runpy.run_path(str(path), run_name="__main__")
+    else:
+        module = ".".join(path.relative_to(REPO).with_suffix("").parts)
+        runpy.run_module(module, run_name="__main__")
+    return opened
+
+
+@pytest.mark.parametrize("channel", ["web", "terminal"])
+@pytest.mark.parametrize("topic", [*CHATS, "connect-an-agent"])
+def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
+    path = SNIPPETS / topic / "example.py"
+    assert len(_run_file(path, channel, monkeypatch=monkeypatch)) == 1
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        "docs/snippets/getting-started/web.py",
+        "docs/snippets/getting-started/terminal.py",
+        "docs/snippets/connect-an-agent/http_agent.py",
+        "docs/snippets/cards-and-widgets/action.py",
+        "docs/snippets/terminal-channel/example.py",
+        "docs/snippets/terminal-channel/own_app.py",
+        "docs/snippets/terminal-channel/own_style.py",
+        "docs/snippets/web-channel/example.py",
+        "docs/snippets/your-own-style/example.py",
+        "docs/snippets/web-channel/answers.py",
+        "docs/snippets/web-channel/users.py",
+        "examples/shop_assistant/web.py",
+        "examples/shop_assistant/terminal.py",
+        "examples/simulation_agent/web.py",
+        "examples/simulation_agent/terminal.py",
+        "examples/local_services_agent/web.py",
+        "examples/local_services_agent/terminal.py",
+        "examples/shop_operations/web.py",
+        "examples/shop_operations/terminal.py",
+    ],
+)
+def test_a_file_opens_its_chat(file, monkeypatch):
+    assert len(_run_file(REPO / file, monkeypatch=monkeypatch)) == 1
+
+
+async def test_each_user_sends_their_own_token(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        web, "chat", lambda *_, headers, **options: sent.append(headers)
+    )
+    async with user_simulation(main_file=SNIPPETS / "web-channel" / "users.py") as user:
+        await user.open("/")
+        await user.should_see("Log in")
+        assert sent == []
+        user.find(ui.input).type("token-of-ann")
+        user.find(ui.button).click()
+        async with asyncio.timeout(5):
+            while not sent:
+                await asyncio.sleep(0.02)
+    assert sent == [{"Authorization": "Bearer token-of-ann"}]
+
+
+async def test_getting_started():
+    agent = served(example("getting-started", "agent"))
+    app = ChatApp(agent, title="Shop Assistant", suggestions=[LATE])
+    (output,) = await screens(app, [LATE])
+    assert_on_page("getting-started.md", "getting-started", output)
+
+
+@pytest.mark.parametrize("token", [True, False])
+async def test_connect_an_agent(token):
+    module = example("connect-an-agent")
+    options = module.options | {"suggestions": [LATE]}
+    headers = options.pop("headers")
+    app = ChatApp(served(module, headers if token else None), **options)
+    (output,) = await screens(app, [LATE])
+    name = "connect-answer" if token else "connect-refused"
+    assert_on_page("guides/connect-an-agent.md", name, output)
+
+
+def test_the_agent_as_an_object():
+    assert example("connect-an-agent", "http_agent").agent is not None
+
+
+async def test_the_terminal_channel():
+    module = example("terminal-channel")
+    question = "How many orders came today?"
+    app = ChatApp(module.agent, components=module.components, suggestions=[question])
+    (output,) = await screens(app, [question])
+    assert_on_page("guides/terminal-channel.md", "terminal-channel", output)
+
+
+async def test_a_key_of_a_subclass():
+    module = example("terminal-channel", "own_app")
+    app = module.ShopApp(module.agent)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press("f2")
+        answer = "Orders 1041, 1042 and 1044 are late."
+        async with asyncio.timeout(60):
+            while [m.content for m in app.session.messages][-1:] != [answer]:
+                await pilot.pause(0.02)
+
+
+async def test_an_action_saves_the_note():
+    module = example("cards-and-widgets", "action")
+    app = ChatApp(module.agent, **module.options)
+    async with app.run_test(size=(80, 40)):
+        await press(app, "Show order 1042.")
+        app.query_one("#conversation Input").value = "Call first"
+        await press(app, "Save")
+    assert list(module.NOTES.values()) == ["Call first"]
+    assert "I saved a note on order 1042." in [m.content for m in app.session.messages]
+
+
+def _run(*command, code=0):
+    done = subprocess.run(
+        command,
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == code, done.stdout + done.stderr
+    return done.stdout
+
+
+def test_how_it_works():
+    output = _run(sys.executable, "docs/snippets/how-it-works/example.py")
+    assert_on_page("how-it-works.md", "how-it-works", output)
+
+
+def test_the_tests_of_the_guide_pass():
+    path = "docs/snippets/test-an-interface/test_orders.py"
+    output = _run(sys.executable, "-m", "pytest", path, "-q", "-p", "no:cacheprovider")
+    assert "2 passed" in output
+
+
+@pytest.mark.parametrize(
+    ("page", "name", "file"),
+    [
+        ("cards-and-widgets", "validate", "card.json"),
+        ("test-an-interface", "check", "broken.sse"),
+    ],
+)
+def test_a_command_finds_the_mistake(page, name, file):
+    command = Path(sys.executable).with_name("ag-ui-kit")
+    output = _run(str(command), name, f"docs/snippets/{page}/{file}", code=1)
+    assert_on_page(f"guides/{page}.md", name, output)
+
+
+async def test_the_mcp_server_returns_what_the_page_shows(monkeypatch):
+    monkeypatch.chdir(REPO)
+    toolset = MCPToolset(build_server(allow_changes=False))
+    file = "docs/snippets/cards-and-widgets/card.json"
+    async with toolset:
+        result = await toolset.direct_call_tool("validate_card", {"file": file})
+    assert_on_page("ai/mcp-server.md", "validate-card", json.dumps(result, indent=2))
+
+
+def test_each_file_of_the_guides_is_on_a_page():
+    shown = "".join(page.read_text() for page in pages())
+    files = [p for p in SNIPPETS.rglob("*.*") if p.is_file() and p.suffix != ".pyc"]
+    names = [str(path.relative_to(REPO)) for path in files]
+    assert [name for name in names if name not in shown] == []
+
+
+def test_each_output_has_a_run():
+    """A new output on a page needs a test that makes it."""
+    counts = {}
+    for page in pages():
+        blocks = FENCE.findall(page.read_text())
+        if count := sum(language == "text" for language, _, _ in blocks):
+            counts[str(page.relative_to(REPO / "docs"))] = count
+    assert counts == {
+        "ai/mcp-server.md": 1,
+        "examples/local-services-agent.md": 1,
+        "examples/shop-assistant.md": 1,
+        "examples/shop-operations.md": 1,
+        "examples/simulation-agent.md": 1,
+        "getting-started.md": 1,
+        "guides/approvals.md": 2,
+        "guides/cards-and-widgets.md": 2,
+        "guides/connect-an-agent.md": 2,
+        "guides/front-end-tools.md": 2,
+        "guides/shared-state.md": 2,
+        "guides/terminal-channel.md": 1,
+        "guides/test-an-interface.md": 3,
+        "how-it-works.md": 1,
+    }
+
+
+def test_the_readme_shows_outputs_of_the_pages():
+    shown = "".join(page.read_text() for page in pages())
+    for language, _, body in FENCE.findall((REPO / "README.md").read_text()):
+        if language == "text":
+            lines = [line for line in body.splitlines() if "Approve" not in line]
+            assert "\n".join(lines) in shown

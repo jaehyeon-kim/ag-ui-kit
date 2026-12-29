@@ -2,17 +2,25 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # The draw.io app saves diagrams without a trailing newline. The streams of
+      # tests/conformance are copied from the AG-UI repository without changes.
       - id: trailing-whitespace
+        exclude: \.(drawio|svg)$|^tests/conformance/streams/
       - id: end-of-file-fixer
+        # An .sse file ends with the blank line that ends its last event.
+        exclude: \.(drawio|sse|svg)$|^tests/conformance/streams/
       - id: check-yaml
+        # mkdocs.yml names Python functions with the !!python tag, which a safe load
+        # rejects. --unsafe checks syntax only, without constructing the tags.
+        args: [--unsafe]
       - id: check-added-large-files
         # uv.lock is generated and grows past the 500 KB default with NiceGUI's dependencies.
         exclude: ^uv\.lock$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # Must match the ruff floor in pyproject.toml dev dependencies. When the two
-    # disagree, whichever formatter ran last wins and the diff flaps.
-    rev: v0.16.9
+    # disagree, each formats the files in its own way.
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -20,23 +28,27 @@ repos:
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     # Must match the mypy floor in pyproject.toml dev dependencies, for the same reason.
-    # One hook per package: each has a tests folder, and one mypy run over all of
-    # them fails on modules that share a name.
-    rev: v2.3.1
+    rev: v2.5.0
     hooks:
       - id: mypy
-        name: mypy (ag-ui-kit)
-        files: ^packages/ag-ui-kit/
-        args: [--ignore-missing-imports]
-      - id: mypy
-        name: mypy (ag-ui-kit-nicegui)
-        files: ^packages/ag-ui-kit-nicegui/
-        args: [--ignore-missing-imports]
-      - id: mypy
-        name: mypy (ag-ui-kit-textual)
-        files: ^packages/ag-ui-kit-textual/
-        args: [--ignore-missing-imports]
-      - id: mypy
-        name: mypy (ag-ui-kit-server)
-        files: ^packages/ag-ui-kit-server/
-        args: [--ignore-missing-imports]
+        # The hook runs in an environment of its own, so it needs the packages whose types
+        # the code uses. A missing one is an error, not an `Any`.
+        additional_dependencies:
+          - ag-ui-protocol==1.0.0
+          - httpx>=0.28.1
+          - httpx-sse>=0.4.3
+          - jsonpatch>=1.33
+          - mcp>=2.3.0,<3
+          - mkdocs>=1.6.1,<2.0
+          - mkdocs-gen-files>=0.6.1
+          - nicegui>=4.2.0,<5
+          - pydantic-ai-slim[ag-ui,mcp,openai]>=2.84.0
+          - pytest>=9.1.1
+          - textual>=8.2.8,<9
+          - typer>=0.27.2,<1
+          - types-pyyaml>=6.0.12
+          - uvicorn>=0.38.0
+        # All files each time, because a test module is found beside the one that imports
+        # it only when both are checked.
+        pass_filenames: false
+        args: [src, tests, scripts, examples]
