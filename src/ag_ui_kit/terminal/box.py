@@ -479,6 +479,9 @@ def _as_typed(text: str) -> Path:
     path = _expanded(text)
     # `Path.exists` raises an error for a path that is too long
     if not os.path.exists(path):
+        if os.name == "nt":
+            # A backslash is a part of the path there, so only the quotes go
+            return _expanded(text.strip("\"'"))
         # A dropped file has quotes, or a backslash before each space
         try:
             words = shlex.split(text)

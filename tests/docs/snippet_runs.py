@@ -9,10 +9,13 @@ import os
 import re
 from pathlib import Path
 from types import ModuleType
+from typing import Any
+from unittest.mock import patch
 
 import httpx
 from docs_helpers import FENCE, REPO, load
 from textual.widgets import Button
+from textual.worker import Worker
 
 from ag_ui_kit import HttpAgent
 from ag_ui_kit.terminal import ChatApp
@@ -77,6 +80,12 @@ async def press(app: ChatApp, label: str) -> None:
         app (ChatApp): The running chat.
         label (str): The text of the button.
     """
+    started: list[Worker[Any]] = []
+    run_worker = app.run_worker
+
+    def start(work: Any) -> None:
+        started.append(run_worker(work))
+
     async with asyncio.timeout(60):
         while not (
             found := [
@@ -84,10 +93,12 @@ async def press(app: ChatApp, label: str) -> None:
             ]
         ):
             await asyncio.sleep(0.02)
-        found[0].press()
-        await asyncio.sleep(0.05)
-        while app.session.status == "running":
-            await asyncio.sleep(0.02)
+        # The chat works on a press in a worker, which ends with the agent's answer
+        with patch.object(app, "run_worker", start):
+            found[0].press()
+            while not started:
+                await asyncio.sleep(0.02)
+        await started[0].wait()
         await asyncio.sleep(0.2)
 
 

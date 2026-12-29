@@ -197,6 +197,9 @@ def run(
         load_styles()
         # The storage of a tab is known only once the browser has connected
         await ui.context.client.connected()
+        # A health check or a search robot asks for the page and never connects
+        if ui.context.client.is_deleted:
+            return
         name = await _name_of(user)
         # A duplicated tab gets a copy of the storage, and starts a conversation of its own
         tab = ui.context.client.tab_id

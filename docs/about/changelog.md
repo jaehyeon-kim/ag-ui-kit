@@ -2,7 +2,7 @@
 
 Each release has one section, with the newest first.
 
-## 0.3.0
+## Version 0.3.0
 
 - **Interfaces made by the agent:** the agent describes a form, a table or a chart with A2UI, and the chat draws it with its own widgets. See [Interfaces Made by the Agent](../guides/agent-interfaces.md).
 - **Pages of the agent:** the web chat shows MCP Apps, and HTML that the agent writes, in a frame without access to the chat. The terminal shows their text. See [Pages of the Agent](../guides/agent-pages.md).
@@ -10,15 +10,16 @@ Each release has one section, with the newest first.
 - **Speech:** on the web, the user speaks a message and hears an answer. See [Speak and Listen](../guides/web-channel.md#speak-and-listen).
 - **Widgets:** a `Select` can take several options, an `Input` can take a date, a number or a password, and a `Table` can be drawn as a chart. See [Widgets](../widgets.md).
 
-## 0.2.0
+## Version 0.2.0
 
 - **Conversations:** both channels keep their conversations in a file and list them, apart for each user. See [Conversations](../guides/conversations.md).
 - **Messages:** a sent message can be changed, and one sent during an answer waits for its end. See [Change or Queue a Message](../guides/web-channel.md#change-or-queue-a-message) for the web page and [Messages and Commands](../guides/terminal-channel.md#messages-and-commands) for the terminal.
 - **Several agents:** the user chooses between agents, and the work of a sub-agent stands under its name. See [Several Agents](../guides/several-agents.md).
 - **Attachments:** the user sends images and documents, within the limits you set. See [Attachments](../guides/attachments.md).
 - **Commands and suggestions:** a slash lists the commands of your application, and an async function can work out the suggestions. See [Commands and Suggestions](../guides/web-channel.md#commands-and-suggestions).
+- **Log of the web chat:** a request for the page without a browser, such as a health check, writes no error any more.
 
-## 0.1.0
+## Version 0.1.0
 
 The first release puts an AG-UI agent in a web page and in a terminal.
 
