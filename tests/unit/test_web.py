@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from nicegui import Client, ElementFilter, app, ui
+from nicegui import json as page_json
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import (
@@ -40,7 +41,7 @@ from ag_ui_kit.client.scripted import (
     set_state,
     think,
 )
-from ag_ui_kit.models import list_widgets, widget_example
+from ag_ui_kit.models import LineChart, Series, list_widgets, widget_example
 from ag_ui_kit.web.theme import chart_theme
 
 HOSTILE = (
@@ -880,3 +881,21 @@ async def test_a_refused_tick_goes_back() -> None:
         late.set_value(True)
         await user.should_see("Here.")
         assert late.value is True
+
+
+@pytest.mark.parametrize(
+    "widget",
+    [
+        LineChart(labels=["a"], series=[Series(name="A", values=[2**70])]),
+        Table(columns=["a", "b"], rows=[["x", 2**70]]),
+        Table(columns=["a", "b"], rows=[["x", -(10**400)]]),
+    ],
+    ids=["chart", "table", "very large"],
+)
+async def test_a_very_large_number_reaches_the_browser(widget: Any) -> None:
+    """JSON for the page has no whole number of more than 64 bits."""
+    async with _open(lambda: web.draw_card(Card(widgets=[widget]))) as user:
+        with user:
+            elements = list(ElementFilter())
+        for element in elements:
+            page_json.dumps(element.props)

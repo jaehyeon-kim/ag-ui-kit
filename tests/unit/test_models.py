@@ -252,6 +252,7 @@ def test_an_answer_has_the_type_of_its_box(box: Box, given: Any, answer: Any) ->
         ({"type": "number_input", "value": "3"}, "expected a number such as"),
         ({"type": "number_input", "value": True}, "expected a number such as"),
         ({"type": "number_input", "value": float("inf")}, "expected a number such as"),
+        ({"type": "number_input", "value": 10**400}, "expected a number such as"),
         ({"type": "date_input", "value": "soon"}, "expected a date such as 2026-12-30"),
         (
             {"type": "date_input", "value": "2026-12-30", "time": True},

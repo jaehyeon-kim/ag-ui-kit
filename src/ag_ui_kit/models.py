@@ -36,14 +36,17 @@ _IMAGE_URL = re.compile(
     r"(https?://|data:image/(png|jpeg|gif|webp);base64,)\S+", re.IGNORECASE
 )
 
+_MOST_NUMBER = 1e300
+"""Beyond it, the sums and the axes of a chart would have no number."""
+
 
 def _checked_number(value: Any) -> Any:
     """Refuse what is not a number, because a chart or a box has no place for it."""
     is_number = isinstance(value, int | float) and not isinstance(value, bool)
-    # `isfinite` cannot take every whole number, and each of them is finite
-    if not is_number or (isinstance(value, float) and not math.isfinite(value)):
+    if not is_number or not -_MOST_NUMBER < value < _MOST_NUMBER:
         raise ValueError("expected a number such as 3 or 2.5")
-    return value
+    # A browser gets no whole number of more than 64 bits
+    return value if -(2**63) <= value < 2**63 else float(value)
 
 
 def _number_as_text(value: Any) -> Any:

@@ -11,6 +11,7 @@ Each release has one section, with the newest first.
 - **Charts:** `BarChart`, `LineChart` and `PieChart` draw numbers in a card. The terminal shows the numbers as a table. See [Widgets](../widgets.md#barchart).
 - **Boxes:** `NumberInput`, `DateInput`, `TimeInput` and `PasswordInput` take an answer of their type. A saved conversation does not hold the password. A `Select` with `multiple` takes several options. See [Widgets](../widgets.md#select).
 - **Approvals:** an answer given as soon as the question appears is taken, and so is a press on Stop. Before, both could be lost while the chat was still saving the conversation.
+- **Very large numbers:** a table on the web no longer fails on a whole number of more than 64 bits.
 
 ## Version 0.2.0
 

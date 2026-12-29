@@ -179,6 +179,9 @@ def _draw_table(widget: models.Table, drawing: _Drawing) -> None:
             if isinstance(value, int | float):
                 # A browser writes 59.0 as 59, and loses digits of a very long number
                 row[f"{n}-text"] = str(value)
+                if not -(2**63) <= value < 2**63:
+                    # It gets no whole number of more than 64 bits
+                    row[str(n)] = float(value) if abs(value) < 1e300 else str(value)
             style = widget.badges.get(str(value))
             if style is not None:
                 row[f"{n}-badge"] = style
