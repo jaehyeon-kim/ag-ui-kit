@@ -21,7 +21,7 @@ CHANGELOG = Path(__file__).resolve().parents[1] / "docs" / "about" / "changelog.
 DOCS_URL = "https://jaehyeon.me/ag-ui-kit/latest/"
 REPO_URL = "https://github.com/jaehyeon-kim/ag-ui-kit"
 
-_HEADING = re.compile(r"^## (\d\S*)\s*$", re.MULTILINE)
+_HEADING = re.compile(r"^## Version (\d\S*)\s*$", re.MULTILINE)
 _TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _RELATIVE_LINK = re.compile(
     r"\]\((?![A-Za-z][A-Za-z0-9+.-]*:|#)(?P<path>[^)\s#]+)(?P<rest>[^)]*)\)"
@@ -65,7 +65,7 @@ def section(version: str, text: str) -> str:
             end = headings[i + 1].start() if i + 1 < len(headings) else len(text)
             body = text[heading.end() : end].strip()
             return _RELATIVE_LINK.sub(_absolute, body) + "\n"
-    raise ValueError(f"No '## {version}' section in {CHANGELOG}")
+    raise ValueError(f"No '## Version {version}' section in {CHANGELOG}")
 
 
 def previous_tag(version: str, tags: list[str]) -> str | None:

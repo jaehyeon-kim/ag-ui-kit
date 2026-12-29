@@ -2,7 +2,7 @@
 
 Each release has one section, with the newest first.
 
-## 0.1.0
+## Version 0.1.0
 
 The first release puts an AG-UI agent in a web page and in a terminal.
 
