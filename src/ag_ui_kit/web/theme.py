@@ -256,6 +256,8 @@ def chart_theme() -> dict[str, Any]:
         "line": {"symbol": "circle", "symbolSize": 6, **still},
         # Without its own colour, ECharts draws a white line around each label
         "pie": {"label": {**text, "textBorderWidth": 0}, **still},
+        # No card draws one, but an application can
+        "sankey": {"label": {**text, "color": "var(--agk-text)", "textBorderWidth": 0}},
         "categoryAxis": axis,
         "valueAxis": {**axis, "axisLine": {"show": False}},
         "timeAxis": axis,

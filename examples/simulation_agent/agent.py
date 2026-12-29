@@ -35,11 +35,34 @@ class Run(BaseModel):
     utilisation: float  # percent
 
 
-class SimulationState(BaseModel):
-    """What the interface shows: where the shop is slow, and one row for each run."""
+class Part(BaseModel):
+    """One part of the shop, such as its packers."""
 
-    bottleneck: str | None = None
-    hint: str | None = None
+    id: str
+    label: str
+
+
+class Step(BaseModel):
+    """A way between two parts, such as an order that uses a packer."""
+
+    source: str
+    target: str
+    kind: str
+
+
+class ShopModel(BaseModel):
+    """What desflow reads in the file of the shop."""
+
+    parts: list[Part]
+    steps: list[Step]
+    bottleneck: str | None
+    hint: str | None
+
+
+class SimulationState(BaseModel):
+    """What the interface shows: the model of the shop, and the figures of each run."""
+
+    model: ShopModel | None = None
     runs: list[Run] = []
 
 
@@ -47,15 +70,34 @@ class SimulationState(BaseModel):
 
 
 # --8<-- [start:record]
+def read_model(explained: dict[str, Any]) -> ShopModel:
+    """
+    Take the parts of the shop and its bottleneck from what desflow explains.
+
+    Args:
+        explained (dict[str, Any]): The result of the tool `explain`.
+
+    Returns:
+        ShopModel: The parts, the ways between them, and what desflow would change.
+    """
+    graph, hints = explained["graph"], explained["hints"]
+    return ShopModel(
+        parts=graph["nodes"],
+        steps=graph["edges"],
+        bottleneck=explained["bottleneck"],
+        hint=hints[0]["text"] if hints else None,
+    )
+
+
 def read_run(summary: dict[str, Any]) -> Run:
     """
-    Take the figures of the table from the summary that desflow writes.
+    Take the figures of a run from the summary that desflow writes.
 
     Args:
         summary (dict[str, Any]): The result of the tool `run`.
 
     Returns:
-        Run: One row of the table.
+        Run: The figures that the cards show.
 
     Raises:
         ModelRetry: The model chose arguments that give no such figures.
@@ -95,12 +137,11 @@ async def record(
     result: Any = await call_tool(name, args)
     state = ctx.deps.state
     if name == "explain":
-        state.bottleneck = result["bottleneck"]
-        state.hint = result["hints"][0]["text"] if result["hints"] else None
-        result = {"bottleneck": state.bottleneck, "hint": state.hint}
+        state.model = read_model(result)
+        result = {"bottleneck": state.model.bottleneck, "hint": state.model.hint}
     elif name == "run":
         result = read_run(result)
-        # A second run with the same packers replaces the row of the first
+        # A second run with the same packers replaces the first one
         others = [run for run in state.runs if run.packers != result.packers]
         state.runs = [*others, result]
     else:
@@ -137,7 +178,7 @@ agent = Agent(
         "call run once for each number of packers in the question, with the file, "
         'until "3600", seed 7 and variables {"PACKERS": "<number>"}, and no other '
         "argument. Only run gives waiting times, so never answer before it. The "
-        "interface shows the results as a table. At the end, answer in one sentence "
+        "interface shows the results as a chart. At the end, answer in one sentence "
         "with the mean wait of each run in seconds. Only when the question asks for "
         "more than 10 packers, add that the shop has room for 10, so the run used 10."
     ),

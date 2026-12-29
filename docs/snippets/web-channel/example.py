@@ -5,10 +5,17 @@ from nicegui import ui
 from ag_ui_kit import ComponentRegistry, ScriptedAgent, web
 from ag_ui_kit.client.scripted import call_tool, say
 
-ORDERS_AN_HOUR = [4, 9, 14, 11, 6, 18, 22, 13]
+WAYS = [
+    {"from": "Web shop", "to": "Packed", "orders": 54},
+    {"from": "Web shop", "to": "Cancelled", "orders": 6},
+    {"from": "Phone", "to": "Packed", "orders": 12},
+    {"from": "Phone", "to": "Cancelled", "orders": 5},
+    {"from": "Packed", "to": "Delivered", "orders": 58},
+    {"from": "Packed", "to": "Sent back", "orders": 8},
+]
 
 agent = ScriptedAgent(
-    [[call_tool("orders_today", result=ORDERS_AN_HOUR), say("The peak was at 3 pm.")]],
+    [[call_tool("follow_orders", result=WAYS), say("Eight orders came back.")]],
     repeat=True,
 )
 
@@ -16,17 +23,33 @@ agent = ScriptedAgent(
 components = ComponentRegistry()
 
 
-@components.tool("orders_today")
-def orders_today(result):
-    """Draw the orders of each hour as bars."""
-    hours = [f"{hour}:00" for hour in range(9, 9 + len(result))]
+@components.tool("follow_orders")
+def follow_orders(result):
+    """Draw the ways of the orders as a Sankey diagram, where width is an amount."""
+    names = dict.fromkeys(way[end] for way in result for end in ("from", "to"))
     ui.echart(
         {
-            "title": {"text": "Orders of today"},
-            "grid": {"top": 40},
-            "xAxis": {"type": "category", "data": hours},
-            "yAxis": {"type": "value"},
-            "series": [{"type": "bar", "data": result}],
+            "title": {"text": "Orders of this week"},
+            "tooltip": {},
+            "series": [
+                {
+                    "type": "sankey",
+                    "top": 40,
+                    "right": 90,
+                    "data": [{"name": name} for name in names],
+                    "links": [
+                        {
+                            "source": way["from"],
+                            "target": way["to"],
+                            "value": way["orders"],
+                        }
+                        for way in result
+                    ],
+                    # From few orders to many
+                    "color": ["#93c5fd", "#1d4ed8"],
+                    "lineStyle": {"color": "source"},
+                }
+            ],
         }
     )
 
@@ -45,7 +68,7 @@ def page():
             agent,
             title="Shop Assistant",
             components=components,
-            suggestions=["How many orders came today?"],
+            suggestions=["What happened to the orders of this week?"],
         )
 
 

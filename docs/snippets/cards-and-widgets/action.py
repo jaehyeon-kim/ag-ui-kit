@@ -1,10 +1,24 @@
-"""A button that calls a function of the application, with a note that the user types."""
+"""A form whose button calls a function of the application."""
 
-from ag_ui_kit import Actions, Button, Card, ComponentRegistry, Input, ScriptedAgent
+from ag_ui_kit import (
+    Actions,
+    Button,
+    Card,
+    ComponentRegistry,
+    DateInput,
+    Header,
+    Input,
+    Option,
+    ScriptedAgent,
+    Select,
+)
 from ag_ui_kit.client.scripted import call_tool, say
 
 agent = ScriptedAgent(
-    [[call_tool("get_order", {"order_id": 1042}, result={"id": 1042})], say("Noted.")],
+    [
+        [call_tool("get_order", {"order_id": 1042}, result={"id": 1042})],
+        say("All right."),
+    ],
     repeat=True,
 )
 cards = ComponentRegistry()
@@ -15,14 +29,33 @@ NOTES = {}
 
 @cards.tool("get_order")
 def order(result):
-    """Draw a box for a note, with a button that saves it."""
-    save = Button(id="save-note", label="Save", value=result["id"])
-    return Card(widgets=[Actions(items=[Input(id="note", label="Note"), save])])
+    """Draw a form for a note. Save checks the boxes, and Cancel does not."""
+    reasons = ["The customer called", "The address is wrong"]
+    reason = Select(
+        id="reason",
+        label="Reason",
+        options=[Option(label=text, value=text) for text in reasons],
+        look="list",
+        required=True,
+    )
+    save = Button(id="save-note", label="Save", style="primary", value=result["id"])
+    cancel = Button(id="cancel", label="Cancel", value="No note.", checks=False)
+    return Card(
+        widgets=[
+            Header(text=f"Note on order {result['id']}"),
+            reason,
+            Input(id="note", label="Note", required=True),
+            DateInput(
+                id="day", label="Call back on", help="Leave it empty for no call"
+            ),
+            Actions(items=[save, cancel]),
+        ]
+    )
 
 
 async def save_note(interaction, session):
-    """Keep the note, then tell the agent about it."""
-    NOTES[interaction.value] = interaction.values["note"]
+    """Keep the answers, then tell the agent about them."""
+    NOTES[interaction.value] = interaction.values
     await session.send(f"I saved a note on order {interaction.value}.")
 
 

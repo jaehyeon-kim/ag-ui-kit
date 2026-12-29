@@ -72,7 +72,6 @@ class CardGroup(VerticalGroup):
         .card-text.-success { color: $text-success; }
         .card-text.-warning { color: $text-warning; }
         .card-text.-danger { color: $text-error; }
-        .card-inside { padding: 0 0 0 3; }
 
         .card-alert { border: round $primary; padding: 0 1; }
         .card-alert.-success { border: round $success; }
@@ -128,7 +127,7 @@ class CardGroup(VerticalGroup):
         .card-columns.-narrow > .card-widgets:first-child { margin: 0; }
         CardTabs { height: auto; }
         CardTabs ContentSwitcher { height: auto; }
-        CardTabs TabPane { height: auto; padding: 1 0 0 0; }
+        CardTabs TabPane.card-widgets { height: auto; padding: 1 0 0 0; }
         Collapsible {
             background: transparent;
             border: none;

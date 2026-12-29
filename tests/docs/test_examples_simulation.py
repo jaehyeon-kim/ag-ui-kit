@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 
 import pytest
-from example_chat import rows, session_of, tools
+from example_chat import rows, session_of, tools, widgets
 from fastmcp.client.transports import StdioTransport
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import assert_on_page, screens, served
 
+from ag_ui_kit import BarChart, Diagram, Metrics
 from ag_ui_kit.client.items import StateItem
 from ag_ui_kit.terminal import ChatApp
 from examples.simulation_agent import agent as simulation
@@ -32,7 +33,7 @@ def desflow(monkeypatch):
     monkeypatch.setattr(simulation.desflow, "client", client)
 
 
-async def test_the_table_holds_the_figures_of_desflow(desflow):
+async def test_the_cards_hold_the_figures_of_desflow(desflow):
     session = session_of(simulation, cards)
     await session.send(QUESTION)
     assert session.status == "idle"
@@ -62,7 +63,30 @@ async def test_the_table_holds_the_figures_of_desflow(desflow):
         ]
         for result in results
     ]
-    assert "packers" in states["/bottleneck"].card.model_dump_json()
+    (chart,) = widgets(states["/runs"], BarChart)
+    assert chart.labels == ["2", "3", "4"]
+    assert chart.series[0].values == [round(wait, 2) for wait in waits]
+    (figures,) = widgets(states["/runs"], Metrics)
+    assert [figure.value for figure in figures.items] == [
+        round(waits[-1], 2),
+        round(results[-1]["utilisation"], 1),
+        results[-1]["packed"],
+    ]
+    assert figures.items[0].is_good
+    (diagram,) = widgets(states["/model"], Diagram)
+    assert diagram.lines({"warning": "! "}) == [
+        "orders → pack: spawn",
+        "pack → ! packers: uses",
+        "pack → exit: next",
+    ]
+
+
+def test_a_run_after_one_without_a_wait_has_no_change():
+    """With enough packers no order waits, and nothing can be divided by zero."""
+    run = {"packers": 9, "packed": 2086, "mean_wait": 0.0, "utilisation": 19.7}
+    (wait, *_) = cards.runs_metrics([run, run | {"packers": 10}]).items
+    assert wait.value == 0
+    assert wait.change is None
 
 
 @pytest.mark.parametrize("choice", [{"replications": 3}, {"until": "1"}])

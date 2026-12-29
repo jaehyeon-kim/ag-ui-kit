@@ -20,15 +20,15 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 === "Web"
 
-    ![The customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-web.gif)
+    ![The customer asks to return an order. The agent shows a form and a tab with a chart of the refund. The customer looks at the chart, writes what happened and sends the form, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-web.gif)
 
 === "Terminal"
 
-    ![In a terminal, the customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-terminal.gif)
+    ![In a terminal, the customer asks to return an order. The agent shows a form and a tab with a chart of the refund. The customer looks at the chart, writes what happened and sends the form, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-terminal.gif)
 
 `terminal.run` takes `a2ui` as well.
 
-The chat uses its own widgets, so the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`. A text that is no date turns red, and the button sends no date.
+The chat uses its own [widgets](../widgets/index.md): the tabs, the boxes and the chart above are the same ones that a card of your application has. So the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`. A text that is no date turns red, and the button sends no date.
 
 ## Where an Interface Comes From
 
@@ -59,16 +59,40 @@ With `tool=True`, the model writes the whole interface. [Widget Catalog](widget-
 
 ## Describe a Form
 
-`FORM` holds a flat list of components. The one with the id `root` stands at the top, and `{"@path": "/note"}` connects an input to the data:
+`FORM` holds a flat list of components. The one with the id `root` stands at the top, and the others are named by their ids. `Tabs` holds the form and a chart, and `{"@path": "/note"}` connects an input to the data:
 
 ```python title="docs/snippets/agent-interfaces/form.py:form"
 COMPONENTS = [
     {
         "id": "root",
         "component": "Column",
-        "children": ["title", "reason", "date", "note", "send"],
+        "children": ["title", "parts"],
     },
     {"id": "title", "component": "Text", "text": "Return order 1042", "variant": "h2"},
+    {
+        "id": "parts",
+        "component": "Tabs",
+        "tabs": [
+            {"title": "Form", "child": "form"},
+            {"title": "Refund", "child": "refund"},
+        ],
+    },
+    {
+        "id": "refund",
+        "component": "BarChart",
+        "title": "Days until the money is back",
+        "unit": "days",
+        "data": [
+            {"way": "Voucher", "days": 2},
+            {"way": "Card", "days": 3},
+            {"way": "Bank transfer", "days": 5},
+        ],
+    },
+    {
+        "id": "form",
+        "component": "Column",
+        "children": ["reason", "date", "note", "send"],
+    },
     {
         "id": "reason",
         "component": "ChoicePicker",

@@ -53,17 +53,17 @@ After Deny, the tool does not run, and the model learns that the call was denied
 
 <!-- code: examples/local_services_agent/agent.py:toolset -->
 
-The agent takes the result as `toolsets=[with_approval(odctl)]`, with `DeferredToolRequests` in its `output_type` and a conversation store in its endpoint, as above.
+The agent takes the result as `toolsets=[with_approval(odctl)]`, with `DeferredToolRequests` in its `output_type` and a conversation store in its endpoint, as above. `report_start` tells the chat how far a start has come. Leave `process_tool_call` out when no call needs that.
 
 ## Results of MCP Tools as State
 
-A `process_tool_call` function sees each result. This one adds the results to the state, so a table grows as the calls end:
+A `process_tool_call` function sees each result. This one adds the results to the state, so the cards change as the calls end:
 
 <!-- code: examples/simulation_agent/agent.py:record -->
 
 ## Several Agents
 
-A tool of the coordinator runs the other agent, with the same `deps` and `usage`. This function does it, and shows the work of the other agent under its name:
+A tool of the coordinator runs the other agent, with the same `deps` and `usage`. `Shared` is the `StateDeps` of all agents. This function does it, and shows the work of the other agent under its name:
 
 <!-- code: examples/shop_operations/agent.py:show -->
 

@@ -158,6 +158,13 @@ async def test_a_chart_stays_visible_below_the_pointer() -> None:
         assert theme[kind]["emphasis"] == {"disabled": True}
 
 
+def test_the_names_in_a_sankey_diagram_follow_the_dark_mode() -> None:
+    """ECharts drew them dark with a white line around, on a dark page too."""
+    label = chart_theme()["sankey"]["label"]
+    assert label["color"] == "var(--agk-text)"
+    assert label["textBorderWidth"] == 0
+
+
 async def test_a_pie_names_its_parts_in_a_legend() -> None:
     """A name beside the ring was cut at the width of a phone."""
     rows = [{"label": "Europe", "value": 3}, {"label": "Asia", "value": 4}]

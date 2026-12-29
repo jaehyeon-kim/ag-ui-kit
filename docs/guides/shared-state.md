@@ -30,7 +30,7 @@ A tool changes the state, then returns its result with an event that sends the w
 def list_orders(
     ctx: RunContext[StateDeps[ShopState]], status: str | None = None
 ) -> ToolReturn[list[Order]]:
-    """List the orders, all of them or those with one status: late, packed or cancelled."""
+    """List the orders, all of them or those with one status: late, packed, delivered or cancelled."""
     orders = [o for o in ORDERS.values() if status in (None, o.status)]
     ctx.deps.state.orders = orders
     return ToolReturn(orders, metadata=[_snapshot(ctx)])
@@ -121,6 +121,80 @@ After "Cancel order 1042", the same table changes in its place, above the later 
 
     ![In a terminal, the user cancels order 1042, and its status in the table above changes from late to cancelled](../assets/moving/shared-state-terminal.gif)
 
+## Show How Far the Work Has Come
+
+A run with several steps can send each change of a step, long before its answer. The card then follows the work:
+
+=== "Web"
+
+    ![Three steps of the agent's work start and end one after the other, a bar above them grows, and then the answer arrives](../assets/moving/shared-state-steps-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, three steps of the agent's work start and end one after the other, a bar above them grows, and then the answer arrives](../assets/moving/shared-state-steps-terminal.gif)
+
+The script sets the steps once, then changes the status of one step at a time:
+
+```python title="docs/snippets/shared-state/progress.py:script"
+TITLES = ["Find the parcel", "Ask the carrier", "Book a new day"]
+
+
+def change(number, status):
+    """Send only the new status of one step."""
+    path = f"/steps/{number}/status"
+    return patch_state([{"op": "replace", "path": path, "value": status}])
+
+
+agent = ScriptedAgent(
+    [
+        [
+            set_state({"steps": [{"title": t, "status": "waiting"} for t in TITLES]}),
+            *[
+                change(number, status)
+                for number in range(len(TITLES))
+                for status in ("running", "done")
+            ],
+            say("Order 1042 arrives on Friday."),
+        ]
+    ],
+    repeat=True,
+    delay=0.5,
+)
+```
+
+[`Progress`](../widgets/data/progress.md) draws the bar, and [`Tasks`](../widgets/data/tasks.md) the steps:
+
+```python title="docs/snippets/shared-state/progress.py:card"
+cards = ComponentRegistry()
+
+
+@cards.state("/steps")
+def steps(items):
+    """Draw how far the work has come."""
+    done = sum(item["status"] == "done" for item in items)
+    tasks = [Task(title=item["title"], status=item["status"]) for item in items]
+    bar = Progress(label="Late order 1042", value=done, max=len(items))
+    return Card(widgets=[bar, Tasks(items=tasks)])
+```
+
+At the end, the card shows every step as done:
+
+```text
+┃ Send order 1042 again.
+
+    Late order 1042                                              100 %
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    3 of 3 done
+    ✓ Find the parcel
+    ✓ Ask the carrier
+    ✓ Book a new day
+
+  Order 1042 arrives on Friday.
+```
+
+A step can also be `failed` or `skipped`, and its `text` says why. The [Local Services Agent](../examples/local-services-agent.md#progress-of-a-start) shows the start of real services in this way.
+
 ## Offer Messages That Fit the State
 
 `suggestions` can be a function of the session, which runs after each run of the agent:
@@ -159,4 +233,4 @@ uv run --all-extras python docs/snippets/shared-state/example.py web
 uv run --all-extras python docs/snippets/shared-state/example.py terminal
 ```
 
-Press the suggestion that the chat offers, twice, to see the two tables above.
+Press the suggestion that the chat offers, twice, to see the two tables above. [`progress.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/shared-state/progress.py) in the same folder holds the steps, and takes the same two words.
