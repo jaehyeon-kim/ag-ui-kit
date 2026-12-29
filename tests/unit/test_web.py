@@ -103,7 +103,8 @@ async def test_a_long_answer_is_not_drawn_for_each_word(
     async with _chat(agent) as user:
         _send(user, "Count")
         start = asyncio.get_running_loop().time()
-        for _ in range(100):
+        # On Windows each of the 200 pieces waits at least 16 ms
+        for _ in range(500):
             texts = [element.content for element in _elements(user, ui.markdown)]
             if texts == [words, words]:
                 break
