@@ -122,7 +122,8 @@ simulation_agent = Agent(
         "file shop_kafka.yaml. Call check with the file only. Then call run with the "
         'file, until "3600", seed 7 and variables {"PACKERS": "<number>"}, and no '
         "other argument. Only run sends the orders to Kafka, so never answer before "
-        "it. Answer in one sentence."
+        "it. Answer in one sentence. Only when the question asks for more than 10 "
+        "packers, add that the shop has room for 10, so the run used 10."
     ),
 )
 ```

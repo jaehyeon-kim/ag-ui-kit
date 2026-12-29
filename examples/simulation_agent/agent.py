@@ -138,7 +138,8 @@ agent = Agent(
         'until "3600", seed 7 and variables {"PACKERS": "<number>"}, and no other '
         "argument. Only run gives waiting times, so never answer before it. The "
         "interface shows the results as a table. At the end, answer in one sentence "
-        "with the mean wait of each run in seconds."
+        "with the mean wait of each run in seconds. Only when the question asks for "
+        "more than 10 packers, add that the shop has room for 10, so the run used 10."
     ),
 )
 # --8<-- [end:toolset]
