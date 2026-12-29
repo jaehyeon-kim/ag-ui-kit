@@ -27,5 +27,30 @@ MAX_TOOL_ROUNDS = 20
 """Runs in a row that front-end tools may start for one message of the user, so an agent that
 calls the same tool again and again stops."""
 
+STORE_TIMEOUT = 2.0
+"""Seconds to wait for a file of conversations that another program writes to. A write takes
+a few milliseconds, and the user waits for it."""
+
+MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024
+"""Bytes of one file that the user sends, unless the application sets another limit. AG-UI
+has no place to keep a file, so each later run of the conversation sends it again."""
+
+MAX_ATTACHMENTS = 5
+"""Files of one message, unless the application sets another limit."""
+
+MAX_FILE_NAME_LENGTH = 120
+"""Characters of the name of a file, so that one name does not fill the chat."""
+
+MAX_TITLE_LENGTH = 80
+"""Characters of the title of a conversation, about two lines of the list beside the chat."""
+
+MAX_SUBAGENT_DEPTH = 4
+"""Sub-agents that a chat shows one inside the other. A deeper one stands beside the last of
+them, because a narrow window has no room to indent it further."""
+
+CAPABILITIES_TIMEOUT = 5.0
+"""Seconds an agent has to say what it supports. The first message waits for it, and a chat
+works without it."""
+
 DEFAULT_TITLE = "Chat"
 """Title of a chat whose agent and options name none."""

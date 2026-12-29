@@ -1,7 +1,7 @@
 [project]
 name = "ag-ui-kit"
-version = "0.1.0"
-description = "Put any AG-UI agent on the web and in the terminal from Python: chat, tool results as cards, shared state and approvals."
+version = "0.2.0"
+description = "Chat interfaces for AI agents in Python, on the web and in the terminal: tool results as cards, approvals, attachments and saved conversations, with any agent that serves AG-UI."
 readme = "README.md"
 authors = [
     { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
@@ -159,7 +159,8 @@ environments = ["python_full_version >= '3.11.5'"]
 mypy_path = ["src"]
 # Agents of the skill's evaluation, several of them with the same name.
 # The agents of tests/docs/frameworks import packages that only their groups install.
-exclude = ["^scripts/skill/", "^tests/docs/frameworks/.*_agent\\.py$"]
+# mypy takes one `conftest`, which is that of tests/docs.
+exclude = ["^scripts/skill/", "^tests/unit/conftest\\.py$", "^tests/docs/frameworks/.*_agent\\.py$"]
 
 [[tool.mypy.overrides]]
 # The library is typed in full, so a caller's type checker can rely on it.

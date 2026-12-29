@@ -15,6 +15,9 @@ SUBJECTS = {
     "approval": ["guides/approvals.md"],
     "front-end-tool": ["guides/front-end-tools.md"],
     "shared-state": ["guides/shared-state.md"],
+    "conversations": ["guides/conversations.md"],
+    "several-agents": ["guides/several-agents.md"],
+    "attachments": ["guides/attachments.md"],
     "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
     "shop-operations": ["examples/shop-operations.md"],
     "simulation-agent": ["examples/simulation-agent.md"],
@@ -24,6 +27,11 @@ PAGES = {
     f"{subject}-{channel}": pages
     for subject, pages in SUBJECTS.items()
     for channel in ("web", "terminal")
+} | {
+    "messages-web": ["guides/web-channel.md"],
+    "messages-terminal": ["guides/terminal-channel.md"],
+    "commands-web": ["guides/web-channel.md"],
+    "commands-terminal": ["guides/terminal-channel.md"],
 }
 
 

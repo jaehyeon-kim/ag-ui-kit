@@ -4,6 +4,8 @@ import asyncio
 
 import pytest
 from terminal_screen import screen_text
+from textual.events import Resize
+from textual.widget import Widget
 from textual.widgets import Button, Label, Static
 
 from ag_ui_kit import AgentError, Card, ComponentRegistry, Labels, ScriptedAgent, Text
@@ -337,6 +339,25 @@ async def test_the_chat_stays_where_the_user_scrolled():
         await _keys(app, pilot, "pageup")
         await _send(app, pilot)
         assert "After it." in screen_text(app)
+
+
+async def test_the_chat_stays_at_its_end_when_its_size_changes():
+    long = "\n\n".join(f"Line {n}" for n in range(60))
+    app = ChatApp(ScriptedAgent([say(long)]))
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _send(app, pilot)
+        view = app.channel.view
+        # Textual can leave it here when the suggestions come back after an answer
+        view.set_reactive(Widget.scroll_y, view.max_scroll_y - 3)
+        assert view.is_behind
+        view.post_message(Resize(view.size, view.virtual_size))
+        await pilot.pause()
+        assert not view.is_behind
+        await _keys(app, pilot, "pageup")
+        await pilot.pause(0.5)
+        view.post_message(Resize(view.size, view.virtual_size))
+        await pilot.pause()
+        assert view.is_behind
 
 
 async def test_the_page_keys_scroll_while_the_agent_works_or_waits():

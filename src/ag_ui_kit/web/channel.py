@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from nicegui import ui
+from nicegui.events import ValueChangeEventArguments
 
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Interaction
 from ag_ui_kit.client.interrupts import in_order
@@ -21,6 +22,7 @@ from ag_ui_kit.client.items import (
     MessageItem,
     NoticeItem,
     ReasoningItem,
+    SubagentItem,
     ToolGroup,
     ToolItem,
 )
@@ -29,6 +31,8 @@ from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
 from ag_ui_kit.models import Button, Card, Select
 from ag_ui_kit.web.cards import draw_card
+from ag_ui_kit.web.elements import ON_ENTER, focus, icon_button, switch
+from ag_ui_kit.web.files import draw_files
 from ag_ui_kit.web.markdown import draw_markdown, prepare
 from ag_ui_kit.web.theme import chart_theme, load_styles
 
@@ -48,6 +52,7 @@ _MARK_SCROLLED = """(event) => event.target.parentElement.toggleAttribute(
 _GO_TO_END = """(event) => agk.end(
     event.currentTarget.parentElement.querySelector(".agk-area"))"""
 
+_ON_ESCAPE = "(event) => event.isComposing || emit()"
 
 # An answer is drawn as a whole each time, on the server that all users share. So a new piece
 # waits for the ones that follow it, longer when the answer takes longer to draw.
@@ -94,6 +99,22 @@ class _Group:
     is_open: bool = False
 
 
+@dataclass
+class _Subagent:
+    """The line of a sub-agent, which opens to its work."""
+
+    line: ui.expansion
+    icon: ui.icon
+    title: ui.label
+    description: ui.label
+    reason: ui.label
+    work: ui.column
+    is_open: bool = True
+    """What the chat has set. The browser reports another value once the user clicks."""
+    is_chosen: bool = False
+    """Whether the user has opened or closed it, which then stays."""
+
+
 class WebChannel(Channel):
     """Draws the items of a chat into the current place of a NiceGUI page."""
 
@@ -109,6 +130,7 @@ class WebChannel(Channel):
         draw_actions: Callable[[MessageItem], None] | None = None,
         on_retry: Callable[[], Any] | None = None,
         tool_groups: Callable[[], list[ToolGroup]] | None = None,
+        on_edit: Callable[[MessageItem, str], Any] | None = None,
     ) -> None:
         """Prepare the channel. `start` draws it.
 
@@ -121,6 +143,7 @@ class WebChannel(Channel):
             draw_actions: Draws the buttons below a complete answer.
             on_retry: Called when the user wants a broken run to start again.
             tool_groups: Returns the tool calls that are shown as one line.
+            on_edit: Called with a message of the user and its new text.
         """
         self._components = components or ComponentRegistry()
         self._on_interaction = on_interaction
@@ -129,9 +152,11 @@ class WebChannel(Channel):
         self._draw_actions = draw_actions
         self._on_retry = on_retry
         self._tool_groups = tool_groups
+        self._on_edit = on_edit
         # By the id of a tool call, and by that of the first call of a group
         self._tools: dict[str, _View] = {}
         self._groups: dict[str, _Group] = {}
+        self._subagents: dict[str, _Subagent] = {}
         self._late: list[_View] = []
         self._area: ui.element | None = None
         self._list: ui.column | None = None
@@ -149,7 +174,7 @@ class WebChannel(Channel):
             self._area.on("scroll", js_handler=_MARK_SCROLLED)
             self._draw_end_button()
         with self._area, ui.column().classes("agk-column"):
-            self._list = ui.column().classes("agk-list")
+            self._list = ui.column().classes("agk-list agk-main")
             # A screen reader reads what is added, as it reads any other chat
             self._list.props("role=log aria-live=polite")
             self._working = ui.element("div").classes("agk-working")
@@ -189,11 +214,17 @@ class WebChannel(Channel):
             The view of the item.
         """
         assert self._list is not None, "the channel is not started"
-        with self._list:
+        owner = self._subagents.get(item.subagent)
+        with owner.work if owner else self._list:
             kind = item.role if isinstance(item, MessageItem) else item.kind
             view = _View(ui.column().classes(f"agk-item agk-{kind}"))
-        self._draw(view, item)
-        if isinstance(item, MessageItem) and item.role == "user":
+        if isinstance(item, SubagentItem):
+            self._draw_subagent(view, item)
+        else:
+            self._draw(view, item)
+        if owner:
+            owner.line.props["disable"] = False
+        elif isinstance(item, MessageItem) and item.role == "user":
             self._show_end()
         if isinstance(item, ToolItem):
             self._tools[item.id] = view
@@ -211,6 +242,8 @@ class WebChannel(Channel):
             self._draw_text(ref, item)
             if isinstance(item, MessageItem):
                 self._show_actions(ref, item)
+        elif isinstance(item, SubagentItem):
+            self._show_subagent(item)
         else:
             self._draw(ref, item)
             self._show_groups()
@@ -242,6 +275,11 @@ class WebChannel(Channel):
         self._tools = {
             key: view for key, view in self._tools.items() if view is not ref
         }
+        self._subagents = {
+            key: subagent
+            for key, subagent in self._subagents.items()
+            if not subagent.line.is_deleted
+        }
         self._show_groups()
 
     def decode_interaction(self, payload: _Action) -> Interaction:
@@ -271,7 +309,7 @@ class WebChannel(Channel):
             self._working.set_visibility(status == "running")
         if self._list is not None:
             # The buttons of an answer need a session without a run
-            _switch(self._list, "agk-busy", on=status != "idle")
+            switch(self._list, "agk-busy", on=status != "idle")
         if self._on_status is not None:
             self._on_status(status, suggestions)
 
@@ -301,11 +339,19 @@ class WebChannel(Channel):
         view.element.clear()
         if isinstance(item, ApprovalItem):
             is_open = item.status == "open"
-            _switch(view.element, "agk-open", on=is_open)
+            switch(view.element, "agk-open", on=is_open)
         with view.element:
             if isinstance(item, MessageItem):
-                _draw_message(view, item)
+                _draw_message(view, item, self._labels)
                 self._show_actions(view, item)
+                is_of_user = item.role == "user" and not item.subagent
+                if is_of_user and self._on_edit is not None:
+                    with ui.row().classes("agk-message-actions"):
+                        icon_button(
+                            "sym_r_edit",
+                            self._labels.edit,
+                            lambda: self._edit(view, item),
+                        )
                 return
             if isinstance(item, NoticeItem):
                 self._draw_notice(item)
@@ -325,7 +371,7 @@ class WebChannel(Channel):
         """Draw the buttons of an answer, once it is complete."""
         if self._draw_actions is None or view.markdown is None:
             return
-        if not item.done or not item.text.strip():
+        if not item.done or item.subagent or not item.text.strip():
             return
         if view.actions is None:
             with view.element:
@@ -333,6 +379,40 @@ class WebChannel(Channel):
         view.actions.clear()
         with view.actions:
             self._draw_actions(item)
+
+    def _edit(self, view: _View, item: MessageItem) -> None:
+        """Put a box in place of a message of the user, and say what a change removes."""
+
+        def cancel() -> None:
+            view.drawn = None
+            self._draw(view, item)
+
+        def send() -> None:
+            text = str(box.value or "")
+            if text.strip() and self._on_edit is not None:
+                self._on_edit(item, text)
+
+        view.element.clear()
+        with view.element, ui.column().classes("agk-edit"):
+            if item.attachments:
+                draw_files(item.attachments, name=self._labels.attachments)
+            box = ui.textarea(value=item.text).classes("agk-box")
+            box.props("borderless dense autogrow rows=1")
+            box.props["aria-label"] = self._labels.edit
+            # Shift and Enter together start a new line, as in the message box
+            box.on("keydown.enter.exact", send, js_handler=ON_ENTER)
+            # In an input method, Escape gives up a word and not the change
+            box.on("keydown.escape.stop", cancel, js_handler=_ON_ESCAPE)
+            with ui.row().classes("agk-edit-foot"):
+                ui.label(self._labels.edit_note).classes("agk-small agk-edit-note")
+                for label, look, act in (
+                    (self._labels.cancel, "default", cancel),
+                    (self._labels.send, "primary", send),
+                ):
+                    button = ui.button(label, color=None, on_click=act)
+                    button.classes(f"agk-button agk-button-{look}")
+                    button.props("no-caps unelevated")
+        focus(box)
 
     def _draw_text(self, view: _View, item: MessageItem | ReasoningItem) -> None:
         """Draw the text of an item as it is now."""
@@ -372,7 +452,48 @@ class WebChannel(Channel):
         for line in view.element:
             line.props["label"] = line.props["toggle-aria-label"] = text
             line.props["disable"] = not item.text.strip()
-        _switch(view.element, "agk-thinks", on=not item.done)
+        switch(view.element, "agk-thinks", on=not item.done)
+
+    def _draw_subagent(self, view: _View, item: SubagentItem) -> None:
+        """Draw a sub-agent as one line that opens to its work."""
+
+        def note(event: ValueChangeEventArguments[bool]) -> None:
+            subagent.is_chosen = subagent.is_chosen or event.value != subagent.is_open
+
+        with view.element:
+            line = ui.expansion(value=True, on_value_change=note).classes("agk-call")
+        line.props("dense header-class=agk-call-line expand-icon=sym_r_expand_more")
+        with line.add_slot("header"):
+            icon = ui.icon("").classes("agk-call-icon")
+            title = ui.label().classes("agk-call-name")
+        with line:
+            description = ui.label().classes("agk-subagent-description")
+            reason = ui.label().classes("agk-text agk-text-danger")
+            work = ui.column().classes("agk-list agk-subagent-work")
+        subagent = _Subagent(line, icon, title, description, reason, work)
+        self._subagents[item.id] = subagent
+        self._show_subagent(item)
+
+    def _show_subagent(self, item: SubagentItem) -> None:
+        """Show what a sub-agent does now. Its work closes once it is done."""
+        subagent = self._subagents[item.id]
+        text = self._labels.subagent_line(item)
+        subagent.title.set_text(text)
+        subagent.icon.set_name(_TOOL_ICONS[item.status])
+        for label, words in (
+            (subagent.description, item.description),
+            (subagent.reason, item.text),
+        ):
+            label.set_text(words)
+            label.set_visibility(bool(words))
+        line = subagent.line
+        line.classes(replace=f"agk-call agk-call-{item.status}")
+        line.props["label"] = line.props["toggle-aria-label"] = text
+        has_work = bool(subagent.work.default_slot.children)
+        line.props["disable"] = not (has_work or item.description or item.text)
+        if not subagent.is_chosen:
+            subagent.is_open = item.status != "done"
+            line.set_value(subagent.is_open)
 
     def _show_groups(self) -> None:
         """Put one line before several tool calls in a row, and hide or show the calls."""
@@ -397,8 +518,8 @@ class WebChannel(Channel):
             line.button.props["aria-expanded"] = str(line.is_open).lower()
             is_open |= {item.id: line.is_open for item in group.items}
         for key, view in self._tools.items():
-            _switch(view.element, "agk-grouped", on=key in is_open)
-            _switch(view.element, "agk-folded", on=not is_open.get(key, True))
+            switch(view.element, "agk-grouped", on=key in is_open)
+            switch(view.element, "agk-folded", on=not is_open.get(key, True))
 
     def _draw_group(self, first: str) -> _Group:
         """Draw the line before the first call of a group."""
@@ -407,16 +528,17 @@ class WebChannel(Channel):
             group.is_open = not group.is_open
             self._show_groups()
 
-        assert self._list is not None
-        with self._list, ui.column().classes("agk-item agk-group") as place:
+        call = self._tools[first].element
+        assert call.parent_slot is not None
+        around = call.parent_slot.parent
+        with around, ui.column().classes("agk-item agk-group") as place:
             button = ui.button(color=None, on_click=toggle)
             button.props("no-caps unelevated")
             with button:
                 icon = ui.icon("").classes("agk-call-icon")
                 title = ui.label()
                 ui.icon("sym_r_expand_more").classes("agk-group-arrow")
-        children = self._list.default_slot.children
-        place.move(target_index=children.index(self._tools[first].element))
+        place.move(target_index=around.default_slot.children.index(call))
         group = self._groups[first] = _Group(place, button, icon, title)
         return group
 
@@ -462,15 +584,10 @@ class WebChannel(Channel):
         draw_card(card, act, no_rows=self._labels.no_rows)
 
 
-def _switch(element: ui.element, name: str, *, on: bool) -> None:
-    """Give an element a class, or take it away."""
-    element.classes(add=name if on else "", remove="" if on else name)
-
-
 def _line(item: Item) -> tuple[Any, ...]:
     """Return what an item shows besides its card."""
     if isinstance(item, MessageItem):
-        return (item.role, item.text)
+        return (item.role, item.text, item.attachments)
     if isinstance(item, ToolItem):
         return (item.status, item.arguments, item.text)
     if isinstance(item, NoticeItem):
@@ -478,10 +595,13 @@ def _line(item: Item) -> tuple[Any, ...]:
     return ()
 
 
-def _draw_message(view: _View, item: MessageItem) -> None:
+def _draw_message(view: _View, item: MessageItem, labels: Labels) -> None:
     """Draw a message: the user's as plain text, the agent's as Markdown."""
     if item.role == "user":
-        ui.label(item.text).classes("agk-bubble")
+        if item.attachments:
+            draw_files(item.attachments, name=labels.attachments)
+        if item.text or not item.attachments:
+            ui.label(item.text).classes("agk-bubble")
         return
     view.markdown = draw_markdown(item.text)
 

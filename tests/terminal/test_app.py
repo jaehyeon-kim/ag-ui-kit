@@ -137,19 +137,21 @@ class _SlowAgent(ScriptedAgent):
             first = False
 
 
-async def test_the_message_box_is_locked_while_the_agent_works():
+async def test_the_message_box_stays_open_while_the_agent_works():
     agent = _SlowAgent()
     app = ChatApp(agent, suggestions=["Again"])
     async with app.run_test(size=(80, 24)) as pilot:
         app.query_one("#message", MessageBox).text = "Hello"
         await pilot.press("enter")
         await pilot.pause(0.05)
-        assert app.query_one("#message", MessageBox).disabled
         assert "The agent is working" in screen_text(app)
         assert "Again" not in _labels(app)
+        await pilot.press(*"Next")
         agent.go.set()
         await _idle(app, pilot)
-        assert not app.query_one("#message", MessageBox).disabled
+        box = app.query_one("#message", MessageBox)
+        assert app.focused is box
+        assert box.text == "Next"
         assert "Again" in _labels(app)
 
 

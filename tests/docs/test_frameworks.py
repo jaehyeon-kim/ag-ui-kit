@@ -30,6 +30,8 @@ from nicegui.testing import user_simulation
 from snippet_runs import SNIPPETS, screens
 
 from ag_ui_kit import (
+    Attachment,
+    Attachments,
     Card,
     ChatSession,
     ComponentRegistry,
@@ -46,6 +48,7 @@ from ag_ui_kit.client.items import (
     NoticeItem,
     ReasoningItem,
     StateItem,
+    SubagentItem,
     ToolItem,
 )
 from ag_ui_kit.terminal import ChatApp
@@ -74,8 +77,11 @@ FRAMEWORKS = {
         "uvicorn",
     ],
 }
+# The question that makes the agent start a sub-agent
+SUBAGENTS = {"langgraph": "Ask the specialist", "strands": "Ask the expert"}
 LATE = "Which orders are late?"
 HELLO = "Hello, I look after the orders of the shop."
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 20
 
 cards = ComponentRegistry()
 
@@ -248,6 +254,48 @@ async def _check_approval(address: str, button: str) -> None:
         assert _all(session, MessageItem)[-1].text == HELLO
 
 
+async def _check_subagent(address: str, question: str) -> None:
+    """The work of a sub-agent stands under its name, also after the next message."""
+    async with _chat(address) as session:
+        await session.send(question)
+        (expert,) = _all(session, SubagentItem)
+        assert (expert.name, expert.status) in [
+            ("Expert", "done"),
+            # Strands has the name of the tool
+            ("ask_expert", "done"),
+        ]
+        inside = [item for item in session.items if item.subagent == expert.id]
+        (tool,) = [item for item in inside if isinstance(item, ToolItem)]
+        assert (tool.name, tool.status) == ("list_orders", "done")
+        texts = [item.text for item in inside if isinstance(item, MessageItem)]
+        assert len(texts) == 1 and texts[0].startswith("The tool answered:")
+        assert _all(session, MessageItem)[-1].subagent == ""
+        shown = [item.id for item in inside]
+        await session.send("Hello")
+        assert _all(session, MessageItem)[-1].text == HELLO
+        assert [
+            item.id for item in session.items if item.subagent == expert.id
+        ] == shown
+
+
+async def _check_files(address: str, name: str) -> None:
+    """A picture and a PDF file reach the model, also without a text."""
+    picture = Attachment(name="a.png", media_type="image/png", data=PNG)
+    paper = Attachment(name="a.pdf", media_type="application/pdf", data=b"%PDF-1.4")
+    session = ChatSession(address, attachments=Attachments())
+    await session.send("Hello", [picture])
+    await session.send("", [paper])
+    answers = [i.text for i in _all(session, MessageItem) if i.role == "assistant"]
+    # The integration of CrewAI passes every file on as an image
+    kinds = [("image", "inlineData"), ("image" if name == "crewai" else "file",)]
+    if name == "adk":
+        kinds = [("inlineData",)] * 2
+    for answer, expected in zip(answers, kinds, strict=True):
+        assert any(kind in answer for kind in expected), answer
+    sent = [i.attachments for i in _all(session, MessageItem) if i.role == "user"]
+    assert sent == [(picture,), (paper,)]
+
+
 def _check_stream(address: str, folder: Path) -> None:
     """`ag-ui-kit check` finds no broken rule in what the agent sends."""
     body = {
@@ -294,6 +342,9 @@ def test_a_framework_does_what_the_table_says(name: str, tmp_path: Path) -> None
         await _check_state(address)
         await _check_approval(address, "approve")
         await _check_approval(address, "deny")
+        if name in SUBAGENTS:
+            await _check_subagent(address, SUBAGENTS[name])
+        await _check_files(address, name)
         await _check_channels(address)
 
     with _agent(name, AGENTS, tmp_path) as address:

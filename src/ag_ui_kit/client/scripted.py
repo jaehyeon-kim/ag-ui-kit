@@ -28,6 +28,11 @@ from ag_ui.core import (
     RunStartedEvent,
     StateDeltaEvent,
     StateSnapshotEvent,
+    SubagentErrorEvent,
+    SubagentFinishedEvent,
+    SubagentFinishedSuccessOutcome,
+    SubagentFinishedSuspendedOutcome,
+    SubagentStartedEvent,
     TextMessageContentEvent,
     TextMessageEndEvent,
     TextMessageStartEvent,
@@ -51,6 +56,7 @@ __all__ = [
     "ask_approval",
     "call_frontend_tool",
     "call_tool",
+    "delegate",
     "fail",
     "finish_tool",
     "patch_state",
@@ -257,6 +263,51 @@ def show_activity(activity_type: str, content: dict[str, Any]) -> Step:
     )
 
 
+def delegate(
+    name: str,
+    steps: Step | Sequence[Step],
+    *,
+    description: str = "",
+    error: str = "",
+    subagent_id: str = "",
+) -> Step:
+    """Let a sub-agent do some steps, which may hold another `delegate`.
+
+    Args:
+        name: Name of the sub-agent.
+        steps: What it does. After a step that asks for an approval, it waits.
+        description: What the sub-agent is for.
+        error: Why it fails after its steps. Without it, it succeeds.
+        subagent_id: Its id. With the id of a sub-agent that waits, that one goes on.
+
+    Returns:
+        The step.
+    """
+
+    def events(run_input: RunAgentInput) -> list[BaseEvent | Interrupt]:
+        own_id = subagent_id or str(uuid4())
+        made: list[BaseEvent | Interrupt] = []
+        for step in [steps] if isinstance(steps, Step) else steps:
+            made += [_owned_by(own_id, event) for event in step.make(run_input)]
+        asked = [event.id for event in made if isinstance(event, Interrupt)]
+        end: BaseEvent
+        if error:
+            end = SubagentErrorEvent(subagent_run_id=own_id, message=error)
+        elif asked:
+            outcome = SubagentFinishedSuspendedOutcome(interrupt_ids=asked)
+            end = SubagentFinishedEvent(subagent_run_id=own_id, outcome=outcome)
+        else:
+            end = SubagentFinishedEvent(
+                subagent_run_id=own_id, outcome=SubagentFinishedSuccessOutcome()
+            )
+        start = SubagentStartedEvent(
+            subagent_run_id=own_id, name=name, description=description or None
+        )
+        return [start, *made, end]
+
+    return Step(events)
+
+
 def fail(message: str) -> Step:
     """End the run with an error of the agent.
 
@@ -432,6 +483,16 @@ def _steps_of(entry: Run, run_input: RunAgentInput) -> list[Step]:
     if callable(entry):
         entry = entry(run_input)
     return [entry] if isinstance(entry, Step) else list(entry)
+
+
+def _owned_by(subagent_id: str, event: BaseEvent | Interrupt) -> BaseEvent | Interrupt:
+    """Say that an event comes from a sub-agent, unless it comes from one inside it."""
+    field = "subagent_run_id"
+    if isinstance(event, SubagentStartedEvent):
+        field = "parent_subagent_run_id"
+    if field not in type(event).model_fields or getattr(event, field) is not None:
+        return event
+    return event.model_copy(update={field: subagent_id})
 
 
 def _call(call_id: str, name: str, arguments: dict[str, Any] | None) -> list[BaseEvent]:

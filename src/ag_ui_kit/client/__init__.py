@@ -1,34 +1,48 @@
 """The core: an AG-UI client, the state of a chat, front-end tools and approvals."""
 
 from ag_ui_kit.client.agent import Agent, HttpAgent
+from ag_ui_kit.client.attachments import Attachments
 from ag_ui_kit.client.check import check_stream
+from ag_ui_kit.client.commands import Command
 from ag_ui_kit.client.errors import (
     AgentError,
     AgUiKitError,
+    AttachmentError,
     ChatBusyError,
     MissingExtraError,
+    NotSentError,
+    StoreError,
     StreamError,
 )
-from ag_ui_kit.client.items import Interaction
+from ag_ui_kit.client.items import Attachment, Interaction
 from ag_ui_kit.client.labels import Labels
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.scripted import ScriptedAgent
 from ag_ui_kit.client.session import ChatSession
+from ag_ui_kit.client.store import Conversation, ConversationStore
 from ag_ui_kit.client.tools import FrontendTool, frontend_tool
 
 __all__ = [
     "AgUiKitError",
     "Agent",
     "AgentError",
+    "Attachment",
+    "AttachmentError",
+    "Attachments",
     "ChatBusyError",
     "ChatSession",
+    "Command",
     "ComponentRegistry",
+    "Conversation",
+    "ConversationStore",
     "FrontendTool",
     "HttpAgent",
     "Interaction",
     "Labels",
     "MissingExtraError",
+    "NotSentError",
     "ScriptedAgent",
+    "StoreError",
     "StreamError",
     "check_stream",
     "frontend_tool",

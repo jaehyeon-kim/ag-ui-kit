@@ -74,6 +74,8 @@ The option `css` of `web.Theme` adds styles of your own. They are stronger than 
 | `.agk-call`, `.agk-card`, `.agk-table` | a tool call, a card, and a table in it |
 | `.agk-button`, `.agk-suggestion` | a button, and a suggestion |
 | `.agk-composer` | the message box with its button |
+| `.agk-waiting` | the messages that wait above the message box |
+| `.agk-history` | the list of conversations |
 | `.agk-panel` | the [panel](web-channel.md#as-a-panel) of `layout` |
 | `--agk-primary` | a colour, with the name of any role in place of `primary` |
 | `--agk-panel-width`, `--agk-panel-height` | the size of the panel |

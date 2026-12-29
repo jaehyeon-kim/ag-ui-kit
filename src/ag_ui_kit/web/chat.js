@@ -69,6 +69,45 @@ window.agk ??= {
     add();
   },
 
+  // Takes files that the user drops on a chat or pastes into it
+  takeFiles(chat, loader) {
+    const holdsFiles = (event) => event.dataTransfer?.types.includes("Files");
+    const add = (files) => runMethod(loader, "addFiles", [[...files]]);
+    const mark = (on) => chat.toggleAttribute("data-dropping", on);
+    chat.addEventListener("dragover", (event) => {
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      mark(true);
+    });
+    chat.addEventListener("dragleave", (event) => {
+      if (!chat.contains(event.relatedTarget)) mark(false);
+    });
+    chat.addEventListener("drop", (event) => {
+      mark(false);
+      if (!holdsFiles(event)) return;
+      event.preventDefault();
+      add(event.dataTransfer.files);
+    });
+    chat.addEventListener("paste", (event) => {
+      const files = event.clipboardData?.files ?? [];
+      // A copied table comes as text and as a picture of it, and the text is what is meant
+      if (!files.length || event.clipboardData.types.includes("text/plain")) return;
+      event.preventDefault();
+      add(files);
+    });
+  },
+
+  // Passes the keys on that move through the open list above the message box
+  listKey(event, emit) {
+    const keys = ["ArrowDown", "ArrowUp", "Tab", "Escape"];
+    const isOpen = event.target.getAttribute("aria-expanded") === "true";
+    if (!isOpen || !keys.includes(event.key) || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    emit(event.key);
+  },
+
   // Goes to the newest message, which is at 0 in a reversed column. At once, because a slow
   // movement would end where the message was when it started.
   end(area) {

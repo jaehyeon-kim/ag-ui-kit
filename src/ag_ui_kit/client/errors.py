@@ -17,6 +17,18 @@ class ChatBusyError(AgUiKitError):
     """A message or an answer came while a run was going or an approval was open."""
 
 
+class NotSentError(AgUiKitError):
+    """The chat took nothing of what the user entered, so it stays in the message box."""
+
+
+class AttachmentError(NotSentError):
+    """A file cannot be sent. The message is a sentence for the user."""
+
+
+class StoreError(AgUiKitError):
+    """The file of conversations cannot be used, or it has no such conversation."""
+
+
 class MissingExtraError(AgUiKitError, ImportError):
     """A module needs an extra that is not installed."""
 

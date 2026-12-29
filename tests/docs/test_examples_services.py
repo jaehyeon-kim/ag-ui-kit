@@ -11,6 +11,7 @@ from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
 from snippet_runs import assert_on_page, screens, served
 
+from ag_ui_kit.client.items import SubagentItem
 from ag_ui_kit.terminal import ChatApp
 from examples.local_services_agent import agent as services
 from examples.local_services_agent import cards as services_cards
@@ -154,6 +155,14 @@ async def test_operations_start_kafka_and_run_the_shop(odctl, desflow):
         ("ask_services", "done"),
         ("ask_simulation", "done"),
     ]
+    delegates = [item for item in session.items if isinstance(item, SubagentItem)]
+    assert [(item.name, item.status) for item in delegates] == [
+        ("services_agent", "done"),
+        ("services_agent", "done"),
+        ("simulation_agent", "done"),
+    ]
+    assert tools(session, delegates[0].id)[0] == ("ps", "done")
+    assert ("run", "done") in tools(session, delegates[2].id)
     report = next(item for item in session.items if item.name == "ask_simulation")
     ((packers, packed, wait, utilisation),) = rows(report)
     run = report.data["runs"][0]
@@ -162,6 +171,19 @@ async def test_operations_start_kafka_and_run_the_shop(odctl, desflow):
     assert wait == round(run["mean_wait"], 2)
     assert utilisation == round(run["utilisation"], 1)
     assert "sim-events" in session.messages[-1].content
+
+
+async def test_a_delegate_that_fails_ends_the_run(odctl, monkeypatch):
+    async def broken(*args, **options):
+        raise RuntimeError("odctl is not installed")
+
+    monkeypatch.setattr(operations.odctl, "process_tool_call", broken)
+    session = session_of(operations, operations_cards)
+    await session.send(ORDERS_QUESTION)
+    assert session.status == "idle"
+    (delegate,) = (i for i in session.items if isinstance(i, SubagentItem))
+    assert delegate.status == "failed"
+    assert "odctl is not installed" in session.items[-1].text
 
 
 async def test_operations_do_nothing_after_deny(odctl, desflow):

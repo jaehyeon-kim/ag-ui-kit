@@ -12,6 +12,16 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.HttpAgent
 
+::: ag_ui_kit.ConversationStore
+
+::: ag_ui_kit.Conversation
+
+::: ag_ui_kit.Attachments
+
+::: ag_ui_kit.Attachment
+
+::: ag_ui_kit.Command
+
 ::: ag_ui_kit.Labels
 
 ::: ag_ui_kit.ComponentRegistry
@@ -34,6 +44,8 @@ What `session.items` holds, and what the functions for an answer take.
 
 ::: ag_ui_kit.client.items.ToolItem
 
+::: ag_ui_kit.client.items.SubagentItem
+
 ::: ag_ui_kit.client.items.StateItem
 
 ::: ag_ui_kit.client.items.ActivityItem
@@ -43,6 +55,8 @@ What `session.items` holds, and what the functions for an answer take.
 ::: ag_ui_kit.client.items.NoticeItem
 
 ::: ag_ui_kit.client.items.ToolGroup
+
+::: ag_ui_kit.client.items.WaitingMessage
 
 ## Cards
 
@@ -146,6 +160,8 @@ The steps of a `ScriptedAgent`, for tests.
 
 ::: ag_ui_kit.client.scripted.show_activity
 
+::: ag_ui_kit.client.scripted.delegate
+
 ::: ag_ui_kit.client.scripted.fail
 
 ## Errors
@@ -157,5 +173,11 @@ The steps of a `ScriptedAgent`, for tests.
 ::: ag_ui_kit.StreamError
 
 ::: ag_ui_kit.ChatBusyError
+
+::: ag_ui_kit.StoreError
+
+::: ag_ui_kit.NotSentError
+
+::: ag_ui_kit.AttachmentError
 
 ::: ag_ui_kit.MissingExtraError

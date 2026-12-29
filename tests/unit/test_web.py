@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from nicegui import ElementFilter, app, ui
+from nicegui import Client, ElementFilter, app, ui
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import (
@@ -540,6 +540,25 @@ async def test_a_reload_keeps_the_conversation(tmp_path: Path) -> None:
         await user.should_not_see("Hello.")
 
 
+async def test_a_visit_without_a_browser_is_no_error(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A health check asks for the page and never connects, so NiceGUI drops its page."""
+    main = tmp_path / "main.py"
+    main.write_text(
+        "from ag_ui_kit import ScriptedAgent, web\n"
+        "web.run(ScriptedAgent([]), title='Shop')\n",
+        encoding="utf-8",
+    )
+    async with user_simulation(main_file=main) as user:
+        before = set(Client.instances)
+        assert (await user.http_client.get("/")).status_code == 200
+        (visit,) = set(Client.instances) - before
+        Client.instances[visit].delete()
+        await asyncio.sleep(0.1)
+        assert [r.message for r in caplog.records if r.levelname == "ERROR"] == []
+
+
 async def test_functions_of_the_application_can_use_the_page() -> None:
     """A front-end tool and `on_error` find the page of their user."""
 
@@ -567,6 +586,23 @@ async def test_functions_of_the_application_can_use_the_page() -> None:
         user.find("Approve").click()
         await user.should_see("Try again")
         assert user.notify.messages == ["one", "two", "three no model"]
+
+
+async def test_an_error_of_late_suggestions_finds_the_page() -> None:
+    """They come from a task of their own, which still knows the page of its user."""
+
+    async def suggest(session: ChatSession) -> list[str]:
+        await asyncio.sleep(0)
+        raise ValueError("no ideas")
+
+    options = {"suggestions": suggest, "on_error": lambda e: ui.notify(str(e))}
+    async with _chat(ScriptedAgent([say("Hi.")]), **options) as user:
+        _send(user, "Hello")
+        await user.should_see("Hi.")
+        async with asyncio.timeout(5):
+            while not user.notify.messages:
+                await asyncio.sleep(0.01)
+        assert set(user.notify.messages) == {"no ideas"}
 
 
 async def test_the_browser_tab_has_the_name_of_the_agent(tmp_path: Path) -> None:
@@ -813,5 +849,6 @@ def test_every_entry_point_has_the_same_options() -> None:
     own = {"theme": None, "parts": None}
     assert options(terminal.ChatApp.__init__) == {**expected, **own}
     assert options(terminal.run) == {**expected, **own}
-    server = {"host": "127.0.0.1", "port": 8080, "show": True}
+    # A page has many users, so it takes a function that names one
+    server = {"host": "127.0.0.1", "port": 8080, "show": True, "user": None}
     assert options(web.run) == {**expected, **look, **server}

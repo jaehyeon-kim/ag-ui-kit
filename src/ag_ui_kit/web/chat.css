@@ -8,6 +8,7 @@
   /* The colours by role. `theme.py` reads the defaults from here. A chat sets them, and a
      card outside of one. A card inside a chat keeps the theme of the chat. */
   .agk:not(.agk *),
+  .agk-frame,
   .agk-chat {
     --agk-page: var(--agk-light-page, #ffffff);
     --agk-surface: var(--agk-light-surface, #ffffff);
@@ -24,8 +25,8 @@
     --agk-danger: var(--agk-light-danger, #b42318);
     color-scheme: light;
   }
-  .body--dark :is(.agk:not(.agk *), .agk-chat):not(.agk-light),
-  .agk-dark:is(.agk:not(.agk *), .agk-chat) {
+  .body--dark :is(.agk:not(.agk *), .agk-frame, .agk-chat):not(.agk-light),
+  .agk-dark:is(.agk:not(.agk *), .agk-frame, .agk-chat) {
     --agk-page: var(--agk-dark-page, #131418);
     --agk-surface: var(--agk-dark-surface, #1b1d23);
     --agk-quiet: var(--agk-dark-quiet, #262930);
@@ -258,6 +259,213 @@
   .agk-title > .agk-button-quiet {
     margin: -4px -6px -4px auto;
   }
+  /* The choice between agents looks like the title, until the pointer comes near. Its
+     name starts where a title does, and its border shows further out */
+  .agk-title > .agk-agents {
+    width: auto;
+    min-width: 0;
+    max-width: 20rem;
+    margin: -6px 0;
+    font-size: inherit;
+  }
+  .agk-title > .agk-agents:first-child,
+  .agk-title > .agk-hidden + .agk-agents {
+    margin-left: -10px;
+  }
+  .agk-title > .agk-agents:first-child .q-field__native,
+  .agk-title > .agk-hidden + .agk-agents .q-field__native {
+    font-weight: 600;
+  }
+  .agk-title .agk-agents .q-field__control {
+    padding: 0 6px 0 10px;
+    background: transparent;
+  }
+  .agk-title .agk-agents .q-field__control::before,
+  .agk-title .agk-agents.q-field--disabled .q-field__control::before {
+    border-color: transparent;
+  }
+  .agk-title .agk-agents:not(.q-field--disabled) .q-field__control:hover::before {
+    border-color: var(--agk-control);
+  }
+  .agk-agents .q-field__native > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The list of conversations: beside the chat, and over it where the chat is narrow */
+  .agk-frame {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    container: agk-frame / inline-size;
+  }
+  .agk-frame > .agk-chat {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  .agk-history {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    width: 272px;
+    min-height: 0;
+    padding: 8px 0 0;
+    border-right: 1px solid var(--agk-border);
+    background: color-mix(in srgb, var(--agk-quiet) 45%, var(--agk-page));
+  }
+  .agk-history-head {
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .agk-history-new {
+    flex: 1;
+  }
+  .agk-history-new .q-icon {
+    font-size: 20px;
+  }
+  .agk-history :is(.agk-history-new, .agk-history-title) {
+    min-width: 0;
+    padding: 0 10px;
+    color: var(--agk-text);
+  }
+  .agk-history-list {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    padding: 4px 8px 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .agk-history-none {
+    padding: 4px 10px;
+  }
+  .agk-history-line {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border-radius: var(--agk-corner-small);
+  }
+  .agk-history-title {
+    flex: 1 1 0;
+    font-weight: 400;
+  }
+  .agk-history-title .q-btn__content {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .agk-history-title .q-btn__content .block {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agk-history-title .q-btn__content:has(.agk-history-agent) {
+    flex-direction: column;
+  }
+  .agk-history-title .q-btn__content:has(.agk-history-agent) .block {
+    align-self: flex-start;
+    max-width: 100%;
+  }
+  .agk-history-agent {
+    width: 100%;
+    overflow: hidden;
+    color: var(--agk-muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agk-history-line .agk-button-quiet:hover {
+    background: transparent;
+  }
+  .agk-history-line:not(.agk-history-change):hover {
+    background: color-mix(in srgb, var(--agk-text) 5%, transparent);
+  }
+  .agk-history-line.agk-history-now:not(.agk-history-change) {
+    background: color-mix(in srgb, var(--agk-text) 9%, transparent);
+  }
+  .agk-history-now .agk-history-title {
+    font-weight: 500;
+  }
+  .agk-history-line .agk-icon-button {
+    flex: none;
+    width: 30px;
+  }
+  .agk-history-line .agk-icon-button .q-icon {
+    font-size: 18px;
+  }
+  .agk-history-line .agk-icon-button:last-child {
+    margin-right: 3px;
+  }
+  /* The buttons take no room before they show, so that a title has the whole line */
+  @media (hover: hover) {
+    .agk-history-line:not(.agk-history-change, .agk-history-now, :hover, :focus-within)
+      .agk-icon-button {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+  .agk-history-change {
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+  .agk-history-change .agk-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .agk-history-question {
+    width: 100%;
+    padding: 4px 10px 8px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-history-change .agk-actions {
+    padding: 0 10px 4px;
+  }
+  .agk-title > .agk-history-opener {
+    margin: -4px 0 -4px -6px;
+  }
+  .agk-veil,
+  .agk .agk-narrow {
+    display: none;
+  }
+  @container agk-frame (max-width: 760px) {
+    .agk .agk-narrow {
+      display: inline-flex;
+    }
+    .agk-history {
+      display: none;
+      position: absolute;
+      inset: 0 auto 0 0;
+      z-index: 4;
+      width: min(300px, 86%);
+      background: var(--agk-page);
+      box-shadow: 0 0 32px rgb(0 0 0 / 0.2);
+    }
+    .agk-history.agk-history-open {
+      display: flex;
+    }
+    .agk-veil.agk-history-open {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      background: rgb(0 0 0 / 0.3);
+    }
+  }
 
   /* The empty chat: a greeting above the message box, both in the middle */
   .agk-welcome,
@@ -323,6 +531,165 @@
     white-space: pre-wrap;
   }
 
+  /* The button beside a message of the user, and the box that takes its place */
+  .agk-user:has(> :is(.agk-bubble, .agk-files)) {
+    flex-flow: row-reverse wrap;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .agk-user .agk-message-actions {
+    flex: none;
+    margin: 0;
+  }
+  .agk-user > .agk-files {
+    flex: 0 0 100%;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  /* Files, of a sent message and in the message box */
+  .agk-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .agk-files > * {
+    position: relative;
+    box-sizing: border-box;
+    max-width: 100%;
+    border: 1px solid var(--agk-border);
+    border-radius: var(--agk-corner-small);
+    background: var(--agk-surface);
+  }
+  .agk-picture img {
+    display: block;
+    max-width: 100%;
+    max-height: 220px;
+    border-radius: calc(var(--agk-corner-small) - 1px);
+  }
+  .agk-file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 12px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-file .q-icon {
+    flex: none;
+    color: var(--agk-muted);
+    font-size: 20px;
+  }
+  .agk-file .agk-small {
+    flex: none;
+  }
+  .agk-file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agk-added {
+    flex: 0 0 100%;
+    min-width: 0;
+    padding: 7px 0 4px 7px;
+  }
+  .agk-added:empty,
+  .agk-loader {
+    display: none;
+  }
+  .agk-edit .agk-picture img {
+    max-height: 96px;
+  }
+  .agk-added .agk-files > * {
+    max-width: min(260px, calc(100% - 8px));
+  }
+  .agk-added .agk-picture img {
+    width: 56px;
+    height: 54px;
+    object-fit: cover;
+  }
+  .agk-added .agk-file {
+    height: 56px;
+    padding-right: 20px;
+  }
+  .agk-button.agk-remove {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    min-height: 24px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--agk-surface);
+  }
+  .agk-remove .q-icon {
+    color: var(--agk-text);
+    font-size: 16px;
+  }
+  .agk-file-problem {
+    color: var(--agk-danger);
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .agk-file-problem:empty {
+    display: none;
+  }
+  .agk-refused {
+    opacity: 0.55;
+  }
+
+  .agk-edit {
+    gap: 8px;
+    width: 100%;
+    padding: 10px 12px 12px 16px;
+    border-radius: var(--agk-corner-large);
+    background: var(--agk-quiet);
+  }
+  .agk-edit .agk-box {
+    flex: none;
+    width: 100%;
+  }
+  .agk-edit-foot {
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+  }
+  .agk-edit-note {
+    flex: 1 1 12rem;
+  }
+
+  /* The messages that go out when the run ends */
+  .agk-waiting {
+    gap: 4px;
+    width: 100%;
+  }
+  .agk-waiting-line {
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    padding: 2px 4px 2px 12px;
+    border: 1px dashed var(--agk-control);
+    border-radius: var(--agk-corner-small);
+    color: var(--agk-text);
+    font-size: 14px;
+  }
+  .agk-waiting-text {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* The buttons of an answer: always below the last one, and below another one while the
      pointer or the focus is there. An answer that goes on has none. */
   .agk-message-actions {
@@ -334,7 +701,7 @@
   .agk-busy .agk-message-actions {
     visibility: hidden;
   }
-  .agk-item:has(+ :is(.agk-tool, .agk-group, .agk-reasoning, .agk-approval, .agk-activity, .agk-assistant))
+  .agk-item:not(.agk-user):has(+ :is(.agk-tool, .agk-group, .agk-subagent, .agk-reasoning, .agk-approval, .agk-activity, .agk-assistant))
     .agk-message-actions {
     display: none;
   }
@@ -360,7 +727,7 @@
   }
 
   /* A picture or letters beside the first item of each speaker, when the brand has them */
-  .agk-with-assistant .agk-item:not(.agk-user) {
+  .agk-with-assistant .agk-main > .agk-item:not(.agk-user) {
     --agk-speaker-text: var(--agk-assistant-text, "");
     --agk-speaker-picture: var(--agk-assistant-picture, none);
     padding-left: 40px;
@@ -370,8 +737,8 @@
     --agk-speaker-picture: var(--agk-user-picture, none);
     padding-right: 40px;
   }
-  .agk-with-assistant
-    :is(
+  .agk-with-assistant .agk-main
+    > :is(
       .agk-item:not(.agk-user):first-child,
       .agk-user + .agk-item:not(.agk-user),
       .agk-user + .agk-item:empty + .agk-item:not(.agk-user)
@@ -433,13 +800,17 @@
   .agk-call-name {
     font-weight: 500;
   }
-  .agk-call-waiting :is(.agk-call-icon, .agk-call-status) {
+  /* Only the line itself, because a sub-agent holds calls with a status of their own */
+  :is(.agk-call-waiting > .q-expansion-item__container > .q-item, .agk-group-line.agk-call-waiting)
+    :is(.agk-call-icon, .agk-call-status) {
     color: var(--agk-warning);
   }
-  .agk-call-failed :is(.agk-call-icon, .agk-call-status) {
+  :is(.agk-call-failed > .q-expansion-item__container > .q-item, .agk-group-line.agk-call-failed)
+    :is(.agk-call-icon, .agk-call-status) {
     color: var(--agk-danger);
   }
-  .agk-call-running .agk-call-icon {
+  :is(.agk-call-running > .q-expansion-item__container > .q-item, .agk-group-line.agk-call-running)
+    .agk-call-icon {
     animation: agk-turn 1s linear infinite;
   }
   .agk-call .nicegui-expansion-content {
@@ -507,6 +878,23 @@
     border-left: 1px solid var(--agk-border);
   }
 
+  /* A sub-agent: a line like a tool call, which opens to its messages and tool calls */
+  .agk-tool:not(:has(.agk-card, .agk-component)) + .agk-subagent,
+  .agk-subagent + :is(.agk-tool, .agk-subagent) {
+    margin-top: -12px;
+  }
+  .agk-subagent > .agk-call > .q-expansion-item__container > .q-item .agk-call-name {
+    overflow-wrap: anywhere;
+  }
+  .agk-subagent-work {
+    color: var(--agk-text);
+    font-size: 14px;
+    line-height: 22px;
+  }
+  .agk-subagent-work:empty {
+    display: none;
+  }
+
   /* What the agent thinks: a line like a tool call, whose text is quieter than an answer */
   .agk-reasoning + .agk-item:not(.agk-user) {
     margin-top: -8px;
@@ -514,12 +902,12 @@
   .agk-thinks .agk-call-icon {
     animation: agk-pulse 1.6s ease-in-out infinite;
   }
-  .agk-reasoning .q-item.disabled,
-  .agk-reasoning .q-item.disabled * {
+  :is(.agk-reasoning, .agk-subagent) .q-item.disabled,
+  :is(.agk-reasoning, .agk-subagent) .q-item.disabled * {
     opacity: 1 !important;
     cursor: default !important;
   }
-  .agk-reasoning .disabled .q-expansion-item__toggle-icon {
+  :is(.agk-reasoning, .agk-subagent) .disabled .q-expansion-item__toggle-icon {
     display: none;
   }
   .agk-reasoning .agk-markdown {
@@ -849,15 +1237,78 @@
     position: absolute;
   }
   .agk-composer {
+    position: relative;
     box-sizing: border-box;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: flex-end;
-    gap: 8px;
+    gap: 0 8px;
     width: 100%;
     padding: 5px 5px 5px 16px;
     border: 1px solid var(--agk-control);
     border-radius: min(22px, calc(var(--agk-corner) * 2));
     background: var(--agk-surface);
+  }
+  .agk-composer:has(.agk-attach) {
+    padding-left: 5px;
+  }
+  .agk-attach {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: min(16px, var(--agk-corner-large));
+  }
+  .agk-chat[data-dropping] .agk-composer {
+    border-color: var(--agk-accent);
+    background: color-mix(in srgb, var(--agk-accent) 10%, var(--agk-surface));
+    box-shadow: 0 0 0 1px var(--agk-accent);
+  }
+
+  /* The list of commands above the message box */
+  .agk-commands {
+    position: absolute;
+    right: -1px;
+    bottom: calc(100% + 7px);
+    left: -1px;
+    z-index: 2;
+    box-sizing: border-box;
+    max-height: min(280px, 40vh);
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--agk-border);
+    border-radius: var(--agk-corner);
+    background: var(--agk-surface);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.14);
+  }
+  /* The bottom hides what stands out of it, so it reaches over the messages meanwhile */
+  .agk-bottom:has(.agk-command) {
+    margin-top: -300px;
+    padding-top: 300px;
+    pointer-events: none;
+  }
+  .agk-bottom:has(.agk-command) .agk-foot {
+    pointer-events: auto;
+  }
+  .agk-commands:empty {
+    display: none;
+  }
+  .agk-command {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding: 7px 10px;
+    border-radius: var(--agk-corner-small);
+    font-size: 14px;
+    line-height: 20px;
+    cursor: pointer;
+  }
+  .agk-command:is(:hover, [aria-selected="true"]) {
+    background: var(--agk-quiet);
+  }
+  .agk-command-name {
+    font-weight: 500;
+  }
+  .agk-command-text {
+    color: var(--agk-muted);
   }
   .agk-composer:focus-within {
     border-color: var(--agk-accent);
@@ -1092,8 +1543,15 @@
   @media (prefers-reduced-motion: reduce) {
     .agk-working span,
     .agk-thinks .agk-call-icon,
-    .agk-call-running .agk-call-icon {
+    :is(.agk-call-running > .q-expansion-item__container > .q-item, .agk-group-line.agk-call-running)
+    .agk-call-icon {
       animation: none;
+    }
+
+    /* Quasar writes the time of a line that opens into the element */
+    .agk-call .q-expansion-item__content,
+    .agk-call .q-expansion-item__toggle-icon {
+      transition: none !important;
     }
   }
 }

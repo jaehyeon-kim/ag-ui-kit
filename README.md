@@ -2,7 +2,7 @@
 
 ![CI Status](https://img.shields.io/github/actions/workflow/status/jaehyeon-kim/ag-ui-kit/pipeline.yml?branch=main&label=CI) ![PyPI Version](https://img.shields.io/pypi/v/ag-ui-kit) ![Python Versions](https://img.shields.io/pypi/pyversions/ag-ui-kit) ![License](https://img.shields.io/github/license/jaehyeon-kim/ag-ui-kit)
 
-**Put any AG-UI agent in a browser page or a terminal, in Python.**
+**Chat interfaces for AI agents in Python, on the web and in the terminal.**
 
 [AG-UI](https://docs.ag-ui.com/) is an open protocol between an agent and its interface. Pydantic AI, LangGraph, CrewAI, Strands and other frameworks can serve an agent over it. ag-ui-kit is the other side: a chat that shows the agent's answers, draws its results as tables and forms, and asks the user before the agent acts.
 
@@ -156,6 +156,7 @@ agy plugin install https://github.com/jaehyeon-kim/ag-ui-kit
 ## More Features
 
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs. See [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/).
+- **Conversations and files:** the chat keeps [conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/), takes [photos and documents](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/), and lets the user choose between [several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/).
 - **Your own components:** a function draws a chart with NiceGUI or Textual in place of a card. See [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
 - **Your own style:** colours, logo, texts and parts of your application. See [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/) and [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#your-own-style).
 - **Answers:** the user copies an answer, asks for it again, rates it, or presses a button of yours.

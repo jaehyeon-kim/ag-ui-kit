@@ -15,6 +15,7 @@ from nicegui.events import ValueChangeEventArguments
 
 from ag_ui_kit import models
 from ag_ui_kit.client.interrupts import in_order
+from ag_ui_kit.web.elements import style_menu
 from ag_ui_kit.web.markdown import draw_markdown
 from ag_ui_kit.web.theme import load_styles
 
@@ -218,13 +219,7 @@ def _draw_select(widget: models.Select, act: Callable[..., Any] | None) -> ui.se
             on_change=choose,
         )
     _connect(place, select)
-    select.props("dropdown-icon=sym_r_expand_more")
-    # The open list is drawn at the end of the page, outside the chat, so it gets the theme
-    chat = next((e for e in place.ancestors() if "agk-chat" in e.classes), None)
-    mode = [name for name in ("agk-light", "agk-dark") if chat and name in chat.classes]
-    select.props["popup-content-class"] = " ".join(["agk agk-menu", *mode])
-    if chat is not None:
-        select.props["popup-content-style"] = dict(chat.style)
+    style_menu(select)
     return select
 
 

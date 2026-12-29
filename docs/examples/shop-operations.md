@@ -48,7 +48,7 @@ agent = Agent(
 
 ## Delegate to Another Agent
 
-A tool runs the other agent and returns its answer. `usage=ctx.usage` counts the tokens of all three agents together:
+A tool runs the other agent and returns its answer:
 
 ```python title="examples/shop_operations/agent.py:delegate"
 class ServicesReport(BaseModel):
@@ -61,8 +61,8 @@ class ServicesReport(BaseModel):
 @agent.tool
 async def ask_services(ctx: RunContext[Found], question: str) -> ServicesReport:
     """Ask the services agent about the local services, such as whether Kafka runs."""
-    result = await services_agent.run(question, deps=ctx.deps, usage=ctx.usage)
-    return ServicesReport(answer=result.output, containers=ctx.deps.containers)
+    answer = await delegate(ctx, services_agent, question)
+    return ServicesReport(answer=answer, containers=ctx.deps.containers)
 ```
 
 The user must see the containers themselves, and not a sentence about them. So `deps=ctx.deps` gives the three agents one object, and the tools of the services agent and the simulation agent store their rows in it:
@@ -127,6 +127,63 @@ simulation_agent = Agent(
     ),
 )
 ```
+
+## Show the Work of an Agent
+
+The AG-UI adapter of Pydantic AI sends only what the coordinator does. `delegate` also sends the events of the other agent, between a `SUBAGENT_STARTED` and a `SUBAGENT_FINISHED`, and the chat shows them [under its name](../guides/several-agents.md#show-the-work-of-sub-agents). `usage=ctx.usage` counts the tokens of all three agents together:
+
+```python title="examples/shop_operations/agent.py:show"
+@dataclass(kw_only=True)
+class Shown(CustomEvent):
+    """An event of AG-UI from another agent, which the adapter sends as it is."""
+
+    event: BaseEvent
+
+    def to_payload(self) -> BaseEvent:
+        """
+        Return what the chat receives.
+
+        Returns:
+            BaseEvent: The event.
+        """
+        return self.event
+
+
+async def delegate(
+    ctx: RunContext[Found], helper: Agent[Found, str], question: str
+) -> str:
+    """
+    Let another agent answer a question, and show its work under its name.
+
+    Args:
+        ctx (RunContext[Found]): The run of the coordinator.
+        helper (Agent[Found, str]): The other agent.
+        question (str): What the coordinator asks it.
+
+    Returns:
+        str: The answer.
+    """
+    own_id = str(ctx.tool_call_id)
+    start = SubagentStartedEvent(subagent_run_id=own_id, name=str(helper.name))
+    await ctx.emit(Shown(event=start))
+    error = ""
+    async with helper.run_stream_events(
+        question, deps=ctx.deps, usage=ctx.usage
+    ) as work:
+        async for event in AGUIEventStream().transform_stream(work):
+            if isinstance(event, RunErrorEvent):
+                error = event.message
+            # The run is that of the coordinator, and has one start and one end
+            elif not isinstance(event, RunStartedEvent | RunFinishedEvent):
+                owned = event.model_copy(update={"subagent_run_id": own_id})
+                await ctx.emit(Shown(event=owned))
+    if work.result is None:
+        raise RuntimeError(error)
+    await ctx.emit(Shown(event=SubagentFinishedEvent(subagent_run_id=own_id)))
+    return work.result.output
+```
+
+An error of the other agent goes to the coordinator as an error of its tool, which ends the run.
 
 ## Approval in the Coordinator
 
@@ -229,6 +286,8 @@ The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka 
 
     No container is running.
 
+✓ Services agent: done ▸
+
 ✓ Start services ▸
 
   ┃
@@ -250,6 +309,8 @@ The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka 
     kafka-ui   running             8086
     karapace   running   healthy   8081
 
+✓ Services agent: done ▸
+
 ✓ Ask simulation
 
     An hour of the shop
@@ -260,6 +321,8 @@ The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka 
 
     Orders in Kafka
     Read them in Kafka UI at http://127.0.0.1:8086, topic sim-events.
+
+✓ Simulation agent: done ▸
 
   The events of 2086 orders are in the topic sim-events.
 ```

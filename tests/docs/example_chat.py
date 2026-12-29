@@ -49,17 +49,19 @@ async def answer(session: ChatSession, approve: bool) -> None:
     )
 
 
-def tools(session: ChatSession) -> list[tuple[str, str]]:
+def tools(session: ChatSession, subagent: str = "") -> list[tuple[str, str]]:
     """
-    List the tool calls of the chat.
+    List the tool calls of the agent, or of one of its sub-agents.
 
     Args:
         session (ChatSession): The chat.
+        subagent (str): The id of the sub-agent.
 
     Returns:
         list[tuple[str, str]]: The name and the status of each call.
     """
-    return [(i.name, i.status) for i in session.items if isinstance(i, ToolItem)]
+    calls = [item for item in session.items if isinstance(item, ToolItem)]
+    return [(call.name, call.status) for call in calls if call.subagent == subagent]
 
 
 def rows(item: Item) -> list[list[Any]]:

@@ -112,9 +112,12 @@ class HttpAgent:
             AgentError: The agent cannot be reached, or it refused the run.
             StreamError: The stream breaks a rule of AG-UI, or ends before the run does.
         """
-        async with self._post(run_input) as response:
+        body = run_input.model_dump_json(by_alias=True)
+        async with self._post(body) as response:
             content_type = response.headers.get("content-type", "")
-            values = read_events(response.aiter_text(), content_type=content_type)
+            values = read_events(
+                response.aiter_text(), content_type=content_type, sent=len(body)
+            )
             async for event in process_events(values, self._warn):
                 yield event
 
@@ -133,7 +136,7 @@ class HttpAgent:
         """
         chunks: list[str] = []
         size = 0
-        async with self._post(run_input) as response:
+        async with self._post(run_input.model_dump_json(by_alias=True)) as response:
             async for chunk in response.aiter_text():
                 size += len(chunk)
                 if size > MAX_STREAM_SIZE:
@@ -144,7 +147,7 @@ class HttpAgent:
         return "".join(chunks)
 
     @asynccontextmanager
-    async def _post(self, run_input: RunAgentInput) -> AsyncIterator[httpx.Response]:
+    async def _post(self, body: str) -> AsyncIterator[httpx.Response]:
         """Post a run, and turn errors of the connection into those of this package."""
         headers = {
             "Accept": "text/event-stream",
@@ -152,7 +155,6 @@ class HttpAgent:
             "Content-Type": "application/json",
             **self.headers,
         }
-        body = run_input.model_dump_json(by_alias=True)
         try:
             async with (
                 self._client() as client,

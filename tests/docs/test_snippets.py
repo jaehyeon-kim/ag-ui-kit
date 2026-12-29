@@ -77,8 +77,13 @@ def _run_file(path, *arguments, monkeypatch):
 
 
 @pytest.mark.parametrize("channel", ["web", "terminal"])
-@pytest.mark.parametrize("topic", [*CHATS, "connect-an-agent"])
-def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
+@pytest.mark.parametrize(
+    "topic",
+    [*CHATS, "connect-an-agent", "conversations", "attachments", "several-agents"],
+)
+def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
+    # One keeps a file in the current folder
+    monkeypatch.chdir(tmp_path)
     path = SNIPPETS / topic / "example.py"
     assert len(_run_file(path, channel, monkeypatch=monkeypatch)) == 1
 
@@ -90,12 +95,15 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "docs/snippets/getting-started/terminal.py",
         "docs/snippets/connect-an-agent/http_agent.py",
         "docs/snippets/cards-and-widgets/action.py",
+        "docs/snippets/conversations/users.py",
+        "docs/snippets/several-agents/headers.py",
         "docs/snippets/terminal-channel/example.py",
         "docs/snippets/terminal-channel/own_app.py",
         "docs/snippets/terminal-channel/own_style.py",
         "docs/snippets/web-channel/example.py",
         "docs/snippets/your-own-style/example.py",
         "docs/snippets/web-channel/answers.py",
+        "docs/snippets/web-channel/commands.py",
         "docs/snippets/web-channel/users.py",
         "examples/shop_assistant/web.py",
         "examples/shop_assistant/terminal.py",
@@ -107,7 +115,9 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch):
         "examples/shop_operations/terminal.py",
     ],
 )
-def test_a_file_opens_its_chat(file, monkeypatch):
+def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
+    # Some keep a file in the current folder
+    monkeypatch.chdir(tmp_path)
     assert len(_run_file(REPO / file, monkeypatch=monkeypatch)) == 1
 
 
