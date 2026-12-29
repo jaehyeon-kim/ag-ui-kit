@@ -1,0 +1,67 @@
+# ag-ui-kit
+
+> Chat interfaces for AI agents in Python, on the web and in the terminal.
+
+## Home
+
+- [Home](https://jaehyeon.me/ag-ui-kit/latest/index.md)
+
+## Getting Started
+
+- [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/index.md)
+
+## How It Works
+
+- [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/index.md)
+
+## Guides
+
+- [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/index.md)
+- [Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/connect-an-agent/index.md)
+- [Cards and Widgets](https://jaehyeon.me/ag-ui-kit/latest/guides/cards-and-widgets/index.md)
+- [Shared State](https://jaehyeon.me/ag-ui-kit/latest/guides/shared-state/index.md)
+- [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/index.md)
+- [Agent Interfaces](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md)
+- [Agent Pages](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/index.md)
+- [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/index.md)
+- [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md)
+- [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/index.md)
+- [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md)
+- [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/index.md)
+- [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/index.md)
+- [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/index.md)
+- [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/index.md)
+- [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/index.md)
+
+## Examples
+
+- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/index.md)
+- [Shop Assistant](https://jaehyeon.me/ag-ui-kit/latest/examples/shop-assistant/index.md)
+- [Simulation Agent](https://jaehyeon.me/ag-ui-kit/latest/examples/simulation-agent/index.md)
+- [Local Services Agent](https://jaehyeon.me/ag-ui-kit/latest/examples/local-services-agent/index.md)
+- [Shop Operations](https://jaehyeon.me/ag-ui-kit/latest/examples/shop-operations/index.md)
+
+## AI Assistants
+
+- [AI Assistants](https://jaehyeon.me/ag-ui-kit/latest/ai/index.md)
+- [Plugin](https://jaehyeon.me/ag-ui-kit/latest/ai/plugin/index.md)
+- [Agent Skill](https://jaehyeon.me/ag-ui-kit/latest/ai/agent-skill/index.md)
+- [MCP Server](https://jaehyeon.me/ag-ui-kit/latest/ai/mcp-server/index.md)
+
+## CLI Reference
+
+- [CLI Reference](https://jaehyeon.me/ag-ui-kit/latest/cli/index.md)
+
+## Widgets
+
+- [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/index.md)
+
+## Python API
+
+- [Python API](https://jaehyeon.me/ag-ui-kit/latest/api/index.md)
+
+## About
+
+- [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/index.md)
+- [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/index.md)
+
