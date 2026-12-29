@@ -1,6 +1,6 @@
 # Terminal Channel
 
-`ag_ui_kit.terminal` shows a chat in a [Textual](https://textual.textualize.io/) app. This guide opens the Shop Assistant without code, draws the orders of the day with a Textual widget, and gives the chat the colours of the shop. It needs the extra `terminal`.
+`ag_ui_kit.terminal` shows a chat in a [Textual](https://textual.textualize.io/) app. This guide opens the Shop Assistant without code, counts down to the carrier with a Textual widget, and gives the chat the colours of the shop. It needs the extra `terminal`.
 
 ## Open a Chat Without Code
 
@@ -67,19 +67,33 @@ A slash at the start of the message box lists the [commands of your application]
 
 ## Draw a Textual Widget
 
-The terminal draws every card, also its charts. To draw something else, such as a line of bars, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
+The terminal draws every card, also its [charts](../widgets.md#barchart). For what no widget of a card does, such as a clock that runs, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/terminal-channel/example.py:component"
+class Countdown(Digits):
+    """A clock that runs backwards, in hours and minutes."""
+
+    def __init__(self, minutes):
+        self.end = monotonic() + minutes * 60
+        super().__init__(self.left())
+
+    def on_mount(self):
+        """Look at the time every second."""
+        self.set_interval(1, lambda: self.update(self.left()))
+
+    def left(self):
+        """Return the time that is left."""
+        minutes = max(0, ceil((self.end - monotonic()) / 60))
+        return f"{minutes // 60}:{minutes % 60:02}"
+
+
 components = ComponentRegistry()
 
 
-@components.tool("orders_today")
-def orders_today(result):
-    """Draw the orders of each hour as bars."""
-    chart = Sparkline(result)
-    chart.styles.height = 4
-    chart.styles.width = 40
-    return chart
+@components.tool("next_pick_up")
+def next_pick_up(result):
+    """Count down to the carrier."""
+    return Countdown(result["minutes"])
 ```
 
 ```python title="docs/snippets/terminal-channel/example.py:run"
@@ -88,23 +102,22 @@ if __name__ == "__main__":
         agent,
         title="Shop Assistant",
         components=components,
-        suggestions=["How many orders came today?"],
+        suggestions=["When does the carrier come?"],
     )
 ```
 
 ```text
-┃ How many orders came today?
+┃ When does the carrier come?
 
-✓ Orders today
-                         ▁▁▁▁▁█████
-           ▂▂▂▂          ██████████
-     ▁▁▁▁▁▁████▅▅▅▅▅     ███████████████
-▁▁▁▁▁███████████████▄▄▄▄▄███████████████
+✓ Next pick up
+╭─╮   ╷ ╷╭─╴
+│ │ : ╰─┤╰─╮
+╰─╯     ╵╶─╯
 
-  The peak was at 3 pm.
+  Pack 1042 first.
 ```
 
-An error in the function is caught, and the card, or else the line of the tool call, takes the widget's place. An error in the `compose` or `render` of the widget itself ends the chat.
+The clock goes on without the agent, because a Textual widget can change itself. An error in the function is caught, and the card, or else the line of the tool call, takes the widget's place. An error in the `compose` or `render` of the widget itself ends the chat.
 
 A picture in a card appears as its description and its address. A terminal that knows the graphics protocol of Kitty or Sixel draws it, when `media=Media(picture_hosts=["images.example.com"])` names its server or the card holds it as a `data:` address. A picture of more than 10 MB or 25 million pixels is not loaded.
 
@@ -164,7 +177,7 @@ if __name__ == "__main__":
 
 ## Runnable Example
 
-[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/example.py) holds the chart, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_style.py) the chat of the shop. [`docs/snippets/terminal-channel/own_app.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_app.py) holds the app with a key of its own. Run the first one and press the suggestion to see the output above:
+[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/example.py) holds the clock, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_style.py) the chat of the shop. [`docs/snippets/terminal-channel/own_app.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/terminal-channel/own_app.py) holds the app with a key of its own. Run the first one and press the suggestion to see the output above:
 
 ```bash
 uv run --all-extras python docs/snippets/terminal-channel/example.py

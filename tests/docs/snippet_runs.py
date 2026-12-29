@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import httpx
 from docs_helpers import FENCE, REPO, load
-from textual.widgets import Button
+from textual.widgets import Button, Tab
 from textual.worker import Worker
 
 from ag_ui_kit import HttpAgent
@@ -74,12 +74,18 @@ def conversation(app: ChatApp) -> str:
 
 async def press(app: ChatApp, label: str) -> None:
     """
-    Press a button and wait for the agent.
+    Open a tab, or press a button and wait for the agent.
 
     Args:
         app (ChatApp): The running chat.
-        label (str): The text of the button.
+        label (str): The text of the tab or of the button.
     """
+    for tab in app.query(Tab):
+        if tab.label_text == label:
+            tab.post_message(Tab.Clicked(tab))
+            # The line below the tabs moves to the open one
+            await asyncio.sleep(0.6)
+            return
     started: list[Worker[Any]] = []
     run_worker = app.run_worker
 

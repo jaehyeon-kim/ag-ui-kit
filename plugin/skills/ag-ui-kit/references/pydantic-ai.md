@@ -82,7 +82,7 @@ A tool changes the state and returns a `ToolReturn` whose metadata holds a snaps
 def list_orders(
     ctx: RunContext[StateDeps[ShopState]], status: str | None = None
 ) -> ToolReturn[list[Order]]:
-    """List the orders, all of them or those with one status: late, packed or cancelled."""
+    """List the orders, all of them or those with one status: late, packed, delivered or cancelled."""
     orders = [o for o in ORDERS.values() if status in (None, o.status)]
     ctx.deps.state.orders = orders
     return ToolReturn(orders, metadata=[_snapshot(ctx)])
@@ -111,7 +111,9 @@ agent = Agent(
     output_type=[str, DeferredToolRequests],
     instructions=(
         "You help the staff of a shop with its orders. "
-        "The interface shows the orders as a table, so do not repeat them."
+        "The interface shows the orders as a table, so do not repeat them. "
+        "Only a delivered order can be returned. Ask for the reason and the day of the "
+        "pick-up, with the tool return_form if you have it."
     ),
 )
 ```
@@ -129,6 +131,7 @@ def cancel_order(
         raise ModelRetry(f"There is no order {order_id}.")
     cancelled = ORDERS[order_id].model_copy(update={"status": "cancelled"})
     ORDERS[order_id] = cancelled
+    HISTORY[order_id].append(Event(time="Today", title="Cancelled"))
     state = ctx.deps.state
     state.orders = [cancelled if o.id == order_id else o for o in state.orders]
     return ToolReturn(f"Order {order_id} is cancelled.", metadata=[_snapshot(ctx)])
@@ -167,7 +170,6 @@ After Deny, the tool does not run, and the model learns that the call was denied
 
 ```python
 # examples/local_services_agent/agent.py
-FOLDER = Path(__file__).parent
 # `down` is left out, because it can remove data
 TOOLS = {"list", "explain", "ps", "info", "logs", "up"}
 
@@ -195,29 +197,49 @@ odctl = MCPToolset[Any](
         env=dict(os.environ),
         cwd=str(FOLDER),
     ),
+    process_tool_call=report_start,
     init_timeout=30,
     # The first start of a service downloads its images
     read_timeout=1800,
 )
 ```
 
-The agent takes the result as `toolsets=[with_approval(odctl)]`, with `DeferredToolRequests` in its `output_type` and a conversation store in its endpoint, as above.
+The agent takes the result as `toolsets=[with_approval(odctl)]`, with `DeferredToolRequests` in its `output_type` and a conversation store in its endpoint, as above. `report_start` tells the chat how far a start has come. Leave `process_tool_call` out when no call needs that.
 
 ## Results of MCP Tools as State
 
-A `process_tool_call` function sees each result. This one adds the results to the state, so a table grows as the calls end:
+A `process_tool_call` function sees each result. This one adds the results to the state, so the cards change as the calls end:
 
 ```python
 # examples/simulation_agent/agent.py
+def read_model(explained: dict[str, Any]) -> ShopModel:
+    """
+    Take the parts of the shop and its bottleneck from what desflow explains.
+
+    Args:
+        explained (dict[str, Any]): The result of the tool `explain`.
+
+    Returns:
+        ShopModel: The parts, the ways between them, and what desflow would change.
+    """
+    graph, hints = explained["graph"], explained["hints"]
+    return ShopModel(
+        parts=graph["nodes"],
+        steps=graph["edges"],
+        bottleneck=explained["bottleneck"],
+        hint=hints[0]["text"] if hints else None,
+    )
+
+
 def read_run(summary: dict[str, Any]) -> Run:
     """
-    Take the figures of the table from the summary that desflow writes.
+    Take the figures of a run from the summary that desflow writes.
 
     Args:
         summary (dict[str, Any]): The result of the tool `run`.
 
     Returns:
-        Run: One row of the table.
+        Run: The figures that the cards show.
 
     Raises:
         ModelRetry: The model chose arguments that give no such figures.
@@ -257,12 +279,11 @@ async def record(
     result: Any = await call_tool(name, args)
     state = ctx.deps.state
     if name == "explain":
-        state.bottleneck = result["bottleneck"]
-        state.hint = result["hints"][0]["text"] if result["hints"] else None
-        result = {"bottleneck": state.bottleneck, "hint": state.hint}
+        state.model = read_model(result)
+        result = {"bottleneck": state.model.bottleneck, "hint": state.model.hint}
     elif name == "run":
         result = read_run(result)
-        # A second run with the same packers replaces the row of the first
+        # A second run with the same packers replaces the first one
         others = [run for run in state.runs if run.packers != result.packers]
         state.runs = [*others, result]
     else:
@@ -274,7 +295,7 @@ async def record(
 
 ## Several Agents
 
-A tool of the coordinator runs the other agent, with the same `deps` and `usage`. This function does it, and shows the work of the other agent under its name:
+A tool of the coordinator runs the other agent, with the same `deps` and `usage`. `Shared` is the `StateDeps` of all agents. This function does it, and shows the work of the other agent under its name:
 
 ```python
 # examples/shop_operations/agent.py
@@ -295,14 +316,14 @@ class Shown(CustomEvent):
 
 
 async def delegate(
-    ctx: RunContext[Found], helper: Agent[Found, str], question: str
+    ctx: RunContext[Shared], helper: Agent[Shared, str], question: str
 ) -> str:
     """
     Let another agent answer a question, and show its work under its name.
 
     Args:
-        ctx (RunContext[Found]): The run of the coordinator.
-        helper (Agent[Found, str]): The other agent.
+        ctx (RunContext[Shared]): The run of the coordinator.
+        helper (Agent[Shared, str]): The other agent.
         question (str): What the coordinator asks it.
 
     Returns:
@@ -340,10 +361,17 @@ class ServicesReport(BaseModel):
 
 
 @agent.tool
-async def ask_services(ctx: RunContext[Found], question: str) -> ServicesReport:
+async def ask_services(
+    ctx: RunContext[Shared], question: str
+) -> ToolReturn[ServicesReport]:
     """Ask the services agent about the local services, such as whether Kafka runs."""
     answer = await delegate(ctx, services_agent, question)
-    return ServicesReport(answer=answer, containers=ctx.deps.containers)
+    found = ctx.deps.state
+    report = ServicesReport(answer=answer, containers=found.containers or [])
+    # The chat draws the state, so it gets all of it
+    return ToolReturn(
+        report, metadata=[StateSnapshotEvent(snapshot=found.model_dump())]
+    )
 ```
 
 An approval sits on a tool of the coordinator, and not on a tool of the other agent. The tool then calls the MCP server with exactly what the user approved:

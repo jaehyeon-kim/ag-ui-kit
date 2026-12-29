@@ -4,11 +4,11 @@ An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by 
 
 === "Web"
 
-    ![The table of the simulated shop gets one row after the other, for 2, 3 and 4 packers, and the agent gives the three waits](../assets/moving/simulation-agent-web.gif)
+    ![The agent draws the model of the shop with its bottleneck. The figures of each run follow, and below them a chart compares the waits for 2, 3 and 4 packers](../assets/moving/simulation-agent-web.gif)
 
 === "Terminal"
 
-    ![In a terminal, the table of the simulated shop shows 2, 3 and 4 packers, and the agent gives the three waits](../assets/moving/simulation-agent-terminal.gif)
+    ![In a terminal, the agent lists the parts of the shop with its bottleneck. The figures of each run follow, and below them bars compare the waits for 2, 3 and 4 packers](../assets/moving/simulation-agent-terminal.gif)
 
 ## Before the First Run
 
@@ -79,16 +79,16 @@ agent = Agent(
         "call run once for each number of packers in the question, with the file, "
         'until "3600", seed 7 and variables {"PACKERS": "<number>"}, and no other '
         "argument. Only run gives waiting times, so never answer before it. The "
-        "interface shows the results as a table. At the end, answer in one sentence "
+        "interface shows the results as a chart. At the end, answer in one sentence "
         "with the mean wait of each run in seconds. Only when the question asks for "
         "more than 10 packers, add that the shop has room for 10, so the run used 10."
     ),
 )
 ```
 
-## A Table That Grows
+## State of the Runs
 
-The state holds one row for each run:
+The state holds the model of the shop and the figures of each run:
 
 ```python title="examples/simulation_agent/agent.py:state"
 class Run(BaseModel):
@@ -100,26 +100,68 @@ class Run(BaseModel):
     utilisation: float  # percent
 
 
-class SimulationState(BaseModel):
-    """What the interface shows: where the shop is slow, and one row for each run."""
+class Part(BaseModel):
+    """One part of the shop, such as its packers."""
 
-    bottleneck: str | None = None
-    hint: str | None = None
+    id: str
+    label: str
+
+
+class Step(BaseModel):
+    """A way between two parts, such as an order that uses a packer."""
+
+    source: str
+    target: str
+    kind: str
+
+
+class ShopModel(BaseModel):
+    """What desflow reads in the file of the shop."""
+
+    parts: list[Part]
+    steps: list[Step]
+    bottleneck: str | None
+    hint: str | None
+
+
+class SimulationState(BaseModel):
+    """What the interface shows: the model of the shop, and the figures of each run."""
+
+    model: ShopModel | None = None
     runs: list[Run] = []
 ```
 
-`process_tool_call` names a function that makes each call to the server. It adds each result to the state and sends the state to the chat, so a row appears as soon as its run ends:
+`process_tool_call` names a function that makes each call to the server. It adds each result to the state and sends the state to the chat, so a card changes as soon as a run ends:
 
 ```python title="examples/simulation_agent/agent.py:record"
+def read_model(explained: dict[str, Any]) -> ShopModel:
+    """
+    Take the parts of the shop and its bottleneck from what desflow explains.
+
+    Args:
+        explained (dict[str, Any]): The result of the tool `explain`.
+
+    Returns:
+        ShopModel: The parts, the ways between them, and what desflow would change.
+    """
+    graph, hints = explained["graph"], explained["hints"]
+    return ShopModel(
+        parts=graph["nodes"],
+        steps=graph["edges"],
+        bottleneck=explained["bottleneck"],
+        hint=hints[0]["text"] if hints else None,
+    )
+
+
 def read_run(summary: dict[str, Any]) -> Run:
     """
-    Take the figures of the table from the summary that desflow writes.
+    Take the figures of a run from the summary that desflow writes.
 
     Args:
         summary (dict[str, Any]): The result of the tool `run`.
 
     Returns:
-        Run: One row of the table.
+        Run: The figures that the cards show.
 
     Raises:
         ModelRetry: The model chose arguments that give no such figures.
@@ -159,12 +201,11 @@ async def record(
     result: Any = await call_tool(name, args)
     state = ctx.deps.state
     if name == "explain":
-        state.bottleneck = result["bottleneck"]
-        state.hint = result["hints"][0]["text"] if result["hints"] else None
-        result = {"bottleneck": state.bottleneck, "hint": state.hint}
+        state.model = read_model(result)
+        result = {"bottleneck": state.model.bottleneck, "hint": state.model.hint}
     elif name == "run":
         result = read_run(result)
-        # A second run with the same packers replaces the row of the first
+        # A second run with the same packers replaces the first one
         others = [run for run in state.runs if run.packers != result.packers]
         state.runs = [*others, result]
     else:
@@ -174,25 +215,117 @@ async def record(
     )
 ```
 
-The card rounds the figures of desflow and changes nothing else:
+## Draw the Model
+
+`explain` returns the parts of the shop and the ways between them. The card draws them as a [`Diagram`](../widgets.md#diagram), with the style `warning` for the bottleneck:
+
+```python title="examples/simulation_agent/cards.py:model"
+@cards.state("/model")
+def model(shop: dict[str, Any] | None) -> Card | None:
+    """
+    Draw the parts of the shop, with a warning on the one where orders wait longest.
+
+    Args:
+        shop (dict[str, Any] | None): The model, once the agent has read it.
+
+    Returns:
+        Card | None: A diagram, or nothing before the agent has read the model.
+    """
+    if shop is None:
+        return None
+    nodes = [
+        DiagramNode(
+            id=part["id"],
+            label=part["label"],
+            style="warning" if part["label"] == shop["bottleneck"] else "normal",
+        )
+        for part in shop["parts"]
+    ]
+    edges = [
+        DiagramEdge(source=step["source"], target=step["target"], label=step["kind"])
+        for step in shop["steps"]
+    ]
+    header = Header(text="Model of the shop", subtitle="The bottleneck has a warning")
+    hint = [Section(title="What to change", text=shop["hint"])] if shop["hint"] else []
+    return Card(widgets=[header, Diagram(nodes=nodes, edges=edges), *hint])
+```
+
+The browser shows boxes and arrows. The terminal writes each arrow as a line.
+
+## Draw the Runs
+
+The newest run stands at the top as [`Metrics`](../widgets.md#metrics), and [`BarChart`](../widgets.md#barchart) compares the waits of all runs from the second one on. With `better="down"`, a shorter wait is green:
 
 ```python title="examples/simulation_agent/cards.py:runs"
 @cards.state("/runs")
 def runs(rows: list[dict[str, Any]]) -> Card | None:
     """
-    Show one row for each run. The table grows as the runs end.
+    Show the newest run in figures. From the second run on, bars compare the waits.
 
     Args:
         rows (list[dict[str, Any]]): The runs so far.
 
     Returns:
-        Card | None: A header and the table, or nothing before the first run.
+        Card | None: The figures, the chart and a table, or nothing before the first run.
     """
     if not rows:
         return None
-    return Card(widgets=[Header(text="An hour of the shop"), runs_table(rows)])
+    waits = BarChart.from_records(
+        [{**row, "mean_wait": round(row["mean_wait"], 2)} for row in rows],
+        labels="packers",
+        series={"mean_wait": "Mean wait"},
+        title="Mean wait by number of packers",
+        unit="s",
+    )
+    return Card(
+        widgets=[
+            Header(
+                text="An hour of the shop",
+                subtitle=f"Newest run: {rows[-1]['packers']} packers",
+            ),
+            runs_metrics(rows),
+            *([waits] if len(rows) > 1 else []),
+            Collapsible(title="All figures", widgets=[runs_table(rows)]),
+        ]
+    )
 
 
+def runs_metrics(rows: list[dict[str, Any]]) -> Metrics:
+    """
+    Show the figures of the newest run, with the change since the run before it.
+
+    Args:
+        rows (list[dict[str, Any]]): The runs.
+
+    Returns:
+        Metrics: The wait, the utilisation and the packed orders.
+    """
+    newest = rows[-1]
+    waits = [round(row["mean_wait"], 2) for row in rows]
+    change = None
+    if len(waits) > 1 and waits[-2]:
+        change = f"{(waits[-1] / waits[-2] - 1) * 100:+.0f} %"
+    return Metrics(
+        items=[
+            Metric(
+                label="Mean wait",
+                value=waits[-1],
+                unit="s",
+                change=change,
+                better="down",
+                trend=waits if len(waits) > 1 else [],
+            ),
+            Metric(
+                label="Utilisation", value=round(newest["utilisation"], 1), unit="%"
+            ),
+            Metric(label="Orders packed", value=newest["packed"]),
+        ]
+    )
+```
+
+The card rounds the figures of desflow and changes nothing else. A closed [`Collapsible`](../widgets.md#collapsible) holds all of them as a table:
+
+```python title="examples/simulation_agent/cards.py:table"
 def runs_table(rows: list[dict[str, Any]]) -> Table:
     """
     Turn runs into a table, with the figures as desflow gave them.
@@ -238,8 +371,12 @@ At the end, the terminal shows the whole conversation:
 
 ✓ Used 2 tools ▸
 
-    Bottleneck
-    packers
+    Model of the shop
+    The bottleneck has a warning
+
+    orders → pack: spawn
+    pack → ⚠ packers: uses
+    pack → exit: next
 
     What to change
     packers with 3 units: utilisation 0.6, at most 0.85
@@ -247,12 +384,22 @@ At the end, the terminal shows the whole conversation:
 ✓ Run the shop ▸
 
     An hour of the shop
+    Newest run: 4 packers
 
-    Packers   Orders packed   Mean wait (s)   Utilisation (%)
-    ─────────────────────────────────────────────────────────
-    2                  2086           10.45              88.6
-    3                  2086            0.95              59.0
-    4                  2086            0.19              44.3
+    Mean wait                         Utilisation
+    0.19 s                            44.3 %
+    ↓ 80 %
+    ███████████▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    Orders packed
+    2086
+
+    Mean wait by number of packers
+    2 ████████████████████████████████████████████████████████ 10.45 s
+    3 █████                                                    0.95 s
+    4 █                                                        0.19 s
+
+    ▶ All figures
 
 ✓ Used 2 tools ▸
 
@@ -260,4 +407,4 @@ At the end, the terminal shows the whole conversation:
   packers, 0.19 seconds with 4 packers.
 ```
 
-One more packer takes the mean wait from about 10 seconds to about 1. The advice below "What to change" is desflow's own text, which writes 59 percent as 0.6.
+One more packer takes the mean wait from about 10 seconds to about 1. The words on the arrows and the advice below "What to change" are desflow's own. Its 0.6 is the utilisation as a share of 1.

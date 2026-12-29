@@ -1,8 +1,18 @@
-"""Shows the late orders as a table with a button. Run it with `web` or `terminal`."""
+"""Shows the late orders as a table and a chart, with a button. Run it with `web` or `terminal`."""
 
 import sys
 
-from ag_ui_kit import Button, Card, ComponentRegistry, Header, ScriptedAgent, Table
+from ag_ui_kit import (
+    BarChart,
+    Button,
+    Card,
+    ComponentRegistry,
+    Header,
+    ScriptedAgent,
+    Tab,
+    Table,
+    Tabs,
+)
 from ag_ui_kit.client.scripted import call_tool, say
 
 # --8<-- [start:script]
@@ -33,10 +43,19 @@ cards = ComponentRegistry()
 def orders(result):
     """Draw the orders that the tool returned."""
     columns = {"id": "Order", "customer": "Customer", "days_late": "Days late"}
+    table = Table.from_records(result, columns=columns)
+    chart = BarChart.from_records(
+        result, labels="customer", series={"days_late": "Days late"}, unit="days"
+    )
     return Card(
         widgets=[
             Header(text="Late orders"),
-            Table.from_records(result, columns=columns),
+            Tabs(
+                tabs=[
+                    Tab(label="Table", widgets=[table]),
+                    Tab(label="Chart", widgets=[chart]),
+                ]
+            ),
             Button(
                 id="longest",
                 label="Which has waited longest?",

@@ -8,7 +8,7 @@ Run it with: uv run --all-extras python -m examples.shop_operations.agent
 """
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,14 +18,22 @@ from ag_ui.core import (
     RunErrorEvent,
     RunFinishedEvent,
     RunStartedEvent,
+    StateSnapshotEvent,
     SubagentFinishedEvent,
     SubagentStartedEvent,
 )
 from fastmcp.client.transports import StdioTransport
 from pydantic import BaseModel
-from pydantic_ai import Agent, CustomEvent, DeferredToolRequests, RunContext
+from pydantic_ai import (
+    Agent,
+    CustomEvent,
+    DeferredToolRequests,
+    RunContext,
+    ToolReturn,
+)
 from pydantic_ai.conversation_store import InMemoryConversationStore
 from pydantic_ai.mcp import CallToolFunc, MCPToolset
+from pydantic_ai.ui import StateDeps
 from pydantic_ai.ui.ag_ui import AGUIAdapter, AGUIEventStream
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -38,22 +46,25 @@ from examples.simulation_agent.agent import Run, read_run
 
 
 # --8<-- [start:deps]
-@dataclass
-class Found:
-    """What the tools of the two delegates found. The three agents share it."""
+class Found(BaseModel):
+    """What the tools of the two delegates found. The agents and the chat share it."""
 
-    containers: list[dict[str, Any]] = field(default_factory=list)
-    runs: list[Run] = field(default_factory=list)
+    containers: list[dict[str, Any]] | None = None
+    """The containers, None before the first look."""
+    runs: list[Run] = []
+
+
+Shared = StateDeps[Found]
 
 
 async def keep(
-    ctx: RunContext[Found], call_tool: CallToolFunc, name: str, args: dict[str, Any]
+    ctx: RunContext[Shared], call_tool: CallToolFunc, name: str, args: dict[str, Any]
 ) -> Any:
     """
     Call a tool of odctl or desflow, and keep its rows for the coordinator.
 
     Args:
-        ctx (RunContext[Found]): The run of the delegate, which holds the shared rows.
+        ctx (RunContext[Shared]): The run of the delegate, which holds the shared rows.
         call_tool (CallToolFunc): Calls the tool on the MCP server.
         name (str): The name of the tool.
         args (dict[str, Any]): The arguments that the model chose.
@@ -63,10 +74,10 @@ async def keep(
     """
     result: Any = await call_tool(name, args)
     if name == "ps":
-        ctx.deps.containers = result["containers"]
+        ctx.deps.state.containers = result["containers"]
     elif name == "run":
         result = read_run(result)
-        ctx.deps.runs.append(result)
+        ctx.deps.state.runs.append(result)
     return result
 
 
@@ -75,7 +86,7 @@ async def keep(
 FOLDER = str(Path(__file__).parent)
 
 # --8<-- [start:services]
-odctl = MCPToolset[Found](
+odctl = MCPToolset[Shared](
     StdioTransport(
         "odctl", ["mcp", "--allow-changes"], env=dict(os.environ), cwd=FOLDER
     ),
@@ -89,7 +100,7 @@ READ_ONLY = {"list", "explain", "ps", "info", "logs"}
 services_agent = Agent(
     example_model(services_answer),
     name="services_agent",
-    deps_type=Found,
+    deps_type=Shared,
     toolsets=[odctl.filtered(lambda ctx, tool: tool.name in READ_ONLY)],
     instructions=(
         "You report on local services with the tools of odctl. Kafka is the profile "
@@ -99,7 +110,7 @@ services_agent = Agent(
 # --8<-- [end:services]
 
 # --8<-- [start:simulation]
-desflow = MCPToolset[Found](
+desflow = MCPToolset[Shared](
     StdioTransport("desflow", ["mcp", "--allow-changes"], cwd=FOLDER),
     process_tool_call=keep,
     init_timeout=30,
@@ -111,7 +122,7 @@ SIMULATION_TOOLS = {"check", "explain", "run"}
 simulation_agent = Agent(
     example_model(simulation),
     name="simulation_agent",
-    deps_type=Found,
+    deps_type=Shared,
     toolsets=[desflow.filtered(lambda ctx, tool: tool.name in SIMULATION_TOOLS)],
     instructions=(
         "You simulate a shop with the tools of desflow. The model of the shop is the "
@@ -128,7 +139,7 @@ simulation_agent = Agent(
 agent = Agent(
     example_model(coordinator),
     name="shop_operations",
-    deps_type=Found,
+    deps_type=Shared,
     output_type=[str, DeferredToolRequests],
     instructions=(
         "You run the operations of a simulated shop. Ask the services agent whether "
@@ -161,14 +172,14 @@ class Shown(CustomEvent):
 
 
 async def delegate(
-    ctx: RunContext[Found], helper: Agent[Found, str], question: str
+    ctx: RunContext[Shared], helper: Agent[Shared, str], question: str
 ) -> str:
     """
     Let another agent answer a question, and show its work under its name.
 
     Args:
-        ctx (RunContext[Found]): The run of the coordinator.
-        helper (Agent[Found, str]): The other agent.
+        ctx (RunContext[Shared]): The run of the coordinator.
+        helper (Agent[Shared, str]): The other agent.
         question (str): What the coordinator asks it.
 
     Returns:
@@ -206,10 +217,17 @@ class ServicesReport(BaseModel):
 
 
 @agent.tool
-async def ask_services(ctx: RunContext[Found], question: str) -> ServicesReport:
+async def ask_services(
+    ctx: RunContext[Shared], question: str
+) -> ToolReturn[ServicesReport]:
     """Ask the services agent about the local services, such as whether Kafka runs."""
     answer = await delegate(ctx, services_agent, question)
-    return ServicesReport(answer=answer, containers=ctx.deps.containers)
+    found = ctx.deps.state
+    report = ServicesReport(answer=answer, containers=found.containers or [])
+    # The chat draws the state, so it gets all of it
+    return ToolReturn(
+        report, metadata=[StateSnapshotEvent(snapshot=found.model_dump())]
+    )
 
 
 # --8<-- [end:delegate]
@@ -234,10 +252,16 @@ class SimulationReport(BaseModel):
 
 
 @agent.tool
-async def ask_simulation(ctx: RunContext[Found], question: str) -> SimulationReport:
+async def ask_simulation(
+    ctx: RunContext[Shared], question: str
+) -> ToolReturn[SimulationReport]:
     """Ask the simulation agent to run the shop and send its orders to Kafka."""
     answer = await delegate(ctx, simulation_agent, question)
-    return SimulationReport(answer=answer, runs=ctx.deps.runs)
+    found = ctx.deps.state
+    report = SimulationReport(answer=answer, runs=found.runs)
+    return ToolReturn(
+        report, metadata=[StateSnapshotEvent(snapshot=found.model_dump())]
+    )
 
 
 conversations = InMemoryConversationStore()
@@ -246,7 +270,10 @@ conversations = InMemoryConversationStore()
 async def run(request: Request) -> Response:
     """Answer one AG-UI run."""
     return await AGUIAdapter.dispatch_request(
-        request, agent=agent, deps=Found(), conversation_store=conversations
+        request,
+        agent=agent,
+        deps=StateDeps(Found()),
+        conversation_store=conversations,
     )
 
 

@@ -21,11 +21,12 @@ from ag_ui_kit.client.a2ui import InterfaceError, Interfaces, new_surface
 from ag_ui_kit.client.items import ActivityItem
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
+from ag_ui_kit.terminal.cards.forms import CardBoxes
 
 LATE = "Which orders are late?"
 # The buttons that the user presses in the chat of each guide
 CHATS = {
-    "cards-and-widgets": [LATE],
+    "cards-and-widgets": [LATE, "Chart"],
     "shared-state": [LATE, "Cancel order 1042"],
     "approvals": ["Cancel order 1042.", "Approve"],
     "front-end-tools": ["Print the label of order 1042.", "Approve"],
@@ -42,6 +43,14 @@ async def test_the_chat_of_a_guide(topic, monkeypatch, tmp_path):
         assert module.LABELS.read_text() == "order 1042\n"
     for number, output in enumerate(shown, 1):
         assert_on_page(f"guides/{topic}.md", f"{topic}-{number}", output)
+
+
+async def test_the_steps_of_shared_state(monkeypatch):
+    module = example("shared-state", "progress")
+    monkeypatch.setattr(module.agent, "_delay", 0)
+    app = ChatApp(module.agent, **module.options)
+    (output,) = await screens(app, ["Send order 1042 again."])
+    assert_on_page("guides/shared-state.md", "shared-state-steps", output)
 
 
 async def test_the_guide_of_approvals_goes_on_after_deny():
@@ -79,6 +88,12 @@ def _run_file(path, *arguments, monkeypatch):
         module = ".".join(path.relative_to(REPO).with_suffix("").parts)
         runpy.run_module(module, run_name="__main__")
     return opened
+
+
+@pytest.mark.parametrize("channel", ["web", "terminal"])
+def test_the_steps_open_on_both_channels(channel, monkeypatch):
+    path = SNIPPETS / "shared-state" / "progress.py"
+    assert len(_run_file(path, channel, monkeypatch=monkeypatch)) == 1
 
 
 @pytest.mark.parametrize("channel", ["web", "terminal"])
@@ -176,9 +191,12 @@ async def test_an_interface_made_by_the_agent():
         session = ChatSession(agent, a2ui=A2UI())
         await session.send("I want to return order 1042.")
         (form,) = (item for item in session.items if isinstance(item, ActivityItem))
-        kinds = [widget.type for widget in form.card.widgets]
-        assert kinds == ["header", "select", "date_input", "input", "button"]
-        note, send = form.card.widgets[3].id, form.card.widgets[4].id
+        _, tabs = form.card.widgets
+        (inputs, (chart,)) = (tab.widgets for tab in tabs.tabs)
+        kinds = [widget.type for widget in inputs]
+        assert kinds == ["select", "date_input", "input", "button"]
+        assert chart.type == "bar_chart"
+        note, send = inputs[2].id, inputs[3].id
         await session.interact(Interaction(item_id=form.id, widget_id=send))
         assert "Write a few words." in form.card.model_dump_json()
         values = {note: "The box is wet"}
@@ -268,7 +286,7 @@ def test_the_agent_as_an_object():
 
 async def test_the_terminal_channel():
     module = example("terminal-channel")
-    question = "How many orders came today?"
+    question = "When does the carrier come?"
     app = ChatApp(module.agent, components=module.components, suggestions=[question])
     (output,) = await screens(app, [question])
     assert_on_page("guides/terminal-channel.md", "terminal-channel", output)
@@ -291,8 +309,10 @@ async def test_an_action_saves_the_note():
     async with app.run_test(size=(80, 40)):
         await press(app, "Show order 1042.")
         app.query_one("#conversation Input").value = "Call first"
+        app.query_one(CardBoxes).choose("The customer called")
         await press(app, "Save")
-    assert list(module.NOTES.values()) == ["Call first"]
+    answers = {"reason": "The customer called", "note": "Call first", "day": None}
+    assert module.NOTES == {1042: answers}
     assert "I saved a note on order 1042." in [m.content for m in app.session.messages]
 
 
@@ -364,10 +384,10 @@ def test_each_output_has_a_run():
         "examples/simulation-agent.md": 1,
         "getting-started.md": 1,
         "guides/approvals.md": 2,
-        "guides/cards-and-widgets.md": 2,
+        "guides/cards-and-widgets.md": 3,
         "guides/connect-an-agent.md": 2,
         "guides/front-end-tools.md": 2,
-        "guides/shared-state.md": 2,
+        "guides/shared-state.md": 3,
         "guides/terminal-channel.md": 1,
         "guides/test-an-interface.md": 3,
         "guides/widget-catalog.md": 1,

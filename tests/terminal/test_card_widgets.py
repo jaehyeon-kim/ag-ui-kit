@@ -192,6 +192,16 @@ async def test_tabs_and_parts_open_with_the_keyboard():
         assert "The wait is the mean" in screen_text(app)
 
 
+async def test_an_empty_line_stands_below_the_names_of_the_tabs():
+    app = _CardApp(widget_example("tabs").payload)
+    async with app.run_test(size=(80, 30)) as pilot:
+        await pilot.pause()
+        lines = [line.strip() for line in screen_text(app).split("\n")]
+        line = next(n for n, text in enumerate(lines) if "━" in text)
+        assert lines[line + 1] == ""
+        assert lines[line + 2].startswith("Order")
+
+
 async def test_columns_stand_below_each_other_in_a_narrow_terminal():
     app = _CardApp(widget_example("columns").payload)
     async with app.run_test(size=(100, 30)) as pilot:
@@ -508,6 +518,23 @@ async def test_a_link_opens_with_enter():
             "https://example.com/returns",
             "https://example.com/orders/packing.mp4",
         ]
+
+
+@pytest.mark.parametrize("numbered", [False, True])
+async def test_the_text_of_a_link_starts_below_its_title(numbered):
+    link = {"title": "Returns", "url": "https://example.com", "text": "Two weeks"}
+    app = _CardApp({"type": "links", "items": [link], "numbered": numbered})
+    async with app.run_test(size=(80, 30)) as pilot:
+        await pilot.pause()
+        lines = [strip.text for strip in app.screen._compositor.render_strips(app.size)]
+        starts = [
+            line.index(word)
+            for word in ("Returns", "https", "Two weeks")
+            for line in lines
+            if word in line
+        ]
+        assert len(starts) == 3
+        assert len(set(starts)) == 1
 
 
 def _png(size=(40, 30), form="PNG"):

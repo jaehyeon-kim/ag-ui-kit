@@ -16,6 +16,7 @@ def cancel_order(
         raise ModelRetry(f"There is no order {order_id}.")
     cancelled = ORDERS[order_id].model_copy(update={"status": "cancelled"})
     ORDERS[order_id] = cancelled
+    HISTORY[order_id].append(Event(time="Today", title="Cancelled"))
     state = ctx.deps.state
     state.orders = [cancelled if o.id == order_id else o for o in state.orders]
     return ToolReturn(f"Order {order_id} is cancelled.", metadata=[_snapshot(ctx)])
@@ -32,7 +33,9 @@ agent = Agent(
     output_type=[str, DeferredToolRequests],
     instructions=(
         "You help the staff of a shop with its orders. "
-        "The interface shows the orders as a table, so do not repeat them."
+        "The interface shows the orders as a table, so do not repeat them. "
+        "Only a delivered order can be returned. Ask for the reason and the day of the "
+        "pick-up, with the tool return_form if you have it."
     ),
 )
 ```
@@ -105,7 +108,6 @@ After Deny, the agent learns that the call was denied, and the tool does not run
 A tool of an MCP server has no `requires_approval`. In Pydantic AI, `.approval_required()` on the toolset does the same. The Local Services Agent asks before `up`, which starts containers:
 
 ```python title="examples/local_services_agent/agent.py:toolset"
-FOLDER = Path(__file__).parent
 # `down` is left out, because it can remove data
 TOOLS = {"list", "explain", "ps", "info", "logs", "up"}
 
@@ -133,6 +135,7 @@ odctl = MCPToolset[Any](
         env=dict(os.environ),
         cwd=str(FOLDER),
     ),
+    process_tool_call=report_start,
     init_timeout=30,
     # The first start of a service downloads its images
     read_timeout=1800,

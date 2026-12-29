@@ -87,9 +87,16 @@ def _links(widget: models.Links, drawing: Drawing) -> Widget:
         address = Content(start if not item.title else " " * len(start))
         parts.append(CardLink(address + content(item.url), item.url))
         if item.text:
-            parts.append(muted(item.text).add_class("card-inside"))
+            parts.append(_below(item.text, start))
         lines += parts
     return VerticalGroup(*lines)
+
+
+def _below(text: str, start: str) -> Widget:
+    """Draw the line below an entry, where the words after its sign begin."""
+    line = muted(text)
+    line.styles.padding = (0, 0, 0, len(start))
+    return line
 
 
 def _map(widget: models.Map, drawing: Drawing) -> Widget:
@@ -101,7 +108,7 @@ def _map(widget: models.Map, drawing: Drawing) -> Widget:
         name += content(f"  {place.coordinates}").stylize("dim")
         lines.append(Static(name))
         if place.text:
-            lines.append(muted(place.text).add_class("card-inside"))
+            lines.append(_below(place.text, start))
     return VerticalGroup(*lines)
 
 
