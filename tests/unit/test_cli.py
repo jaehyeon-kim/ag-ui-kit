@@ -1,6 +1,7 @@
 """Tests of the `ag-ui-kit` command and of the MCP tools that share its functions."""
 
 import json
+import re
 import subprocess
 import sys
 from importlib.metadata import version
@@ -62,7 +63,9 @@ def test_each_command_has_help_with_an_example(command: str) -> None:
     """The help ends with a line to copy."""
     result = _run(command, "--help")
     assert result.exit_code == 0
-    assert f"$ ag-ui-kit {command}" in result.stdout
+    # GitHub Actions makes Rich write colour codes between the words
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    assert f"$ ag-ui-kit {command}" in plain
 
 
 def test_run_opens_the_terminal_chat(monkeypatch: pytest.MonkeyPatch) -> None:

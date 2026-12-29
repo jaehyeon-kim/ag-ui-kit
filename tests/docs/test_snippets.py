@@ -173,8 +173,10 @@ async def test_a_key_of_a_subclass():
     app = module.ShopApp(module.agent)
     async with app.run_test(size=(80, 24)) as pilot:
         await pilot.press("f2")
-        await pilot.pause(0.3)
-    assert app.session.messages[-1].content == "Orders 1041, 1042 and 1044 are late."
+        answer = "Orders 1041, 1042 and 1044 are late."
+        async with asyncio.timeout(60):
+            while [m.content for m in app.session.messages][-1:] != [answer]:
+                await pilot.pause(0.02)
 
 
 async def test_an_action_saves_the_note():

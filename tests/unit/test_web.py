@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from nicegui import ElementFilter, app, ui
+from nicegui import Client, ElementFilter, app, ui
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import (
@@ -103,7 +103,8 @@ async def test_a_long_answer_is_not_drawn_for_each_word(
     async with _chat(agent) as user:
         _send(user, "Count")
         start = asyncio.get_running_loop().time()
-        for _ in range(100):
+        # On Windows each of the 200 pieces waits at least 16 ms
+        for _ in range(500):
             texts = [element.content for element in _elements(user, ui.markdown)]
             if texts == [words, words]:
                 break
@@ -537,6 +538,25 @@ async def test_a_reload_keeps_the_conversation(tmp_path: Path) -> None:
         await user.open("/")
         await user.should_see("Shop")
         await user.should_not_see("Hello.")
+
+
+async def test_a_visit_without_a_browser_is_no_error(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A health check asks for the page and never connects, so NiceGUI drops its page."""
+    main = tmp_path / "main.py"
+    main.write_text(
+        "from ag_ui_kit import ScriptedAgent, web\n"
+        "web.run(ScriptedAgent([]), title='Shop')\n",
+        encoding="utf-8",
+    )
+    async with user_simulation(main_file=main) as user:
+        before = set(Client.instances)
+        assert (await user.http_client.get("/")).status_code == 200
+        (visit,) = set(Client.instances) - before
+        Client.instances[visit].delete()
+        await asyncio.sleep(0.1)
+        assert [r.message for r in caplog.records if r.levelname == "ERROR"] == []
 
 
 async def test_functions_of_the_application_can_use_the_page() -> None:

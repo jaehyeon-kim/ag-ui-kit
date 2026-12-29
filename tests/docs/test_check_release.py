@@ -22,7 +22,7 @@ def repository(tmp_path):
         (tmp_path / name).write_text(json.dumps({"version": "1.2.3"}))
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
     (tmp_path / "docs" / "about").mkdir(parents=True)
-    changelog = "# Changelog\n\n## 1.2.3\n\nNew.\n\n## 1.2.2\n\nOld.\n"
+    changelog = "# Changelog\n\n## Version 1.2.3\n\nNew.\n\n## Version 1.2.2\n\nOld.\n"
     (tmp_path / "docs" / "about" / "changelog.md").write_text(changelog)
     return tmp_path
 
@@ -44,13 +44,13 @@ def test_a_version_without_its_changelog_and_plugin(repository):
     (repository / "pyproject.toml").write_text('[project]\nversion = "1.3.0"\n')
     found = check_release.mistakes("v1.3.0", repository)
     assert [line.split(" ")[0] for line in found[:3]] == list(check_release.MANIFESTS)
-    assert "No '## 1.3.0' section" in found[3]
+    assert "No '## Version 1.3.0' section" in found[3]
 
 
 def test_an_empty_section(repository):
     """A heading alone is no description of a release."""
     path = repository / "docs" / "about" / "changelog.md"
-    path.write_text("# Changelog\n\n## 1.2.3\n\n## 1.2.2\n\nOld.\n")
+    path.write_text("# Changelog\n\n## Version 1.2.3\n\n## Version 1.2.2\n\nOld.\n")
     (mistake,) = check_release.mistakes("v1.2.3", repository)
     assert mistake == "the section 1.2.3 of the Changelog is empty"
 
