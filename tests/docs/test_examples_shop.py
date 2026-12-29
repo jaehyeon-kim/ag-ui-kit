@@ -1,8 +1,10 @@
 """The Shop Assistant, and the scripted model that every example runs on."""
 
+from datetime import date, timedelta
+
 import httpx
 import pytest
-from example_chat import answer, rows, session_of, tools
+from example_chat import answer, click, rows, session_of, tools, widgets
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
@@ -12,8 +14,8 @@ from snippet_runs import assert_on_page, screens, served
 from starlette.applications import Starlette
 from starlette.routing import Route
 
-from ag_ui_kit import ChatSession, HttpAgent
-from ag_ui_kit.client.items import NoticeItem, StateItem
+from ag_ui_kit import ChatSession, HttpAgent, Image, Timeline
+from ag_ui_kit.client.items import NoticeItem, StateItem, ToolItem
 from ag_ui_kit.terminal import ChatApp
 from examples.models import example_model, scripted_model
 from examples.shop_assistant import agent as shop
@@ -26,6 +28,7 @@ QUESTION = "Which orders are late? Cancel order 1042."
 def _orders(monkeypatch):
     """Give each test the orders of the start."""
     monkeypatch.setattr(shop, "ORDERS", shop._orders())
+    monkeypatch.setattr(shop, "HISTORY", shop._history())
 
 
 def _table(session):
@@ -79,6 +82,84 @@ async def test_an_order_that_does_not_exist():
     assert session.status == "idle"
     assert "There is no order 9999." in session.messages[-1].content
     assert not any(isinstance(item, NoticeItem) for item in session.items)
+
+
+def _newest_card(session, tool):
+    """The last call of a tool, which has a card."""
+    return [i for i in session.items if isinstance(i, ToolItem) and i.name == tool][-1]
+
+
+def _titles(item):
+    (timeline,) = widgets(item, Timeline)
+    return [event.title for event in timeline.events]
+
+
+async def test_an_order_shows_its_way_and_its_photo():
+    session = session_of(shop, cards)
+    await session.send("Show order 1039.")
+    delivered = _newest_card(session, "get_order")
+    assert _titles(delivered)[-1] == "Delivered"
+    assert len(widgets(delivered, Image)) == 1
+    await session.send("Show order 1042.")
+    late = _newest_card(session, "get_order")
+    assert _titles(late) == ["Received", "Item not in stock"]
+    assert widgets(late, Image) == []
+    assert late.card.actions() == []
+
+
+async def test_the_form_books_a_return():
+    session = session_of(shop, cards)
+    await session.send("Show order 1039.")
+    await click(session, _newest_card(session, "get_order"), "Return this order")
+    form = _newest_card(session, "return_form")
+    assert [
+        box.id for box in form.card.actions() if getattr(box, "required", False)
+    ] == [
+        "reason",
+        "day",
+    ]
+    (day, tomorrow) = (form.card.actions()[1], date.today() + timedelta(days=1))
+    assert day.value == day.min == str(tomorrow)
+
+    note = "Please cancel nothing late, I do not return the box."
+    values = {"reason": "Damaged", "day": str(tomorrow), "note": note}
+    await click(session, form, "Book the return", values)
+    booked = _newest_card(session, "return_order")
+    assert _titles(booked)[-1] == f"Return booked for {tomorrow}"
+    (timeline,) = widgets(booked, Timeline)
+    assert timeline.events[-1].text == f"Damaged: {note}"
+    assert shop.ORDERS[1039].status == "return booked"
+    assert not any(isinstance(item, StateItem) for item in session.items)
+    assert (
+        session.messages[-1].content
+        == f"The carrier collects order 1039 on {tomorrow}."
+    )
+
+    await session.send(f"Return order 1039. Reason: Damaged. Pick-up: {tomorrow}.")
+    assert "not delivered" in session.messages[-1].content
+
+
+async def test_cancel_in_the_form_books_nothing():
+    session = session_of(shop, cards)
+    await session.send("Return order 1039.")
+    form = _newest_card(session, "return_form")
+    assert {b.label: b.checks for b in form.card.actions() if b.type == "button"} == {
+        "Book the return": True,
+        "Cancel": False,
+    }
+    await click(session, form, "Cancel")
+    assert session.messages[-1].content == "I booked no return for order 1039."
+    assert shop.ORDERS[1039].status == "delivered"
+
+
+async def test_a_return_without_the_form_of_this_example():
+    """`ag-ui-kit run` opens the same agent, and offers it no tool."""
+    session = ChatSession(served(shop))
+    await session.send("Return order 1039.")
+    assert "Reason: Damaged. Pick-up: " in session.messages[-1].content
+    await session.send("Return order 1039. Reason: Damaged. Pick-up: 2020-01-31.")
+    assert "Choose a later one" in session.messages[-1].content
+    assert shop.ORDERS[1039].status == "delivered"
 
 
 async def test_a_question_without_a_tool_gets_help():

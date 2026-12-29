@@ -1,4 +1,4 @@
-name: Publish to PyPI
+name: Publish the image and the package
 
 # Publishing a release on GitHub starts it, on the tag of that release.
 on:
@@ -10,7 +10,9 @@ permissions:
 
 # A version on PyPI cannot be replaced, so nothing is built before the release is right, and
 # the upload takes the files that were tested. The tag is on main, so its code passed every
-# check of checks.yml in its pull request.
+# check of checks.yml in its pull request. The image is built from the same wheel and pushed
+# first, so a failure of the image stops the upload too, and a version on PyPI always has
+# its image.
 jobs:
   release:
     name: Tag, version and Changelog agree
@@ -40,11 +42,21 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Read the version
+        id: version
+        run: |
+          # An error inside `echo` would pass, and the image would be left out
+          version=$(uv version --short)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build the wheel and the source archive
         run: uv build
@@ -64,9 +76,23 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  image:
+    name: Image
+    needs: package
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.package.outputs.version }}
+      wheel: package
+      platforms: >-
+        [{"runner": "ubuntu-latest", "name": "amd64"},
+        {"runner": "ubuntu-24.04-arm", "name": "arm64"}]
+
   pypi-publish:
     name: Publish the package to PyPI
-    needs: package
+    needs: [package, image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # PyPI's Trusted Publisher names this workflow and this environment.

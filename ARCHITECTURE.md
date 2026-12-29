@@ -65,6 +65,8 @@ The diagram lists the modules from the top of the source to the bottom, one laye
 
 `ag-ui-kit mcp` starts the server, and the server calls the functions of the other commands. So `cli/mcp.py` imports `mcp_server` inside its command, when both are loaded.
 
+`ag-ui-kit serve` puts one middleware, the `Gate` of `web/login.py`, in front of the whole NiceGUI app and then calls `web.run`. The gate answers `/health`, asks for the login, and writes who has logged in into the request. The page reads the user from there, and the conversations are kept under that name.
+
 `web`, `terminal` and `mcp_server` need an extra. Nothing imports them at the top of a module outside their own folder, so the core works without a toolkit.
 
 ## Inside Client
@@ -101,12 +103,15 @@ The answer of an agent passes through one module after the other. Each module do
   attachments      the files of a message: the limits, and the way into AG-UI and back
   inspector        the events of the last runs as text, before `sse` parses them, and their file
   a2ui             A2UI, and an interface of the agent as a card, with the limits on its size
+  catalog          Catalog, the widgets as a catalog of A2UI, and what is wrong in an interface of it
   a2ui_values      the values in such an interface: paths into its data, functions and templates
   apps             Apps, and a page of the agent: read from the MCP server or its activity, with limits
   patterns         the patterns in such an interface, matched in a time that has a limit
   commands         Command, and which ones a text in the message box may mean
   labels           every text that a chat shows of its own, for another language
   json_text        JSON that an agent wrote, for `sse` and `tools`, with the limit on its depth
+  media            Media, the servers that a chat loads pictures and maps from
+  kept             what the user typed and opened in a card, for its next drawing
   registry         ComponentRegistry, which finds the function that draws an item
   tools            front-end tools and the JSON Schema of their arguments
   interrupts       an interrupt becomes a question, and its answer a `resume`
@@ -119,12 +124,12 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 
 | Folder | What it holds |
 |---|---|
-| `src/ag_ui_kit/models.py` | `Card` and the widgets, as Pydantic models, with an example of each |
+| `src/ag_ui_kit/models/` | `Card` and the widgets, as Pydantic models, in six modules: `text.py`, `charts.py`, `data.py`, `layout.py`, `forms.py` and `media.py`. `base.py` holds what they share, `card.py` the card and `walk`, which goes through all of its levels, and `reference.py` the check of a card and the list of the widgets |
 | `src/ag_ui_kit/config.py` | settings that more than one module uses, such as the size limit of an event |
 | `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
-| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards.py` with one function for each widget, `markdown.py` with the HTML an answer may hold, `history.py` with the list of conversations, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `inspector.py` with the panel of events, `voice.py` with the microphone and the reading aloud, `pages.py` with the pages of the agent and what they may ask for, `frame.html`, the document that keeps such a page apart, `elements.py` with the button that two or more of them draw, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
-| `src/ag_ui_kit/terminal/` | `app.py`, `channel.py` and `cards.py` for Textual, `box.py` with the message box and what stands above it, `lists.py` with the screens of the conversations and the agents, `inspector.py` with the screen of the events, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
+| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards/` with the six modules of the models and one function for each widget, `markdown.py` with the HTML an answer may hold, `formulas.py` with LaTeX as MathML, `headers.py` with what the page tells other servers, `history.py` with the list of conversations, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `inspector.py` with the panel of events, `voice.py` with the microphone and the reading aloud, `pages.py` with the pages of the agent and what they may ask for, `frame.html`, the document that keeps such a page apart, `elements.py` with the button that two or more of them draw, `login.py` and `login.html` with the login of `ag-ui-kit serve`, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
+| `src/ag_ui_kit/terminal/` | `app.py` and `channel.py` for Textual, `cards/` with the same six modules, `rows.py` with the tables of a card, `markdown.py` with safe Markdown, `pictures.py` with the pictures that a terminal can draw, `box.py` with the message box and what stands above it, `lists.py` with the screens of the conversations and the agents, `inspector.py` with the screen of the events, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
 | `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
 | `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |
 | `tests/unit/` | each module, the public API, the commands, the MCP tools and the web channel |
@@ -133,6 +138,7 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `tests/docs/` | the pages, their code, the examples, the skill, the plugin and this file |
 | `docs/` | the pages, with the code they show in `docs/snippets/` |
 | `examples/` | four agents built with Pydantic AI, each with its cards and both channels |
-| `scripts/` | the generators, the hooks of the docs site, the install checks and the release notes |
+| `docker/` | the image: `ag-ui-kit serve`, and the Shop Assistant on the model that `LLM_MODEL` names, with the licence of a package that ships none |
+| `scripts/` | the generators, the hooks of the docs site, the install checks, the build and the check of the image, and the release notes |
 | `scripts/skill/` | the skill as it is written, before the generator fills it in, and its evaluation |
 | `skills/`, `plugin/` | the skill and the plugin, written by `scripts/gen_skill.py` |

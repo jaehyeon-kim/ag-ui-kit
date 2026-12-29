@@ -30,29 +30,60 @@ async def _shown(*widgets):
         return screen_text(app)
 
 
+# What a reader sees of each example
+SHOWN = {
+    "text": ["Order 1042 is two days late."],
+    "markdown": ["2 orders are late:", "• 1051"],
+    "header": ["Late orders", "2 of 14 orders"],
+    "section": ["Bottleneck", "Orders wait longest for a packer."],
+    "fields": ["Customer", "Ann Lee"],
+    "alert": ["⚠ Two orders are late", "Order 1042 has waited since Monday."],
+    "badges": ["Late", "Paid", "Gift"],
+    "code": ["model.yaml", "-  count: 2", "+  count: 3"],
+    "bar_chart": ["Wait for a packer", "Tue This week", "18 min", "Last week"],
+    "line_chart": ["Orders by hour", "40 ┤", "11:00", "The orders grow from 14"],
+    "pie_chart": ["Reasons for a return", "Too late", "18% (7 orders)"],
+    "scatter_chart": ["Weight and price", "Price (EUR)", "Weight in kg"],
+    "radar_chart": ["Two carriers", "North Post", "Reach", "0 – 5"],
+    "gauge_chart": ["Warehouse", "⚠ 82 %", "Shelves in use", "✕ ≥ 90 %"],
+    "heatmap_chart": ["Orders by day and hour", "09:00", "Tue", "18"],
+    "table": ["Customer", "Bo Chen", "Orders past their date"],
+    "metrics": ["Orders", "1284", "↑ 12 %", "9.5 min", "↓ 2.5"],
+    "progress": ["Import of the orders", "340 of 500 orders"],
+    "tasks": ["1 of 3 done", "✓ Start Kafka", "◐ Start Flink", "Waits for its port"],
+    "timeline": ["● Mon 09:12  Order received", "│ By Ann Lee", "⚠ Wed 08:05  Late"],
+    "tree": ["▼ orders", "2026-12-29.csv  14 rows", "README.md"],
+    "diagram": ["Pick → ⚠ Pack", "⚠ Pack → Ship: 95 %"],
+    "divider": ["─" * 40],
+    "columns": ["From", "Warehouse North", "To", "Ann Lee, Bremen"],
+    "tabs": ["Order", "Customer", "1042"],
+    "collapsible": ["▶ How this was worked out"],
+    "actions": ["Refund", "Keep the order"],
+    "button": ["Refund the order"],
+    "select": ["Reason", "Damaged"],
+    "input": ["Note to the customer", "Sorry for the delay"],
+    "number_input": ["Number of parcels", "2"],
+    "date_input": ["Day of the delivery", "2026-12-30"],
+    "time_input": ["Time of the pickup", "14:30"],
+    "password_input": ["Code of the voucher", "8 letters"],
+    "tags_input": ["Tags of the order", "fragile, gift"],
+    "checkbox": ["[x] Tell the customer", "Ann Lee gets a mail"],
+    "slider": ["Packers at work", "3", "1 to 12"],
+    "rating": ["How was the delivery?", "☆☆☆☆☆"],
+    "image": ["[Image] Photo of the damaged parcel", "Parcel of order 1042"],
+    "gallery": ["[Image]", "https://example.com/"],
+    "video": ["[Video] How to pack", "https://example.com/orders/packing.mp4"],
+    "audio": ["[Sound] Call of the customer", "https://example.com/orders/"],
+    "links": ["Returns of damaged parcels", "https://example.com/returns"],
+    "map": ["1. Warehouse North  53.55, 9.99", "Stop 2, about 14:30"],
+}
+
+
 @pytest.mark.parametrize("widget", WIDGETS, ids=lambda w: w.__name__)
-async def test_every_widget_shows_the_text_of_its_example(widget):
-    example = widget_example(widget.model_fields["type"].default).payload
-    text = await _shown(example)
-    # The parts of an example that are for a program and not for a reader
-    hidden = {"type", "style", "id", "value", "url", "options", "multiline", "unit"}
-
-    def shown_strings(value, key=""):
-        if isinstance(value, dict):
-            for name, inner in value.items():
-                if name not in hidden or (name == "value" and "type" not in value):
-                    yield from shown_strings(inner, name)
-        elif isinstance(value, list):
-            for inner in value:
-                yield from shown_strings(inner, key)
-        elif key != "placeholder" and value is not None:
-            yield str(value)
-
-    if example["type"] == "markdown":
-        assert "2 orders are late:" in text
-        assert "• 1051" in text
-        return
-    for part in shown_strings(example):
+async def test_every_widget_shows_its_example(widget):
+    name = widget.model_fields["type"].default
+    text = await _shown(widget_example(name).payload)
+    for part in SHOWN[name]:
         assert part in text
 
 

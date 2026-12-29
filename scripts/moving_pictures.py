@@ -3,8 +3,8 @@
     uv run --all-extras --with pillow python scripts/moving_pictures.py [name ...]
 
 Each name, such as `approval-web`, becomes `docs/assets/moving/<name>.gif`, with its
-last frame beside it as `<name>.png`. `terminal-own-style` is a still picture, in
-`docs/assets/images`. Without a name, every picture is recorded. The
+last frame beside it as `<name>.png`. `terminal-own-style` and the names in `STILLS` are
+still pictures, in `docs/assets/images`. Without a name, every picture is recorded. The
 answers come from scripts, so no language model and no Docker is needed. Every picture
 needs Google Chrome, and the simulation needs `desflow` on the PATH.
 
@@ -37,7 +37,8 @@ from PIL import Image, ImageChops  # type: ignore[import-not-found]
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "docs" / "assets" / "moving"
-STILL = REPO / "docs" / "assets" / "images" / "terminal-own-style.png"
+IMAGES = REPO / "docs" / "assets" / "images"
+STILL = IMAGES / "terminal-own-style.png"
 MAX_BYTES = 300_000
 MAX_SECONDS = 15
 # The docs show a picture at most 757 pixels wide
@@ -46,8 +47,10 @@ SCALE = 2
 _COLOURS = {"web": 128, "terminal": 6}
 _LAST_PAUSE = 3.0
 _LONGEST_PAUSE = 1.5
-_PAGE_PORT, _CHROME_PORT = 8151, 9351
-_AGENT_PORTS = count(8152)
+# Another first port lets two copies of the repository record at the same time
+_PAGE_PORT = int(os.environ.get("PICTURES_PORT", "8151"))
+_CHROME_PORT = _PAGE_PORT + 1
+_AGENT_PORTS = count(_PAGE_PORT + 2)
 
 Frame = tuple[Image.Image, float]
 
@@ -71,23 +74,32 @@ def save(name: str, frames: list[Frame]) -> None:
     times = [at for _, at in kept]
     pauses = [min(b - a, _LONGEST_PAUSE) for a, b in pairwise(times)] + [_LAST_PAUSE]
     images = [image for image, _ in kept]
-    palette = _palette(images, _COLOURS[name.rpartition("-")[2]])
-    drawn = [
-        image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images
-    ]
     OUT.mkdir(exist_ok=True)
     target = OUT / f"{name}.gif"
-    drawn[0].save(
-        target,
-        save_all=True,
-        append_images=drawn[1:],
-        duration=[max(20, round(pause * 1000)) for pause in pauses],
-        loop=0,
-        optimize=True,
-    )
+    colours, size = _COLOURS[name.rpartition("-")[2]], MAX_BYTES + 1
+    # A long scene keeps its size with fewer shades between its colours
+    while size > MAX_BYTES and colours > 2:
+        palette = _palette(images, colours)
+        drawn = [
+            image.quantize(palette=palette, dither=Image.Dither.NONE)
+            for image in images
+        ]
+        drawn[0].save(
+            target,
+            save_all=True,
+            append_images=drawn[1:],
+            duration=[max(20, round(pause * 1000)) for pause in pauses],
+            loop=0,
+            optimize=True,
+        )
+        size = target.stat().st_size
+        colours //= 2
     drawn[-1].save(target.with_suffix(".png"), optimize=True)
-    size, seconds = target.stat().st_size, sum(pauses)
-    print(f"{target.name}: {size:,} bytes, {seconds:.1f} s, {len(drawn)} frames")
+    seconds = sum(pauses)
+    print(
+        f"{target.name}: {size:,} bytes, {seconds:.1f} s, {len(drawn)} frames, "
+        f"{colours * 2} shades"
+    )
     if size > MAX_BYTES or seconds > MAX_SECONDS:
         sys.exit(f"{name} may have {MAX_BYTES:,} bytes and {MAX_SECONDS} s")
 
@@ -180,6 +192,7 @@ class WebScene:
     during: str = ""
     before: str = "1"
     """JavaScript that prepares the page."""
+    dark: bool = False
 
 
 _ANSWER = """Three orders are late:
@@ -252,14 +265,16 @@ def _serve_agent(module: Any) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def _guide(topic: str) -> Callable[[], tuple[Any, dict[str, Any]]]:
+def _guide(
+    topic: str, name: str = "example", delay: float = 0.15
+) -> Callable[[], tuple[Any, dict[str, Any]]]:
     """Take the chat of a guide, slowly enough to follow."""
 
     def chat() -> tuple[Any, dict[str, Any]]:
         from snippet_runs import example
 
-        module = example(topic)
-        module.agent._delay = 0.15
+        module = example(topic, name)
+        module.agent._delay = delay
         return module.agent, module.options
 
     return chat
@@ -369,7 +384,12 @@ def _stand_ins(module: Any) -> None:
     from pydantic_ai.mcp import MCPToolset
 
     if hasattr(module, "odctl"):
-        module.odctl.client = MCPToolset(Odctl().server).client
+        # Only the one with a watcher shows the start
+        stand_in = Odctl(seconds=0.7 if hasattr(module, "watcher") else 0)
+        module.odctl.client = MCPToolset(stand_in.server).client
+    if hasattr(module, "watcher"):
+        module.watcher.client = MCPToolset(stand_in.server).client
+        module.SECONDS_BETWEEN_LOOKS = 0.2
     shop = Path(module.__file__).parent / "shop_kafka.yaml"
     if shop.exists():
         folder = Path(tempfile.mkdtemp(prefix="shop-"))
@@ -378,6 +398,19 @@ def _stand_ins(module: Any) -> None:
             "desflow", ["mcp", "--allow-changes"], cwd=str(folder)
         )
         module.desflow.client = MCPToolset(transport, init_timeout=60).client
+    elif hasattr(module, "desflow"):
+        # Shop Operations shows no card between the calls
+        module.desflow.process_tool_call = _slowly(module.desflow.process_tool_call)
+
+
+def _slowly(call: Callable[..., Any]) -> Callable[..., Any]:
+    """Wait before each call of a tool, so that the card before it can be read."""
+
+    async def called(*args: Any) -> Any:
+        await asyncio.sleep(0 if "check" in args else 1)
+        return await call(*args)
+
+    return called
 
 
 WEB = {
@@ -385,8 +418,18 @@ WEB = {
     "streaming": WebScene(_streaming, ("Which orders are late?",), 480),
     "tool-card": WebScene(
         _guide("cards-and-widgets"),
-        ("Which orders are late?", "Which has waited longest?"),
+        ("Which orders are late?", "Chart", "Which has waited longest?"),
         720,
+    ),
+    "card-form": WebScene(
+        _guide("cards-and-widgets", "action"),
+        (
+            "Show order 1042.",
+            "The customer called",
+            Filled("Note", "Ring twice"),
+            "Save",
+        ),
+        560,
     ),
     "approval": WebScene(_guide("approvals"), ("Cancel order 1042.", "Approve"), 530),
     "conversations": WebScene(
@@ -427,6 +470,8 @@ WEB = {
         _agent_interfaces,
         (
             "I want to return order 1042.",
+            "Refund",
+            "Form",
             Filled("What happened?", "The box is wet"),
             "Send the return",
         ),
@@ -460,20 +505,33 @@ WEB = {
     "shared-state": WebScene(
         _guide("shared-state"), ("Which orders are late?", "Cancel order 1042"), 660
     ),
+    "shared-state-steps": WebScene(
+        _guide("shared-state", "progress", 0.4), ("Send order 1042 again.",), 480
+    ),
     "shop-assistant": WebScene(
         _example("shop_assistant", "Shop Assistant"),
         ("Which orders are late? Cancel order 1042.", "Approve"),
         740,
     ),
+    "shop-return": WebScene(
+        _example("shop_assistant", "Shop Assistant"),
+        (
+            Typed("Return order 1039."),
+            "Damaged",
+            Filled("What happened?", "A cup is broken"),
+            "Book the return",
+        ),
+        680,
+    ),
     "shop-operations": WebScene(
         _example("shop_operations", "Shop Operations"),
-        ("Send an hour of orders", "Approve"),
-        490,
+        ("Send an hour of orders", "Approve", "Simulation"),
+        900,
     ),
     "simulation-agent": WebScene(
         _example("simulation_agent", "Simulation Agent"),
         ("How long does an order wait",),
-        920,
+        860,
     ),
     "local-services-agent": WebScene(
         _example("local_services_agent", "Local Services Agent"),
@@ -483,19 +541,98 @@ WEB = {
 }
 
 
+def _shop_page() -> Any:
+    """Serve the page of the Web Channel guide, which has the chat inside."""
+    import runpy
+
+    from nicegui import ui
+
+    run: Any = ui.run
+    # Without `reload`, the call returns only when the page is stopped
+    changed = {"port": _PAGE_PORT, "show": False, "reload": False}
+    ui.run = lambda **options: run(**options | changed)
+    file = REPO / "docs" / "snippets" / "web-channel" / "example.py"
+    runpy.run_path(str(file), run_name="__main__")
+
+
+def _from_settings() -> Any:
+    """Serve what the Docker image serves, which is the command `ag-ui-kit serve`."""
+    import importlib
+
+    from ag_ui_kit.cli import app as command
+
+    address = _serve_agent(importlib.import_module("examples.shop_assistant.agent"))
+    options = ["--title", "Shop Assistant", "--conversations", "chats.db"]
+    command(["serve", address, *options, "--port", str(_PAGE_PORT)])
+
+
+def _own_style(is_plain: bool) -> Callable[[], tuple[Any, dict[str, Any]]]:
+    """Take the chat of Your Own Style, with the style of the shop or without."""
+
+    def chat() -> tuple[Any, dict[str, Any]]:
+        from snippet_runs import example
+
+        module = example("your-own-style")
+        options: dict[str, Any] = {
+            "title": "Main Street Shop",
+            "suggestions": ["Cancel order 1042."],
+        }
+        if not is_plain:
+            options |= {
+                "theme": module.theme,
+                "brand": module.brand,
+                "labels": module.labels,
+                "parts": {"footer": module.footer},
+            }
+        return module.agent, options
+
+    return chat
+
+
+_CANCEL = ("Cancel order 1042.",)
+# The parts of each still picture, from left to right and then down, in two columns
+STILLS = {
+    "web-channel": {
+        "web-channel": WebScene(_shop_page, ("What happened to the orders",), 780)
+    },
+    "run-in-docker": {
+        "run-in-docker": WebScene(
+            _from_settings,
+            (Typed("Which orders are late? Cancel order 1042."),),
+            600,
+            width=960,
+        )
+    },
+    "web-own-style": {
+        "own-light": WebScene(_own_style(False), _CANCEL, 480, width=400),
+        "own-dark": WebScene(_own_style(False), _CANCEL, 480, width=400, dark=True),
+        "plain-light": WebScene(_own_style(True), _CANCEL, 480, width=400),
+        "plain-dark": WebScene(_own_style(True), _CANCEL, 480, width=400, dark=True),
+    },
+}
+
+
+def _scene(subject: str) -> WebScene:
+    """Find a scene of a moving picture, or of a part of a still one."""
+    return WEB.get(subject) or next(
+        parts[subject] for parts in STILLS.values() if subject in parts
+    )
+
+
 def serve(subject: str) -> None:
     """
     Serve the chat of a scene until the process is stopped.
 
     Args:
-        subject (str): A key of `WEB`.
+        subject (str): A key of `WEB`, or the name of a part in `STILLS`.
     """
     sys.path[:0] = [str(REPO), str(REPO / "tests" / "docs")]
     # Some chats keep their conversations in the current folder
     os.chdir(tempfile.mkdtemp(prefix="pictures-"))
     from ag_ui_kit import web
 
-    agent, options = WEB[subject].chat()
+    # The two that serve a page themselves do not return
+    agent, options = _scene(subject).chat()
     web.run(agent, **options, port=_PAGE_PORT, show=False)
 
 
@@ -503,38 +640,25 @@ def serve(subject: str) -> None:
 
 _FIND = """
     const text = %s;
-    const button = [...document.querySelectorAll(":is(.agk-history, .agk-chat) button, .agk-chat .agk-call-line, .agk-agents .q-field__control, .q-menu .q-item")].find(
+    const button = [...document.querySelectorAll(":is(.agk-history, .agk-chat) button, .agk-chat .agk-call-line, .agk-chat .agk-check, .agk-chat [role=tab], .agk-agents .q-field__control, .q-menu .q-item")].find(
       (b) => (b.ariaLabel === text || (b.querySelector('.block, .agk-call-name') || b).innerText.replace(/\\s+/g, " ").trim().startsWith(text))
         && b.getClientRects().length);
 """
-# A ring grows on the button, so that the reader sees what is pressed
-_RING = """const mark = (x, y) => {
-      const ring = document.createElement("div");
-      ring.id = "pressed";
-      ring.style.cssText = `position:fixed;z-index:9999;width:28px;height:28px;
-        border-radius:50%%;background:#f59e0b66;border:2px solid #b45309;
-        box-shadow:0 0 0 2px #fff;pointer-events:none;left:${x - 14}px;top:${y - 14}px`;
-      document.body.append(ring);
-    };"""
-_POINT = f"""(() => {{ {_FIND} {_RING}
+_POINT = f"""(() => {{ {_FIND}
     if (!button) return false;
     const box = button.getBoundingClientRect();
-    mark(box.x + Math.min(box.width / 2, 120), box.y + box.height / 2);
     return [box.x + box.width / 2, box.y + box.height / 2];
 }})()"""
 _PRESS = f"""(() => {{ {_FIND}
-    document.getElementById("pressed").remove();
     button.click();
 }})()"""
 # A point in the last page of an agent
-_INSIDE = f"""(() => {{ {_RING}
+_INSIDE = """(() => {
     const frame = [...document.querySelectorAll(".agk-app iframe")].at(-1);
     if (!frame) return false;
     const box = frame.getBoundingClientRect();
-    const place = [box.x + %d, box.y + %d];
-    mark(...place);
-    return place;
-}})()"""
+    return [box.x + %d, box.y + %d];
+})()"""
 # The box of a message that is being changed, or the message box
 _FOCUS = """(() => {
     const box = document.querySelector(".agk-edit textarea, .agk-composer textarea");
@@ -638,13 +762,16 @@ class Browser:
 
 
 @asynccontextmanager
-async def browser(width: int, height: int) -> AsyncIterator[Browser]:
+async def browser(
+    width: int, height: int, *, dark: bool = False
+) -> AsyncIterator[Browser]:
     """
     Start Chrome with a window of a size, and stop it at the end.
 
     Args:
         width (int): The width in pixels of the page.
         height (int): The height in pixels of the page.
+        dark (bool): Whether the computer of the user is set to dark pages.
 
     Yields:
         Browser: The browser, on an empty page.
@@ -686,10 +813,13 @@ async def browser(width: int, height: int) -> AsyncIterator[Browser]:
                     deviceScaleFactor=SCALE,
                     mobile=False,
                 )
-                light = {"name": "prefers-color-scheme", "value": "light"}
+                mode = "dark" if dark else "light"
+                colours = {"name": "prefers-color-scheme", "value": mode}
                 # Without the moving dots, a GIF holds only what the chat does
                 still = {"name": "prefers-reduced-motion", "value": "reduce"}
-                await found.call("Emulation.setEmulatedMedia", features=[light, still])
+                await found.call(
+                    "Emulation.setEmulatedMedia", features=[colours, still]
+                )
                 yield found
                 listener.cancel()
         finally:
@@ -710,7 +840,7 @@ async def _fetch(address: str) -> bytes:
 
 
 async def _press(page: Browser, text: str) -> None:
-    """Move the pointer to a button, show a ring there, and press it."""
+    """Move the pointer to a button, and press it."""
     script = _POINT % json.dumps(text)
     async with asyncio.timeout(60):
         while not (place := await page.run(script)):
@@ -737,7 +867,7 @@ async def _type(page: Browser, text: str) -> None:
 async def _fill(page: Browser, label: str, text: str) -> None:
     """Type a text into a box of a card."""
     script = f"""document.getElementById([...document.querySelectorAll(
-        ".agk-card label")].find((l) => l.innerText === {json.dumps(label)})?.htmlFor)"""
+        ".agk-card label")].find((l) => l.innerText.startsWith({json.dumps(label)}))?.htmlFor)"""
     await page.until(f"Boolean({script})")
     await page.run(f"{script}.focus()")
     for letter in text:
@@ -755,13 +885,12 @@ async def _drop(page: Browser, file: Path) -> None:
 
 
 async def _click(page: Browser, point: Inside) -> None:
-    """Show a ring on a point in the page of an agent, and click there."""
+    """Click on a point in the page of an agent."""
     place = await page.run(_INSIDE % (point.x, point.y))
     if not place:
         raise RuntimeError("the chat shows no page of the agent")
     x, y = place
     await asyncio.sleep(0.6)
-    await page.run("document.getElementById('pressed').remove()")
     for kind in ("mousePressed", "mouseReleased"):
         await page.call(
             "Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1
@@ -773,19 +902,19 @@ async def record_web(subject: str) -> list[Frame]:
     Press the buttons of a scene, and take pictures until the agent has answered.
 
     Args:
-        subject (str): A key of `WEB`.
+        subject (str): A key of `WEB`, or the name of a part in `STILLS`.
 
     Returns:
         list[Frame]: The pictures with their times.
     """
-    scene = WEB[subject]
+    scene = _scene(subject)
     server = subprocess.Popen(  # noqa: ASYNC220
         [sys.executable, __file__, "--serve", subject], stdout=subprocess.DEVNULL
     )
     try:
         address = f"http://127.0.0.1:{_PAGE_PORT}"
         await _fetch(address)
-        async with browser(scene.width, scene.height) as page:
+        async with browser(scene.width, scene.height, dark=scene.dark) as page:
             await page.call("Page.navigate", url=address)
             await page.until(_STYLE)
             await page.run(scene.before)
@@ -802,7 +931,9 @@ async def record_web(subject: str) -> list[Frame]:
             watcher = asyncio.create_task(watch())
             is_done = True
             for step in scene.presses:
-                await asyncio.sleep(1.3 if is_done else 0)
+                # The card of a box has been read before the step
+                pause = 0.4 if isinstance(step, Filled) else 1.3
+                await asyncio.sleep(pause if is_done else 0)
                 if isinstance(step, Typed):
                     await _type(page, step.text)
                 elif isinstance(step, Filled):
@@ -844,7 +975,7 @@ class TerminalScene:
 
     chat: Callable[[], tuple[Any, dict[str, Any]]]
     # As for the web, and a key where the text is no button
-    presses: tuple[str | Typed | Key, ...]
+    presses: tuple[str | Typed | Filled | Key, ...]
     rows: int
     during: str = ""
 
@@ -855,8 +986,18 @@ TERMINAL = {
     "streaming": TerminalScene(_streaming, ("Which orders are late?",), 22),
     "tool-card": TerminalScene(
         _guide("cards-and-widgets"),
-        ("Which orders are late?", "Which has waited longest?"),
+        ("Which orders are late?", "Chart", "Which has waited longest?"),
         31,
+    ),
+    "card-form": TerminalScene(
+        _guide("cards-and-widgets", "action"),
+        (
+            "Show order 1042.",
+            "The customer called",
+            Filled("Note", "Ring twice"),
+            "Save",
+        ),
+        30,
     ),
     "approval": TerminalScene(
         _guide("approvals"), ("Cancel order 1042.", "Approve"), 24
@@ -909,10 +1050,9 @@ TERMINAL = {
         _agent_interfaces,
         (
             "I want to return order 1042.",
-            Key("shift+tab"),
-            Key("shift+tab", 0.4),
-            Key("shift+tab", 0.4),
-            Typed("The lid is cracked."),
+            "Refund",
+            "Form",
+            Filled("What happened?", "The box is wet"),
             "Send the return",
         ),
         32,
@@ -936,20 +1076,33 @@ TERMINAL = {
     "shared-state": TerminalScene(
         _guide("shared-state"), ("Which orders are late?", "Cancel order 1042"), 27
     ),
+    "shared-state-steps": TerminalScene(
+        _guide("shared-state", "progress", 0.4), ("Send order 1042 again.",), 20
+    ),
     "shop-assistant": TerminalScene(
         _example("shop_assistant", "Shop Assistant", "terminal"),
         ("Which orders are late? Cancel order 1042.", "Approve"),
         36,
     ),
+    "shop-return": TerminalScene(
+        _example("shop_assistant", "Shop Assistant", "terminal"),
+        (
+            Typed("Return order 1039."),
+            "Damaged",
+            Filled("What happened?", "A cup is broken"),
+            "Book the return",
+        ),
+        32,
+    ),
     "shop-operations": TerminalScene(
         _example("shop_operations", "Shop Operations", "terminal"),
-        ("Send an hour of orders", "Approve"),
-        63,
+        ("Send an hour of orders", "Approve", "Simulation"),
+        53,
     ),
     "simulation-agent": TerminalScene(
         _example("simulation_agent", "Simulation Agent", "terminal"),
         ("How long does an order wait",),
-        40,
+        36,
     ),
     "local-services-agent": TerminalScene(
         _example("local_services_agent", "Local Services Agent", "terminal"),
@@ -961,7 +1114,7 @@ TERMINAL = {
 
 async def _screens(subject: str) -> list[tuple[str, float]]:
     """Take the steps of a scene, and keep each screen as SVG with its time."""
-    from textual.widgets import Button, Input, TextArea
+    from textual.widgets import Button, Input, OptionList, Tab, TextArea
 
     from ag_ui_kit.terminal import ChatApp
 
@@ -973,14 +1126,35 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
     app = ChatApp(agent, **options)
     screens: list[tuple[str, float]] = []
 
-    def button(text: str) -> Button | None:
+    def button(text: str) -> Any:
         for found in app.query(Button):
             label = str(found.label).removeprefix("› ")
             if label.startswith(text) and not found.disabled:
                 return found
+        for tab in app.query(Tab):
+            if tab.label_text == text:
+                return tab
+        for options in app.query(OptionList):
+            for number, option in enumerate(options.options):
+                if str(option.prompt).endswith(f") {text}"):
+                    options.highlighted = number
+                    return options
         return None
 
-    async def take(step: str | Typed | Key) -> None:
+    async def fill(step: Filled) -> None:
+        cards = [getattr(item, "card", None) for item in app.session.items]
+        boxes = [box for card in cards if card for box in card.actions()]
+        name = next(box.id for box in boxes if box.label == step.label)
+        box = next(found for found in app.query(Input) if found.name == name)
+        box.focus()
+        for letter in step.text:
+            box.insert_text_at_cursor(letter)
+            await asyncio.sleep(0.05)
+
+    async def take(step: str | Typed | Filled | Key) -> None:
+        if isinstance(step, Filled):
+            await fill(step)
+            return
         if isinstance(step, Key):
             await asyncio.sleep(step.pause)
             await pilot.press(step.name)
@@ -998,6 +1172,9 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
             async with asyncio.timeout(60):
                 while (found := button(step)) is None:
                     await asyncio.sleep(0.05)
+            if isinstance(found, Tab):
+                found.post_message(Tab.Clicked(found))
+                return
             found.focus()
             await asyncio.sleep(0.9)
         await pilot.press("enter")
@@ -1020,7 +1197,7 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
         watcher = asyncio.create_task(watch())
         is_done = True
         for step in scene.presses:
-            if not isinstance(step, Key):
+            if not isinstance(step, Key | Filled):
                 await asyncio.sleep(1.3 if is_done else 0)
             await take(step)
             await asyncio.sleep(0.5)
@@ -1108,6 +1285,23 @@ async def _own_colors() -> None:
     print(f"{STILL.name}: {STILL.stat().st_size:,} bytes")
 
 
+async def _still(name: str) -> None:
+    """Take the last picture of each part, and put them side by side."""
+    pictures = [(await record_web(part))[-1][0] for part in STILLS[name]]
+    gap = 12 * SCALE
+    width, height = pictures[0].size
+    columns = min(2, len(pictures))
+    rows = len(pictures) // columns
+    size = ((width + gap) * columns - gap, (height + gap) * rows - gap)
+    sheet = Image.new("RGB", size, "white")
+    for number, picture in enumerate(pictures):
+        row, column = divmod(number, columns)
+        sheet.paste(picture, ((width + gap) * column, (height + gap) * row))
+    target = IMAGES / f"{name}.png"
+    sheet.save(target, optimize=True)
+    print(f"{target.name}: {target.stat().st_size:,} bytes")
+
+
 def main(names: list[str]) -> None:
     """
     Record the named pictures, or all of them.
@@ -1121,11 +1315,14 @@ def main(names: list[str]) -> None:
     scenes |= {
         f"{subject}-terminal": (record_terminal, subject) for subject in TERMINAL
     }
-    if unknown := set(names) - set(scenes) - {STILL.stem}:
+    if unknown := set(names) - set(scenes) - set(STILLS) - {STILL.stem}:
         sys.exit(f"no such picture: {', '.join(sorted(unknown))}")
     sys.path[:0] = [str(REPO), str(REPO / "tests" / "docs")]
     if not names or STILL.stem in names:
         asyncio.run(_own_colors())
+    for name in STILLS:
+        if not names or name in names:
+            asyncio.run(_still(name))
     # The web ones come first, because this process keeps the agents of the terminal ones
     for name, (record, subject) in scenes.items():
         if names and name not in names:

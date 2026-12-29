@@ -13,6 +13,7 @@ from ag_ui_kit.models import Card
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.box import MessageBox
 from ag_ui_kit.terminal.cards import CardBoxes, CardButton, card_values
+from ag_ui_kit.terminal.cards.forms import CardCheckbox
 from ag_ui_kit.terminal.channel import SaidView
 
 HOSTILE = "[@click=app.quit]x[/] \x1b]0;title\x07\x1b[2J"
@@ -128,7 +129,7 @@ async def test_a_form_of_the_agent_is_filled_in_and_sent():
         assert "[ ] Terms" in text
         assert "[x] Late" in text
         assert "[ ] Broken" in text
-        agree, why = app.query(CardBoxes)
+        agree, why = app.query_one(CardCheckbox), app.query_one(CardBoxes)
         agree.focus()
         await pilot.press("space")
         why.focus()

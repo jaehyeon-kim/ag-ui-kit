@@ -7,8 +7,8 @@ This page holds the output of `ag-ui-kit --help` and of `ag-ui-kit <command> --h
 ```text
 Usage: ag-ui-kit [OPTIONS] COMMAND [ARGS]...
 
- Chat with an AG-UI agent in the terminal, and check its cards and its
- stream.
+ Chat with an AG-UI agent in the terminal or in a browser, and check its
+ cards and its stream.
 
 ╭─ Options ────────────────────────────────────────────────────────────────╮
 │ --version        <bool>  Print the installed version and exit.           │
@@ -16,6 +16,7 @@ Usage: ag-ui-kit [OPTIONS] COMMAND [ARGS]...
 ╰──────────────────────────────────────────────────────────────────────────╯
 ╭─ Chat ───────────────────────────────────────────────────────────────────╮
 │ run       Chat with the AG-UI agent at URL in the terminal.              │
+│ serve     Serve a chat with the AG-UI agent at URL as a web page.        │
 ╰──────────────────────────────────────────────────────────────────────────╯
 ╭─ Build and Check ────────────────────────────────────────────────────────╮
 │ widgets   List the widgets of a card, or show NAME with its fields and   │
@@ -33,6 +34,11 @@ Usage: ag-ui-kit [OPTIONS] COMMAND [ARGS]...
    # Chat with the agent at an address
 
    $ ag-ui-kit run http://127.0.0.1:8000/
+
+
+   # Serve the same chat for a browser
+
+   $ ag-ui-kit serve http://127.0.0.1:8000/
 
 
    # See one widget as JSON and as Python code
@@ -72,6 +78,112 @@ Usage: ag-ui-kit run [OPTIONS] {URL}
    $ ag-ui-kit run http://127.0.0.1:8000/
 ```
 
+## ag-ui-kit serve
+
+```text
+Usage: ag-ui-kit serve [OPTIONS] {URL}
+
+ Serve a chat with the AG-UI agent at URL as a web page.
+
+ Each option can also be set by the variable that its line names. The
+ agent may start later than the chat. A login comes from the variable
+ AG_UI_KIT_PASSWORD or from a file of users, and each user sees only
+ their own conversations. Needs the web extra.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────╮
+│ *    URL      <str>  Address of the agent's AG-UI endpoint, with http:// │
+│                      or https://.                                        │
+│                      [env var: AG_UI_KIT_AGENT]                          │
+│                      [required]                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --headers-file          <path>                   File with a line Name:  │
+│                                                  value for each header   │
+│                                                  that the agent needs,   │
+│                                                  such as a token. The    │
+│                                                  variable                │
+│                                                  AG_UI_KIT_HEADERS holds │
+│                                                  the same lines.         │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_HEADERS_FILE] │
+│ --title                 <str>                    Title of the chat.      │
+│                                                  Without it, Chat.       │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_TITLE]        │
+│ --logo                  <str>                    File or web address of  │
+│                                                  a picture before the    │
+│                                                  title.                  │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_LOGO]         │
+│ --colors                <str>                    Colours by role, such   │
+│                                                  as                      │
+│                                                  primary=#0f766e,quiet=… │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_COLORS]       │
+│ --dark-colors           <str>                    Colours of the dark     │
+│                                                  mode, written the same  │
+│                                                  way.                    │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_DARK_COLORS]  │
+│ --mode                  <str>                    light, dark, or system  │
+│                                                  for that of the         │
+│                                                  browser.                │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_MODE]         │
+│                                                  [default: system]       │
+│ --host                  <str>                    Address to listen on.   │
+│                                                  0.0.0.0 lets other      │
+│                                                  computers in.           │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_HOST]         │
+│                                                  [default: 127.0.0.1]    │
+│ --port                  <int range>              Port to listen on.      │
+│                         [1<=x<=65535]            [env var:               │
+│                                                  AG_UI_KIT_PORT]         │
+│                                                  [default: 8080]         │
+│ --user                  <str>                    Name for the login      │
+│                                                  whose password          │
+│                                                  AG_UI_KIT_PASSWORD      │
+│                                                  holds. Without it,      │
+│                                                  user.                   │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USER]         │
+│ --users                 <path>                   File with a line        │
+│                                                  name:password for each  │
+│                                                  user, in place of one   │
+│                                                  login.                  │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USERS]        │
+│ --allow-no-login        <bool>                   Listen for other        │
+│                                                  computers without a     │
+│                                                  login. Everybody who    │
+│                                                  reaches the port then   │
+│                                                  uses the agent and sees │
+│                                                  every conversation.     │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_ALLOW_NO_LOG… │
+│ --conversations         <path>                   SQLite file that keeps  │
+│                                                  the conversations.      │
+│                                                  Without it, none is     │
+│                                                  kept.                   │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_CONVERSATION… │
+│ --help                  <bool>                   Show this message and   │
+│                                                  exit.                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # Chat with an agent on this computer, at http://127.0.0.1:8080
+
+   $ ag-ui-kit serve http://127.0.0.1:8000/
+
+
+   # Let others in, once AG_UI_KIT_PASSWORD holds a password
+
+   $ ag-ui-kit serve http://127.0.0.1:8000/ --host 0.0.0.0
+```
+
 ## ag-ui-kit widgets
 
 ```text
@@ -79,8 +191,9 @@ Usage: ag-ui-kit widgets [OPTIONS] [[NAME]]
 
  List the widgets of a card, or show NAME with its fields and an example.
 
- The example is a valid payload as JSON, and the Python code that
- builds it. With --json, the list holds the fields of every widget,
+ The fields of what a field holds, such as the options of a list,
+ follow. The example is a valid payload as JSON, and the Python code
+ that builds it. With --json, the list holds the fields of every widget,
  and NAME gives its example.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────╮

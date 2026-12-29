@@ -1,7 +1,7 @@
 [project]
 name = "ag-ui-kit"
-version = "0.3.0"
-description = "Chat interfaces for AI agents in Python, on the web and in the terminal: tool results as cards, approvals, attachments and saved conversations, with any agent that serves AG-UI."
+version = "0.4.0"
+description = "Chat interfaces for AI agents in Python, on the web and in the terminal: tool results as tables, charts and forms, approvals, attachments and saved conversations, with any agent that serves AG-UI."
 readme = "README.md"
 authors = [
     { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
@@ -68,10 +68,15 @@ web = [
     # Releases before 4.2.0 have published security advisories, among them script
     # injection through the data of ui.echart.
     "nicegui>=4.2.0,<5",
+    # Writes a formula as MathML. MIT, without dependencies.
+    "latex2mathml>=3.81.0,<4",
 ]
 terminal = [
     # 8.2.8 is the release the terminal channel was written against.
     "textual>=8.2.8,<9",
+    # Draws a picture where the terminal can. LGPL, used as it is and not copied. It brings
+    # Pillow. 0.12.0 is the last release for Python 3.11, and later ones need 3.12.
+    "textual-image>=0.12.0,<1",
 ]
 mcp = [
     # `ag-ui-kit mcp` serves its tools with the SDK's MCPServer. The range is desflow's,
@@ -94,6 +99,7 @@ dev = [
     "pytest-cov>=7.1.0",
     # Runs the tests in parallel worker processes (-n logical in CI).
     "pytest-xdist>=3.8.0",
+    # Checks and formats the code, and formats the signatures of the Python API pages.
     "ruff>=0.17.8",
     # Checks the import contracts in [tool.importlinter], in the lint job.
     "import-linter>=2.18",
@@ -117,6 +123,9 @@ dev = [
     "pyyaml>=6.0.2",
     "types-pyyaml>=6.0.12",
 ]
+# What the image adds to the `web` extra, for the Shop Assistant in it. `dev` has both
+# packages too.
+image = ["pydantic-ai-slim[ag-ui,openai]>=2.84.0", "uvicorn>=0.38.0"]
 # One framework each, for tests/docs/test_frameworks.py, which runs an agent of each in an
 # environment of its own. CrewAI is not here, because its integration needs a FastAPI
 # below 0.116, which the `web` and `mcp` extras refuse.
@@ -171,9 +180,19 @@ warn_return_any = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-# Only a docs test imports it, and it ships no types.
-module = ["markdown"]
+# Only tests import them, and they ship no types.
+module = ["jsonschema", "markdown"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# NiceGUI brings it to colour code, and it ships no types.
+module = ["pygments.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# scripts/moving_pictures.py was written without the types of Pillow, which textual-image brings
+module = ["PIL.*"]
+follow_imports = "skip"
 
 [tool.importlinter]
 root_package = "ag_ui_kit"

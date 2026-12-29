@@ -57,7 +57,7 @@ def approval_controls(
                 Actions(
                     items=[
                         Button(id=APPROVE, label=labels.approve, style="primary"),
-                        Button(id=DENY, label=labels.deny),
+                        Button(id=DENY, label=labels.deny, checks=False),
                     ]
                 )
             ]
@@ -70,7 +70,7 @@ def approval_controls(
     buttons = Actions(
         items=[
             Button(id=SUBMIT, label=labels.submit, style="primary"),
-            Button(id=CANCEL, label=labels.cancel),
+            Button(id=CANCEL, label=labels.cancel, checks=False),
         ]
     )
     return Card(widgets=[*fields, buttons])

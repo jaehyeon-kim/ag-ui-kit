@@ -16,18 +16,24 @@ jobs:
   checks:
     uses: ./.github/workflows/checks.yml
 
+  # Built, scanned and started. Only a release pushes it
+  image:
+    name: Docker
+    uses: ./.github/workflows/image.yml
+
   # The one check that protects main. A job of checks.yml has a name that changes with its
   # matrix, so the branch rule names this one.
   checks-passed:
     name: checks-passed
     if: always()
-    needs: checks
+    needs: [checks, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail when a check did not succeed
         env:
-          RESULT: ${{ needs.checks.result }}
+          CHECKS: ${{ needs.checks.result }}
+          IMAGE: ${{ needs.image.result }}
         run: |
-          echo "The checks ended with: $RESULT"
-          test "$RESULT" = success
+          echo "The checks ended with: $CHECKS, and the image with: $IMAGE"
+          test "$CHECKS $IMAGE" = "success success"

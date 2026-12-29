@@ -51,6 +51,8 @@ class Turn:
 
     question: str
     results: list[ToolReturnPart]
+    tools: frozenset[str] = frozenset()
+    """The names of the tools that the model may call, also those of the interface."""
 
     def result(self, tool: str) -> Any:
         """
@@ -83,7 +85,7 @@ class Turn:
 Script = Callable[[Turn], str | list[Call]]
 
 
-def _turn(messages: list[ModelMessage]) -> Turn:
+def _turn(messages: list[ModelMessage], info: AgentInfo) -> Turn:
     question = ""
     results: list[ToolReturnPart] = []
     for message in messages:
@@ -95,7 +97,8 @@ def _turn(messages: list[ModelMessage]) -> Turn:
             elif isinstance(part, RetryPromptPart):
                 # A script cannot correct a call, so a refused call ends the run
                 raise RuntimeError(f"{part.tool_name}: {part.content}")  # noqa: TRY004
-    return Turn(question, results)
+    tools = frozenset(tool.name for tool in info.function_tools)
+    return Turn(question, results, tools)
 
 
 def scripted_model(script: Script) -> FunctionModel:
@@ -110,7 +113,7 @@ def scripted_model(script: Script) -> FunctionModel:
     """
 
     def whole(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        answer = script(_turn(messages))
+        answer = script(_turn(messages, info))
         if isinstance(answer, str):
             return ModelResponse(parts=[TextPart(answer)])
         return ModelResponse(parts=[ToolCallPart(c.tool, c.args) for c in answer])
@@ -118,7 +121,7 @@ def scripted_model(script: Script) -> FunctionModel:
     async def streamed(
         messages: list[ModelMessage], info: AgentInfo
     ) -> AsyncIterator[str | DeltaToolCalls]:
-        answer = script(_turn(messages))
+        answer = script(_turn(messages, info))
         if isinstance(answer, str):
             for word in re.findall(r"\S+\s*", answer):
                 yield word

@@ -1,4 +1,4 @@
-"""The form with which a customer returns an order, as A2UI."""
+"""The form with which a customer returns an order, and a chart, as A2UI."""
 
 REASONS = [
     {"label": "It is damaged", "value": "damaged"},
@@ -11,9 +11,33 @@ COMPONENTS = [
     {
         "id": "root",
         "component": "Column",
-        "children": ["title", "reason", "date", "note", "send"],
+        "children": ["title", "parts"],
     },
     {"id": "title", "component": "Text", "text": "Return order 1042", "variant": "h2"},
+    {
+        "id": "parts",
+        "component": "Tabs",
+        "tabs": [
+            {"title": "Form", "child": "form"},
+            {"title": "Refund", "child": "refund"},
+        ],
+    },
+    {
+        "id": "refund",
+        "component": "BarChart",
+        "title": "Days until the money is back",
+        "unit": "days",
+        "data": [
+            {"way": "Voucher", "days": 2},
+            {"way": "Card", "days": 3},
+            {"way": "Bank transfer", "days": 5},
+        ],
+    },
+    {
+        "id": "form",
+        "component": "Column",
+        "children": ["reason", "date", "note", "send"],
+    },
     {
         "id": "reason",
         "component": "ChoicePicker",

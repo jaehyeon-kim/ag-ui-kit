@@ -42,8 +42,27 @@ NAMES = [
     "header",
     "section",
     "fields",
-    "image",
+    "alert",
+    "badges",
+    "code",
+    "bar_chart",
+    "line_chart",
+    "pie_chart",
+    "scatter_chart",
+    "radar_chart",
+    "gauge_chart",
+    "heatmap_chart",
+    "table",
+    "metrics",
+    "progress",
+    "tasks",
+    "timeline",
+    "tree",
+    "diagram",
     "divider",
+    "columns",
+    "tabs",
+    "collapsible",
     "actions",
     "button",
     "select",
@@ -52,10 +71,16 @@ NAMES = [
     "date_input",
     "time_input",
     "password_input",
-    "table",
-    "bar_chart",
-    "line_chart",
-    "pie_chart",
+    "tags_input",
+    "checkbox",
+    "slider",
+    "rating",
+    "image",
+    "gallery",
+    "video",
+    "audio",
+    "links",
+    "map",
 ]
 
 
@@ -68,18 +93,25 @@ def test_the_reference_holds_every_widget() -> None:
         assert all(field.description for field in info.fields), info.name
     style = next(f for f in infos[0].fields if f.name == "style")
     assert (style.type, style.default, style.required) == ("str", "normal", False)
-    assert style.allowed == ["normal", "muted", "success", "warning", "danger"]
-    types = {f.name: f.type for info in infos for f in info.fields}
-    assert types["options"] == "list[Option]"
-    assert types["items"] == (
+    assert style.allowed == [
+        "normal",
+        "muted",
+        "info",
+        "success",
+        "warning",
+        "danger",
+    ]
+    types = {(i.name, f.name): f.type for i in infos for f in i.fields}
+    assert types["select", "options"] == "list[Option]"
+    assert types["actions", "items"] == (
         "list[Button | Select | Input | NumberInput | DateInput | TimeInput"
-        " | PasswordInput]"
+        " | PasswordInput | TagsInput | Checkbox | Slider | Rating]"
     )
-    assert types["series"] == "list[Series]"
-    assert types["labels"] == "list[str]"
-    assert types["values"] == "list[int | float | None]"
-    assert types["rows"] == "list[list[str | int | float | bool | None]]"
-    assert types["subtitle"] == "str | None"
+    assert types["bar_chart", "series"] == "list[Series]"
+    assert types["bar_chart", "labels"] == "list[str]"
+    assert types["pie_chart", "values"] == "list[int | float | None]"
+    assert types["table", "rows"] == "list[list[str | int | float | bool | None]]"
+    assert types["header", "subtitle"] == "str | None"
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -123,7 +155,7 @@ def test_an_unknown_widget_is_named() -> None:
             "Field required",
         ),
         ({"type": "header", "text": "a", "size": 1}, "size", "Extra inputs"),
-        ({"widgets": [{"type": "chart"}]}, "widgets.0", "expected tags"),
+        ({"widgets": [{"type": "chart"}]}, "widgets.0.type", "bar_chart"),
         (
             {"type": "image", "url": "file:///x", "alt": ""},
             "url",

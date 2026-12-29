@@ -13,17 +13,20 @@ A test calls no language model, because a model answers in other words each time
 
 ```python
 # docs/snippets/test-an-interface/test_orders.py
-"""Tests the orders table and the approval without a model or a screen."""
+"""Tests the orders table, the approval and a form without a model or a screen."""
 
 from ag_ui_kit import (
+    Button,
     Card,
     ChatSession,
     ComponentRegistry,
+    DateInput,
     Interaction,
     ScriptedAgent,
     Table,
 )
 from ag_ui_kit.client.scripted import ask_approval, call_tool, say
+from ag_ui_kit.terminal import ChatApp
 
 cards = ComponentRegistry()
 
@@ -60,9 +63,47 @@ async def test_deny_reaches_the_agent():
     await session.interact(Interaction(item_id=approval.id, widget_id="deny"))
 
     assert agent.inputs[1].resume[0].payload == {"approved": False}
+
+
+@cards.tool("plan_form")
+def plan_form(result):
+    """Ask for the day of the next shift."""
+    return Card(
+        widgets=[
+            DateInput(id="day", label="Day", required=True),
+            Button(id="plan", label="Plan"),
+            Button(id="cancel", label="Cancel", checks=False),
+        ]
+    )
+
+
+async def plan(interaction, session):
+    """Send the day, because a button alone sends only its label."""
+    await session.send(f"Plan the shift of {interaction.values['day']}.")
+
+
+async def test_only_cancel_works_without_a_day():
+    """The chat keeps the click on Plan back, so the agent gets no run."""
+    agent = ScriptedAgent([call_tool("plan_form", result="shown"), say("OK.")])
+    app = ChatApp(agent, cards=cards, actions={"plan": plan})
+
+    async with app.run_test() as pilot:
+        await app.session.send("Plan the next shift.")
+        await pilot.pause()
+        buttons = {str(button.label): button for button in app.query("CardButton")}
+
+        buttons["Plan"].press()
+        await pilot.pause()
+        assert len(agent.inputs) == 1
+
+        buttons["Cancel"].press()
+        await pilot.pause()
+        assert agent.inputs[1].messages[-1].content == "Cancel"
 ```
 
 An answered approval and a front-end tool start a run of their own, so the script has an entry for it. `agent.inputs` holds what each run received. The buttons of an approval have the ids `approve` and `deny`.
+
+The chat checks the boxes of a card before it takes a click. `session.interact` does not, so the last test presses the buttons in a `ChatApp` without a screen. It needs the extra `terminal`, also when the chat runs on the web.
 
 To see the interface with the same script, pass the agent in place of an address: `web.run(agent, cards=cards)`. With `repeat=True` the script starts again after its last entry.
 

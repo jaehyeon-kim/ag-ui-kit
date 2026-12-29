@@ -1,0 +1,1 @@
+'waits' (BarChart), field series.0.values.1: expected a number such as 3 or 2.5, not '9 min'

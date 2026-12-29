@@ -9,8 +9,9 @@ from typing import Any
 
 import httpx
 
-from ag_ui_kit import Button, ChatSession, HttpAgent, Interaction
+from ag_ui_kit import Button, ChatSession, HttpAgent, Interaction, Table
 from ag_ui_kit.client.items import ApprovalItem, Item, ToolItem
+from ag_ui_kit.models.card import walk
 
 
 def session_of(agent: ModuleType, cards: ModuleType) -> ChatSession:
@@ -26,7 +27,10 @@ def session_of(agent: ModuleType, cards: ModuleType) -> ChatSession:
     """
     transport = httpx.ASGITransport(agent.app)
     return ChatSession(
-        HttpAgent("http://agent/", transport=transport), cards=cards.cards
+        HttpAgent("http://agent/", transport=transport),
+        cards=cards.cards,
+        tools=getattr(cards, "tools", []),
+        actions=getattr(cards, "actions", None),
     )
 
 
@@ -41,13 +45,32 @@ async def answer(session: ChatSession, approve: bool) -> None:
     item = next(
         i for i in session.items if isinstance(i, ApprovalItem) and i.status == "open"
     )
-    label = "Approve" if approve else "Deny"
-    assert item.card is not None
-    button = next(
-        b for b in item.card.actions() if isinstance(b, Button) and b.label == label
-    )
+    await click(session, item, "Approve" if approve else "Deny")
+
+
+async def click(
+    session: ChatSession,
+    item: Item,
+    label: str,
+    values: dict[str, Any] | None = None,
+) -> None:
+    """
+    Press a button of a card.
+
+    Args:
+        session (ChatSession): The chat.
+        item (Item): The item with the card.
+        label (str): The text of the button.
+        values (dict[str, Any] | None): The answers of the boxes, by their ids.
+    """
+    button = next(b for b in widgets(item, Button) if b.label == label)
     await session.interact(
-        Interaction(item_id=item.id, widget_id=button.id, value=button.value, values={})
+        Interaction(
+            item_id=item.id,
+            widget_id=button.id,
+            value=button.value,
+            values=values or {},
+        )
     )
 
 
@@ -66,6 +89,22 @@ def tools(session: ChatSession, subagent: str = "") -> list[tuple[str, str]]:
     return [(call.name, call.status) for call in calls if call.subagent == subagent]
 
 
+def widgets(item: Item, kind: type[Any]) -> list[Any]:
+    """
+    Find the widgets of one kind in an item's card.
+
+    Args:
+        item (Item): An item with a card.
+        kind (type[Any]): The class of the widgets.
+
+    Returns:
+        list[Any]: The widgets, also those inside others.
+    """
+    assert item.card is not None
+    found = [place.widget for place in walk(item.card.widgets)]
+    return [widget for widget in found if isinstance(widget, kind)]
+
+
 def rows(item: Item) -> list[list[Any]]:
     """
     Read the table of an item's card.
@@ -76,5 +115,5 @@ def rows(item: Item) -> list[list[Any]]:
     Returns:
         list[list[Any]]: The rows of the table.
     """
-    assert item.card is not None
-    return next(w.rows for w in item.card.widgets if w.type == "table")
+    (table,) = widgets(item, Table)
+    return list(table.rows)

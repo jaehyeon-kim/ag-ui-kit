@@ -1,0 +1,11 @@
+services:
+  chat:
+    environment:
+      AG_UI_KIT_ALLOW_NO_LOGIN: "false"
+      AG_UI_KIT_USERS: /run/secrets/users
+    secrets:
+      - users
+
+secrets:
+  users:
+    file: users.txt

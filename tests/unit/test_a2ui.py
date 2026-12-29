@@ -17,12 +17,14 @@ from ag_ui_kit import (
     Button,
     Card,
     ChatSession,
+    Columns,
     ComponentRegistry,
     ConversationStore,
     Input,
     Interaction,
     Labels,
     ScriptedAgent,
+    Select,
     Text,
 )
 from ag_ui_kit.client import a2ui_values
@@ -232,7 +234,11 @@ async def test_a_recorded_recovery() -> None:
     await session.send("Go")
     (item,) = _interfaces(session)
     assert item.card is not None
-    assert len(item.card.widgets) > 2
+    (row,) = item.card.widgets
+    assert isinstance(row, Columns)
+    hotel = row.columns[0][0]
+    assert hotel.model_dump()["title"] == "The Ritz"
+    assert len(row.columns) == 3
 
 
 # Components
@@ -318,9 +324,9 @@ def test_inputs() -> None:
     assert (text.label, text.value) == ("Text", "a")
     assert long.multiline
     assert secret.type == "password_input"
-    assert (slider.type, slider.value) == ("number_input", 3)
+    assert (slider.type, slider.min, slider.max, slider.value) == ("slider", 1, 5, 3)
     assert (date.type, date.value, date.time) == ("date_input", "2026-12-29", False)
-    assert (check.multiple, check.value) == (True, ["true"])
+    assert (check.type, check.value) == ("checkbox", True)
     assert (one.multiple, one.value) == (False, "b")
     assert (many.multiple, many.value) == (True, ["r", "b"])
 
@@ -361,7 +367,8 @@ def test_a_date_that_an_agent_sends(
 def test_a_number_that_an_agent_sends_and_is_none(part: dict[str, Any]) -> None:
     """The box is empty, and the interface is drawn."""
     (box,) = _widgets({"id": "root", **part})
-    assert (box.type, box.value) == ("number_input", None)
+    kind = "slider" if part["component"] == "Slider" else "number_input"
+    assert (box.type, box.value) == (kind, None)
 
 
 def test_a_component_that_is_not_known_shows_what_it_holds() -> None:
@@ -407,6 +414,182 @@ def test_a_chart(kind: str, drawn: str) -> None:
         assert [(one.name, one.values) for one in chart.series] == [
             ("Value", [1, None])
         ]
+
+
+ROWS = [{"day": "Mon", "in": 3, "out": 5}, {"day": "Tue", "in": 4, "out": None}]
+
+
+def test_the_other_charts() -> None:
+    """The name of a component says which one it asks for."""
+    rows = [*ROWS, {"day": "Wed", "in": 1, "out": 2}]
+    (points,) = _widgets(_root("ScatterChart", data=rows))
+    assert (points.x_label, points.y_label) == ("In", "Out")
+    assert [(p.x, p.y) for p in points.series[0].points] == [(3, 5), (1, 2)]
+    (grid,) = _widgets(_root("Heatmap", data=ROWS))
+    assert grid.type == "heatmap_chart"
+    assert (grid.columns, grid.rows) == (["In", "Out"], ["Mon", "Tue"])
+    assert grid.values == [[3, 5], [4, None]]
+    (radar,) = _widgets(_root("RadarChart", data=rows))
+    assert (radar.type, len(radar.series)) == ("radar_chart", 2)
+    gauge = _root("GaugeChart", title="Full", value=82, max=90, unit="%")
+    assert [w.model_dump(exclude_defaults=True) for w in _widgets(gauge)] == [
+        {"title": "Full", "value": 82, "max": 90, "unit": "%"}
+    ]
+    (ring,) = _widgets(_root("DonutChart", data=ROWS))
+    assert ring.ring
+    (area,) = _widgets(_root("AreaChart", data=ROWS, stacked=True))
+    assert (area.area, area.stacked) == (True, True)
+    (bars,) = _widgets(_root("BarChart", data=ROWS, horizontal=True))
+    assert bars.horizontal
+
+
+@pytest.mark.parametrize("name", ["ScatterChart", "GaugeChart", "RadarChart"])
+def test_a_chart_that_lacks_its_numbers_shows_what_it_has(name: str) -> None:
+    """Nothing the agent sent is lost, and nothing is refused."""
+    rows = [{"day": "Mon", "in": 3}]
+    (widget,) = _widgets(_root(name, data=rows))
+    drawn = {"ScatterChart": "table", "GaugeChart": "bar_chart"}
+    assert widget.type == drawn.get(name, "bar_chart")
+
+
+def test_tabs_and_a_window_become_parts_that_open() -> None:
+    """The words of the button that opens a window are the title of the part."""
+    tabs, part = _widgets(
+        _root("Column", children=["tabs", "modal"]),
+        {
+            "id": "tabs",
+            "component": "Tabs",
+            "tabs": [
+                {"title": "**One**", "child": "a"},
+                {"title": "", "child": "b"},
+                {"title": "", "child": "missing"},
+            ],
+        },
+        {"id": "a", "component": "Text", "text": "First"},
+        {"id": "b", "component": "Text", "text": "Second"},
+        {"id": "modal", "component": "Modal", "trigger": "open", "content": "c"},
+        {"id": "open", "component": "Button", "child": "words"},
+        {"id": "words", "component": "Text", "text": "Read more"},
+        {"id": "c", "component": "Text", "text": "Third"},
+    )
+    assert [tab.label for tab in tabs.tabs] == ["One", "2"]
+    assert [tab.widgets[0].text for tab in tabs.tabs] == ["First", "Second"]
+    assert (part.type, part.title, part.open) == ("collapsible", "Read more", False)
+    assert part.widgets[0].text == "Third"
+
+
+def test_a_row_of_more_than_lines_becomes_columns() -> None:
+    """The weights are the widths, and a row of short lines stays a line."""
+    parts: list[dict[str, Any]] = [
+        {"id": "left", "component": "Image", "url": PIXEL, "weight": 1},
+        {"id": "right", "component": "Column", "children": ["a", "b"], "weight": 2},
+        {"id": "a", "component": "Text", "text": "Shoes", "variant": "h2"},
+        {"id": "b", "component": "Text", "text": "Red"},
+    ]
+    (row,) = _widgets(_root("Row", children=["left", "right"]), *parts)
+    assert (row.type, row.widths) == ("columns", [1, 2])
+    assert [[w.type for w in column] for column in row.columns] == [
+        ["image"],
+        ["header", "markdown"],
+    ]
+    (line,) = _widgets(
+        _root("Row", children=["b", "c"]), parts[3], parts[3] | {"id": "c"}
+    )
+    assert line.text == "Red · Red"
+
+
+def test_what_lies_too_deep_for_a_card_is_drawn_flat() -> None:
+    """A card holds three levels, and no interface is refused for having more."""
+    tabs = [
+        {
+            "id": "root" if n == 0 else f"t{n}",
+            "component": "Tabs",
+            "tabs": [
+                {"title": f"A{n}", "child": f"t{n + 1}"},
+                {"title": f"B{n}", "child": f"end{n}"},
+            ],
+        }
+        for n in range(5)
+    ]
+    ends = [
+        {"id": f"end{n}", "component": "Text", "text": f"End {n}"} for n in range(5)
+    ]
+    (first,) = _widgets(*tabs, *ends, {"id": "t5", "component": "Text", "text": "Low"})
+    second = first.tabs[0].widgets[0]
+    assert second.type == "tabs"
+    deep = second.tabs[0].widgets
+    assert {widget.type for widget in deep} == {"section", "markdown"}
+    assert "Low" in [getattr(widget, "text", "") for widget in deep]
+
+
+@pytest.mark.parametrize(
+    ("given", "drawn"),
+    [
+        ({"max": 10, "value": 30}, (0, 10, 1, 10)),
+        ({"min": 0, "max": 1, "value": 0.25}, (0, 1, 0.01, 0.25)),
+        ({"max": 100, "steps": 20, "value": 5}, (0, 100, 5, 5)),
+        ({"max": 1, "steps": 4}, (0, 1, 0.25, None)),
+        ({"max": 10, "steps": 1e-320}, (0, 10, 10, None)),
+    ],
+)
+def test_a_slider(given: dict[str, Any], drawn: tuple[Any, ...]) -> None:
+    """A number outside has its place at the end, and a short way has small steps."""
+    (box,) = _widgets(_root("Slider", **given))
+    assert (box.min, box.max, box.step, box.value) == drawn
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "kept"),
+    [
+        *(
+            (kind, "series", [("Late", [2, None, 2]), ("Orders", [0, 1, 2])])
+            for kind in ("Bar", "Line", "Radar")
+        ),
+        ("Pie", "values", [2, None, 2]),
+        ("Heatmap", "values", [[2, 0], [None, 1], [2, 2]]),
+        ("Scatter", "series", [("Orders", [(2, 0), (2, 2)])]),
+    ],
+)
+@pytest.mark.parametrize("number", [1e305, 10**400], ids=["large", "endless"])
+def test_a_number_that_no_chart_takes_is_a_gap(
+    kind: str, field: str, kept: list[Any], number: float
+) -> None:
+    """The other values are drawn."""
+    rows = [{"day": n, "late": number if n == 1 else 2, "orders": n} for n in range(3)]
+    (chart,) = _widgets(_root(f"{kind}Chart", data=rows))
+    assert chart.type == f"{kind.lower()}_chart"
+    shown = getattr(chart, field)
+    if kind == "Scatter":
+        shown = [(one.name, [(p.x, p.y) for p in one.points]) for one in shown]
+    elif field == "series":
+        shown = [(one.name, one.values) for one in shown]
+    assert shown == kept
+
+
+def test_a_slider_without_a_way_is_a_box() -> None:
+    """There is no place between two ends that are the same."""
+    (box,) = _widgets(_root("Slider", min=5, max=5, value=5))
+    assert (box.type, box.value) == ("number_input", 5)
+
+
+def test_a_choice_has_the_look_that_the_agent_asks_for() -> None:
+    """A list for check boxes, and a search for a filter."""
+    (box,) = _widgets(
+        _root("ChoicePicker", options=["a"], displayStyle="checkbox", filterable=True)
+    )
+    assert (box.look, box.search, box.multiple) == ("list", True, False)
+
+
+def test_a_film_plays_only_from_a_named_server() -> None:
+    """From any other server it is a link, which asks for nothing."""
+    hosts = A2UI(picture_hosts=["good.example"])
+    for name, kind in (("Video", "video"), ("AudioPlayer", "audio")):
+        part = _root(name, url="https://good.example/a.mp4", description="Packing")
+        (player,) = _widgets(part, options=hosts)
+        assert (player.type, player.title) == (kind, "Packing")
+        assert [w.type for w in _widgets(part)] == ["markdown"]
+        other = part | {"url": "https://good.example.evil.example/a.mp4"}
+        assert [w.type for w in _widgets(other, options=hosts)] == ["markdown"]
 
 
 def test_a_chart_with_several_series() -> None:
@@ -485,13 +668,13 @@ def test_each_action_of_an_unknown_component_has_its_own_button() -> None:
     )
     card = shown.draw()
     assert card is not None
-    buttons = {w.label: w.id for w in card.widgets if w.type == "button"}
+    buttons = {w.label: w.id for w in card.widgets if isinstance(w, Button)}
     assert list(buttons) == ["Accept", "Reject"]
     for label, widget_id in buttons.items():
         action = shown.act(widget_id, {})
         assert action is not None
         sent = json.loads(action.content.removeprefix(ACTION_PREFIX))
-        assert sent["name"] == label.lower()
+        assert sent["name"] == str(label).lower()
 
 
 def test_all_inputs_are_checked_when_all_data_is_sent() -> None:
@@ -1121,7 +1304,7 @@ def test_wrong_types_break_nothing(component: dict[str, Any]) -> None:
     shown = _drawn(component, data={"a": [None]})
     card = shown.draw()
     for widget in card.widgets if card else []:
-        if widget.type in ("input", "button", "select"):
+        if isinstance(widget, Input | Button | Select):
             shown.act(widget.id, {widget.id: {"b": 1}})
     shown.draw()
 

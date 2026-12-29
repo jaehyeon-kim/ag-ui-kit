@@ -4,11 +4,11 @@ Three agents that work together. A coordinator talks to the user. It asks a serv
 
 === "Web"
 
-    ![The coordinator finds that Kafka is not running, starts it after the user approves, and shows the containers and the simulated hour as tables](../assets/moving/shop-operations-web.gif)
+    ![The coordinator finds that Kafka is not running, starts it after the user approves, and lets the simulated hour run. One card has a tab with the containers and a tab with the figures of the hour, which the user opens](../assets/moving/shop-operations-web.gif)
 
 === "Terminal"
 
-    ![In a terminal, the coordinator starts Kafka after the user approves, and shows the containers and the simulated hour as tables](../assets/moving/shop-operations-terminal.gif)
+    ![In a terminal, the coordinator starts Kafka after the user approves, and lets the simulated hour run. One card has a tab with the containers and a tab with the figures of the hour, which the user opens](../assets/moving/shop-operations-terminal.gif)
 
 ## Before the First Run
 
@@ -24,15 +24,15 @@ uv tool install "desflow[mcp,kafka]>=1.11.0"
 
 | Tool | What it does | What the chat shows |
 |---|---|---|
-| `ask_services` | runs the services agent, whose tools only read | a table of containers |
+| `ask_services` | runs the services agent, whose tools only read | the containers, in the tab Services |
 | `start_services` | starts profiles of odctl after an approval | the approval |
-| `ask_simulation` | runs the simulation agent | a table with the run, and where its orders are |
+| `ask_simulation` | runs the simulation agent | the figures of the run, in the tab Simulation |
 
 ```python title="examples/shop_operations/agent.py:coordinator"
 agent = Agent(
     example_model(coordinator),
     name="shop_operations",
-    deps_type=Found,
+    deps_type=Shared,
     output_type=[str, DeferredToolRequests],
     instructions=(
         "You run the operations of a simulated shop. Ask the services agent whether "
@@ -59,31 +59,41 @@ class ServicesReport(BaseModel):
 
 
 @agent.tool
-async def ask_services(ctx: RunContext[Found], question: str) -> ServicesReport:
+async def ask_services(
+    ctx: RunContext[Shared], question: str
+) -> ToolReturn[ServicesReport]:
     """Ask the services agent about the local services, such as whether Kafka runs."""
     answer = await delegate(ctx, services_agent, question)
-    return ServicesReport(answer=answer, containers=ctx.deps.containers)
+    found = ctx.deps.state
+    report = ServicesReport(answer=answer, containers=found.containers or [])
+    # The chat draws the state, so it gets all of it
+    return ToolReturn(
+        report, metadata=[StateSnapshotEvent(snapshot=found.model_dump())]
+    )
 ```
 
-The user must see the containers themselves, and not a sentence about them. So `deps=ctx.deps` gives the three agents one object, and the tools of the services agent and the simulation agent store their rows in it:
+The user must see the containers themselves, and not a sentence about them. So `deps=ctx.deps` gives the three agents one state, and the tools of the services agent and the simulation agent store their rows in it. The tools of the coordinator send it to the chat:
 
 ```python title="examples/shop_operations/agent.py:deps"
-@dataclass
-class Found:
-    """What the tools of the two delegates found. The three agents share it."""
+class Found(BaseModel):
+    """What the tools of the two delegates found. The agents and the chat share it."""
 
-    containers: list[dict[str, Any]] = field(default_factory=list)
-    runs: list[Run] = field(default_factory=list)
+    containers: list[dict[str, Any]] | None = None
+    """The containers, None before the first look."""
+    runs: list[Run] = []
+
+
+Shared = StateDeps[Found]
 
 
 async def keep(
-    ctx: RunContext[Found], call_tool: CallToolFunc, name: str, args: dict[str, Any]
+    ctx: RunContext[Shared], call_tool: CallToolFunc, name: str, args: dict[str, Any]
 ) -> Any:
     """
     Call a tool of odctl or desflow, and keep its rows for the coordinator.
 
     Args:
-        ctx (RunContext[Found]): The run of the delegate, which holds the shared rows.
+        ctx (RunContext[Shared]): The run of the delegate, which holds the shared rows.
         call_tool (CallToolFunc): Calls the tool on the MCP server.
         name (str): The name of the tool.
         args (dict[str, Any]): The arguments that the model chose.
@@ -93,17 +103,17 @@ async def keep(
     """
     result: Any = await call_tool(name, args)
     if name == "ps":
-        ctx.deps.containers = result["containers"]
+        ctx.deps.state.containers = result["containers"]
     elif name == "run":
         result = read_run(result)
-        ctx.deps.runs.append(result)
+        ctx.deps.state.runs.append(result)
     return result
 ```
 
 The simulation agent has three tools of desflow, on the same shop with Kafka as the place for its orders:
 
 ```python title="examples/shop_operations/agent.py:simulation"
-desflow = MCPToolset[Found](
+desflow = MCPToolset[Shared](
     StdioTransport("desflow", ["mcp", "--allow-changes"], cwd=FOLDER),
     process_tool_call=keep,
     init_timeout=30,
@@ -115,7 +125,7 @@ SIMULATION_TOOLS = {"check", "explain", "run"}
 simulation_agent = Agent(
     example_model(simulation),
     name="simulation_agent",
-    deps_type=Found,
+    deps_type=Shared,
     toolsets=[desflow.filtered(lambda ctx, tool: tool.name in SIMULATION_TOOLS)],
     instructions=(
         "You simulate a shop with the tools of desflow. The model of the shop is the "
@@ -150,14 +160,14 @@ class Shown(CustomEvent):
 
 
 async def delegate(
-    ctx: RunContext[Found], helper: Agent[Found, str], question: str
+    ctx: RunContext[Shared], helper: Agent[Shared, str], question: str
 ) -> str:
     """
     Let another agent answer a question, and show its work under its name.
 
     Args:
-        ctx (RunContext[Found]): The run of the coordinator.
-        helper (Agent[Found, str]): The other agent.
+        ctx (RunContext[Shared]): The run of the coordinator.
+        helper (Agent[Shared, str]): The other agent.
         question (str): What the coordinator asks it.
 
     Returns:
@@ -190,7 +200,7 @@ An error of the other agent goes to the coordinator as an error of its tool, whi
 The services agent can only read. Starting a service is a tool of the coordinator, so the question reaches the user directly. It starts exactly the profiles that the user approved:
 
 ```python title="examples/shop_operations/agent.py:services"
-odctl = MCPToolset[Found](
+odctl = MCPToolset[Shared](
     StdioTransport(
         "odctl", ["mcp", "--allow-changes"], env=dict(os.environ), cwd=FOLDER
     ),
@@ -204,7 +214,7 @@ READ_ONLY = {"list", "explain", "ps", "info", "logs"}
 services_agent = Agent(
     example_model(services_answer),
     name="services_agent",
-    deps_type=Found,
+    deps_type=Shared,
     toolsets=[odctl.filtered(lambda ctx, tool: tool.name in READ_ONLY)],
     instructions=(
         "You report on local services with the tools of odctl. Kafka is the profile "
@@ -220,46 +230,37 @@ async def start_services(profiles: list[str]) -> str:
     return str(await odctl.direct_call_tool("up", {"profiles": profiles}))
 ```
 
-## Cards
+## One Card with Tabs
 
-The cards reuse the tables of the other two examples:
+One function draws the whole state, with a tab for each agent. It puts the cards of the other two examples into the tabs. The card changes in place, and the tab that the user opened stays open:
 
-```python title="examples/shop_operations/cards.py:reports"
-@cards.tool("ask_services")
-def services(report: dict[str, Any]) -> Card:
+```python title="examples/shop_operations/cards.py:shop"
+@cards.state()
+def shop(found: dict[str, Any]) -> Card | None:
     """
-    Show the containers that the services agent saw.
+    Show what the two agents found, each in its own tab.
 
     Args:
-        report (dict[str, Any]): The result of the coordinator's tool.
+        found (dict[str, Any]): The state of the coordinator.
 
     Returns:
-        Card: A table of the containers.
+        Card | None: The two tabs, or nothing before the first look.
     """
-    return containers_card(report["containers"])
-
-
-@cards.tool("ask_simulation")
-def simulation(report: dict[str, Any]) -> Card:
-    """
-    Show the runs of the simulation agent, and where their orders went.
-
-    Args:
-        report (dict[str, Any]): The result of the coordinator's tool.
-
-    Returns:
-        Card: A table of the runs and a section with the topic.
-    """
-    kafka_ui = (
-        f"Read them in Kafka UI at http://127.0.0.1:8086, topic {report['topic']}."
-    )
-    return Card(
-        widgets=[
-            Header(text="An hour of the shop"),
-            runs_table(report["runs"]),
-            Section(title="Orders in Kafka", text=kafka_ui),
-        ]
-    )
+    if found.get("containers") is None:
+        return None
+    services = containers_card(found["containers"])
+    simulation = runs(found["runs"])
+    if simulation is None:
+        text = Text(text="No orders were sent.", style="muted")
+        simulation = Card(widgets=[text])
+    else:
+        topic = Link(title="Orders in Kafka UI", url=KAFKA_UI, text="Topic sim-events")
+        simulation.widgets.append(Links(items=[topic]))
+    tabs = [
+        Tab(label="Services", widgets=services.widgets),
+        Tab(label="Simulation", widgets=simulation.widgets),
+    ]
+    return Card(widgets=[Tabs(tabs=tabs)])
 ```
 
 ## Runnable Example
@@ -276,17 +277,33 @@ uv run --all-extras python -m examples.shop_operations.web
 uv run --all-extras python -m examples.shop_operations.terminal
 ```
 
-The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka if it is not running." and approves the start. This output is from the test of the example, which replays the answers of odctl and runs desflow without Kafka:
+The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka if it is not running.", approves the start, and opens the tab Simulation. This output is from the test of the example, which replays the answers of odctl and runs desflow without Kafka:
 
 ```text
 ┃ Send an hour of orders with 3 packers to Kafka, and start Kafka if it
 ┃ is not running.
 
-✓ Ask services
-
-    No container is running.
+✓ Ask services ▸
 
 ✓ Services agent: done ▸
+
+     Services  Simulation
+    ━━━━━━━━━━╸━━━━━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    An hour of the shop
+    Newest run: 3 packers
+
+    Mean wait                         Utilisation
+    0.95 s                            59 %
+
+    Orders packed
+    2086
+
+    ▶ All figures
+
+    • Orders in Kafka UI
+      http://127.0.0.1:8086
+      Topic sim-events
 
 ✓ Start services ▸
 
@@ -298,29 +315,11 @@ The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka 
   ┃  Approved
   ┃
 
-✓ Ask services
-
-    Containers
-
-    Name       State     Health    Port
-    ───────────────────────────────────
-    connect    running             8083
-    kafka      running             9092
-    kafka-ui   running             8086
-    karapace   running   healthy   8081
+✓ Ask services ▸
 
 ✓ Services agent: done ▸
 
-✓ Ask simulation
-
-    An hour of the shop
-
-    Packers   Orders packed   Mean wait (s)   Utilisation (%)
-    ─────────────────────────────────────────────────────────
-    3                  2086            0.95              59.0
-
-    Orders in Kafka
-    Read them in Kafka UI at http://127.0.0.1:8086, topic sim-events.
+✓ Ask simulation ▸
 
 ✓ Simulation agent: done ▸
 

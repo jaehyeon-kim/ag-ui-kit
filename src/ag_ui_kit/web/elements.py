@@ -7,6 +7,8 @@ from typing import Any
 
 from nicegui import ui
 
+from ag_ui_kit.web.theme import chart_theme
+
 ON_ENTER = """(event) => {
     if (event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
@@ -53,6 +55,19 @@ def style_menu(select: ui.select) -> None:
         select.props["popup-content-style"] = dict(chat.style)
 
 
+def style_charts(place: ui.element) -> None:
+    """Give each chart of the application the colours of the chat.
+
+    Args:
+        place: The element around the charts. One with a theme of its own keeps it.
+    """
+    for element in place.descendants():
+        if isinstance(element, ui.echart) and element.props.get("theme") is None:
+            element.props["theme"] = chart_theme()
+            # Only as SVG can a chart follow the CSS variables of the theme
+            element.props["renderer"] = "svg"
+
+
 def switch(element: ui.element, name: str, *, on: bool) -> None:
     """Give an element a class, or take it away.
 
@@ -70,10 +85,13 @@ def focus(element: ui.element) -> None:
     Args:
         element: The element. A box takes the focus in its field.
     """
-    # A hidden element takes no focus, and the browser shows it with the next picture
+    # A hidden element takes no focus, and the browser shows it with the next picture. A box
+    # in a tab that just opened needs a few more.
     element.client.run_javascript(
-        f"""requestAnimationFrame(() => {{
+        f"""const go = (tries) => requestAnimationFrame(() => {{
             const place = getHtmlElement({element.id});
-            (place?.querySelector("input, textarea") ?? place)?.focus();
-        }})"""
+            if (!place && tries) go(tries - 1);
+            (place?.querySelector("input:not(.hidden), textarea") ?? place)?.focus();
+        }});
+        go(20);"""
     )

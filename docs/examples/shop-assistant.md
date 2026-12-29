@@ -1,6 +1,6 @@
 # Shop Assistant
 
-An agent that lists the orders of a shop and cancels one after a person approves it. Its tools are Python functions, so nothing else must run. It is the running example of the [guides](../guides/index.md).
+An agent that lists the orders of a shop, cancels one after a person approves it, and books a return with a form. Its tools are Python functions, so nothing else must run. It is the running example of the [guides](../guides/index.md).
 
 The user types "Which orders are late? Cancel order 1042.":
 
@@ -40,7 +40,7 @@ class ShopState(BaseModel):
 def list_orders(
     ctx: RunContext[StateDeps[ShopState]], status: str | None = None
 ) -> ToolReturn[list[Order]]:
-    """List the orders, all of them or those with one status: late, packed or cancelled."""
+    """List the orders, all of them or those with one status: late, packed, delivered or cancelled."""
     orders = [o for o in ORDERS.values() if status in (None, o.status)]
     ctx.deps.state.orders = orders
     return ToolReturn(orders, metadata=[_snapshot(ctx)])
@@ -100,6 +100,7 @@ def cancel_order(
         raise ModelRetry(f"There is no order {order_id}.")
     cancelled = ORDERS[order_id].model_copy(update={"status": "cancelled"})
     ORDERS[order_id] = cancelled
+    HISTORY[order_id].append(Event(time="Today", title="Cancelled"))
     state = ctx.deps.state
     state.orders = [cancelled if o.id == order_id else o for o in state.orders]
     return ToolReturn(f"Order {order_id} is cancelled.", metadata=[_snapshot(ctx)])
@@ -116,7 +117,9 @@ agent = Agent(
     output_type=[str, DeferredToolRequests],
     instructions=(
         "You help the staff of a shop with its orders. "
-        "The interface shows the orders as a table, so do not repeat them."
+        "The interface shows the orders as a table, so do not repeat them. "
+        "Only a delivered order can be returned. Ask for the reason and the day of the "
+        "pick-up, with the tool return_form if you have it."
     ),
 )
 ```
@@ -143,18 +146,243 @@ def cancel_order(arguments: dict[str, Any]) -> Card:
     )
 ```
 
+## Order with a Photo
+
+Order 1039 arrived damaged. The user types "Return order 1039.", fills in a form, and sees what happened to the order until now:
+
+=== "Web"
+
+    ![The Shop Assistant in a web page: the user fills in a form for the return of order 1039, and a card shows the photo of the damaged parcel beside a timeline that ends with the booked return](../assets/moving/shop-return-web.gif)
+
+=== "Terminal"
+
+    ![The Shop Assistant in a terminal: the user fills in a form for the return of order 1039, and a card shows a timeline that ends with the booked return](../assets/moving/shop-return-terminal.gif)
+
+`get_order` returns the order with everything that happened to it:
+
+```python title="examples/shop_assistant/agent.py:details"
+class Event(BaseModel):
+    """One thing that happened to an order."""
+
+    time: str
+    title: str
+    text: str | None = None
+    is_problem: bool = False
+
+
+class OrderDetails(Order):
+    """An order with everything that happened to it."""
+
+    history: list[Event]
+```
+
+```python title="examples/shop_assistant/agent.py:get-order"
+@agent.tool_plain
+def get_order(order_id: int) -> OrderDetails:
+    """Read one order, with what happened to it."""
+    if order_id not in ORDERS:
+        raise ModelRetry(f"There is no order {order_id}.")
+    return _details(order_id)
+
+
+def _details(order_id: int) -> OrderDetails:
+    """Join an order with its history."""
+    order = ORDERS[order_id]
+    return OrderDetails(**order.model_dump(), history=HISTORY[order_id])
+```
+
+The card draws the history as a [`Timeline`](../widgets/data/timeline.md), with the photo beside it as an [`Image`](../widgets/media/image.md). "Show order 1039." opens the same card, with a button that starts the return:
+
+```python title="examples/shop_assistant/cards.py:order"
+PHOTOS = Path(__file__).parent / "photos"
+
+
+@cards.tool("return_order")
+@cards.tool("get_order")
+def order(details: dict[str, Any] | str) -> Card | None:
+    """
+    Show what happened to an order, with the photo of the customer if there is one.
+
+    Args:
+        details (dict[str, Any] | str): The order with its history, or why there is none.
+
+    Returns:
+        Card | None: A timeline, a photo, and a button to return a delivered order.
+    """
+    if isinstance(details, str):
+        return None
+    number, status = details["id"], details["status"]
+    events = [
+        TimelineEvent(
+            time=event["time"],
+            title=event["title"],
+            text=event["text"],
+            style="warning" if event["is_problem"] else "normal",
+        )
+        for event in details["history"]
+    ]
+    columns: list[list[Any]] = [[Timeline(events=events)]]
+    photo = PHOTOS / f"{number}.png"
+    if photo.exists():
+        columns.append([_photo(photo)])
+    widgets: list[Any] = [
+        Header(
+            text=f"Order {number}",
+            subtitle=f"{details['item']} for {details['customer']}, {status}",
+        ),
+        Columns(columns=columns),
+    ]
+    if status == "delivered":
+        value = f"Return order {number}."
+        widgets.append(Button(id="return", label="Return this order", value=value))
+    return Card(widgets=widgets)
+
+
+def _photo(file: Path) -> Image:
+    """Put a picture of this computer into the card itself."""
+    data = base64.b64encode(file.read_bytes()).decode()
+    return Image(
+        url=f"data:image/png;base64,{data}",
+        alt="A parcel with a hole in one corner",
+        caption="Photo of the customer",
+    )
+```
+
+The photo is a file beside the cards, so its bytes go into the address of the picture. A photo on a web server needs only its `https` address.
+
+## Form for a Return
+
+`return_form` is a [function of the interface](../guides/front-end-tools.md) that the agent can call. Its card is the form:
+
+```python title="examples/shop_assistant/cards.py:form"
+@frontend_tool
+def return_form(order_id: int) -> dict[str, int]:
+    """Show the user a form for the return of an order. The next message has the answers."""
+    return {"order_id": order_id}
+
+
+@cards.tool("return_form")
+def form(result: dict[str, int]) -> Card:
+    """
+    Ask for what the carrier needs. Send checks the boxes, and Cancel does not.
+
+    Args:
+        result (dict[str, int]): The result of `return_form`.
+
+    Returns:
+        Card: The boxes and the two buttons.
+    """
+    number = result["order_id"]
+    tomorrow = str(date.today() + timedelta(days=1))
+    reasons = ["Damaged", "Wrong item", "Not needed"]
+    return Card(
+        widgets=[
+            Header(text=f"Return order {number}"),
+            Select(
+                id="reason",
+                label="Reason",
+                options=[Option(label=reason, value=reason) for reason in reasons],
+                look="list",
+                required=True,
+            ),
+            DateInput(
+                id="day",
+                label="Day of the pick-up",
+                value=tomorrow,
+                min=tomorrow,
+                required=True,
+            ),
+            Input(id="note", label="What happened?", placeholder="The lid is broken"),
+            Actions(
+                items=[
+                    Button(
+                        id="send-return",
+                        label="Book the return",
+                        style="primary",
+                        value=number,
+                    ),
+                    Button(
+                        id="cancel-return",
+                        label="Cancel",
+                        value=f"Do not return order {number}.",
+                        checks=False,
+                    ),
+                ]
+            ),
+        ]
+    )
+```
+
+"Book the return" sends nothing while a box with `required=True` is empty. Cancel has `checks=False`, so it works with empty boxes.
+
+A button with a function in `actions` runs that function. This one writes the answers as a message of the user:
+
+```python title="examples/shop_assistant/cards.py:send"
+async def send_return(interaction: Interaction, session: ChatSession) -> None:
+    """
+    Send the answers of the form as a message of the user.
+
+    Args:
+        interaction (Interaction): The click, with the answers by the ids of the boxes.
+        session (ChatSession): The chat.
+    """
+    answers = interaction.values
+    text = (
+        f"Return order {interaction.value}. Reason: {answers['reason']}. "
+        f"Pick-up: {answers['day']}."
+    )
+    note = f" Note: {answers['note']}" if answers["note"] else ""
+    await session.send(text + note)
+
+
+tools = [return_form]
+actions = {"send-return": send_return}
+```
+
+The agent then calls `return_order`, which checks the answers again, because a message can hold anything:
+
+```python title="examples/shop_assistant/agent.py:return-order"
+@agent.tool
+def return_order(
+    ctx: RunContext[StateDeps[ShopState]],
+    order_id: int,
+    reason: str,
+    pick_up: date,
+    note: str = "",
+) -> ToolReturn[OrderDetails]:
+    """Book the return of a delivered order. The carrier collects it on the day `pick_up`."""
+    if order_id not in ORDERS:
+        raise ModelRetry(f"There is no order {order_id}.")
+    if ORDERS[order_id].status != "delivered":
+        raise ModelRetry(f"Order {order_id} is not delivered, so nothing can return.")
+    if pick_up <= date.today():
+        raise ModelRetry("The carrier needs a day. Choose a later one than today.")
+    returned = ORDERS[order_id].model_copy(update={"status": "return booked"})
+    ORDERS[order_id] = returned
+    why = f"{reason}: {note}" if note else reason
+    booked = Event(time="Today", title=f"Return booked for {pick_up}", text=why)
+    HISTORY[order_id].append(booked)
+    state = ctx.deps.state
+    state.orders = [returned if o.id == order_id else o for o in state.orders]
+    # Without a list on the screen there is no table to change
+    changes = [_snapshot(ctx)] if state.orders else []
+    return ToolReturn(_details(order_id), metadata=changes)
+```
+
 ## Keep the Conversations
 
 Both channels keep the conversations in the file `shop_assistant.db`, as [Conversations](../guides/conversations.md) shows. This is the web page:
 
-```python title="examples/shop_assistant/web.py:run" hl_lines="6"
+```python title="examples/shop_assistant/web.py:run" hl_lines="8"
 if __name__ in {"__main__", "__mp_main__"}:
     web.run(
         "http://127.0.0.1:8000",
         title="Shop Assistant",
         cards=cards,
+        tools=tools,
+        actions=actions,
         conversations=ConversationStore("shop_assistant.db"),
-        suggestions=["Which orders are late? Cancel order 1042."],
+        suggestions=["Which orders are late? Cancel order 1042.", "Show order 1039."],
     )
 ```
 

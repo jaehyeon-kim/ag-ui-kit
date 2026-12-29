@@ -1,5 +1,6 @@
 """The written pages follow the page rules, and the generated ones match the code."""
 
+import json
 import re
 
 import markdown
@@ -7,9 +8,10 @@ import pytest
 import yaml
 from docs_helpers import FENCE, REPO, TITLE, load, pages, section
 
-from ag_ui_kit.models import WIDGETS
+from ag_ui_kit.models import WIDGETS, list_widgets
 
 DOCS = REPO / "docs"
+SITE = "https://jaehyeon.me/ag-ui-kit/"
 # A run command that a test cannot make: an installation, a server or a window that stays open
 _UNTITLED = ("pip install", "uv tool install", "uv run", "claude plugin", "claude mcp")
 
@@ -95,23 +97,27 @@ def test_cli_reference_covers_every_visible_command(gen_pages):
     assert "\x1b" not in reference
 
 
-def test_widgets_page_covers_every_widget_and_field(gen_pages):
-    reference = gen_pages.widgets_reference(pictures=True)
+def test_the_widgets_of_the_skill_have_every_field(gen_pages):
+    reference = gen_pages.widgets_reference()
     for widget in WIDGETS:
         name = widget.model_fields["type"].default
         start = reference.index(f"\n## {widget.__name__}\n")
         part = reference[start:].split("\n## ", 2)[1]
         for field in set(widget.model_fields) - {"type"}:
             assert f"| `{field}` |" in part, f"{widget.__name__}.{field}"
-        assert f"assets/widgets/{name}-terminal.svg" in part
-        assert (DOCS / "assets" / "widgets" / f"{name}-web.png").exists(), name
+        for inner in next(w for w in list_widgets() if w.name == name).parts:
+            _, _, table = part.partition(f"\n**`{inner.class_name}`:** ")
+            assert all(f"| `{field.name}` |" in table for field in inner.fields)
 
 
-def test_terminal_pictures_show_the_examples(gen_pages):
-    pictures = gen_pages.terminal_pictures()
-    assert len(pictures) == len(WIDGETS)
-    assert "1042" in pictures["table-terminal.svg"]
-    assert pictures == gen_pages.terminal_pictures(), "a build changes the pictures"
+def test_the_catalog_is_at_the_address_that_it_names(gen_pages):
+    """An agent that opens `catalogId` finds every widget of this version."""
+    (written,) = gen_pages.catalog_file().items()
+    path, text = written
+    catalog = json.loads(text)
+    assert catalog["catalogId"] == f"{SITE}latest/{path}"
+    names = {widget.__name__ for widget in WIDGETS}
+    assert names <= set(catalog["components"])
 
 
 def test_a_moved_page_opens_the_new_one(gen_pages):

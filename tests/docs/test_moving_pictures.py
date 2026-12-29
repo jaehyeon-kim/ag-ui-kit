@@ -14,7 +14,9 @@ SUBJECTS = {
     "tool-card": ["guides/cards-and-widgets.md"],
     "approval": ["guides/approvals.md"],
     "front-end-tool": ["guides/front-end-tools.md"],
+    "card-form": ["guides/cards-and-widgets.md"],
     "shared-state": ["guides/shared-state.md"],
+    "shared-state-steps": ["guides/shared-state.md"],
     "conversations": ["guides/conversations.md"],
     "several-agents": ["guides/several-agents.md"],
     "attachments": ["guides/attachments.md"],
@@ -22,6 +24,7 @@ SUBJECTS = {
     "agent-pages": ["guides/agent-pages.md"],
     "inspector": ["guides/inspector.md"],
     "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
+    "shop-return": ["examples/shop-assistant.md"],
     "shop-operations": ["examples/shop-operations.md"],
     "simulation-agent": ["examples/simulation-agent.md"],
     "local-services-agent": ["examples/local-services-agent.md"],
@@ -31,6 +34,7 @@ PAGES = {
     for subject, pages in SUBJECTS.items()
     for channel in ("web", "terminal")
 } | {
+    "agent-interfaces-web": ["guides/agent-interfaces.md", "../README.md"],
     "messages-web": ["guides/web-channel.md"],
     "messages-terminal": ["guides/terminal-channel.md"],
     "commands-web": ["guides/web-channel.md"],
@@ -52,6 +56,15 @@ def test_a_picture_is_small_and_described(name):
         alt = re.search(rf"!\[([^\]]+)\]\([^)]*assets/moving/{name}\.gif\)", text)
         assert alt, f"{page} does not show {name}.gif"
         assert len(alt[1].split()) > 8, f"{page} does not say what happens in {name}"
+
+
+def test_an_example_shows_its_picture_before_the_text_of_the_conversation():
+    for path in (DOCS / "examples").glob("*-*.md"):
+        text = path.read_text()
+        picture, code = text.index("assets/moving/"), text.index("```")
+        assert picture < code, path.name
+        # The conversation is the last output, below the commands that start the example
+        assert text.index("## Runnable Example") < text.index("```text\n┃ "), path.name
 
 
 def test_each_example_shows_both_channels():

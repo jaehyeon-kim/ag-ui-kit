@@ -1,6 +1,6 @@
 # Web Channel
 
-`ag_ui_kit.web` shows a chat in a [NiceGUI](https://nicegui.io/) page. This guide puts the Shop Assistant inside a page of the shop and draws the orders of the day as a chart. It needs the extra `web`.
+`ag_ui_kit.web` shows a chat in a [NiceGUI](https://nicegui.io/) page. This guide puts the Shop Assistant inside a page of the shop and draws the ways of its orders as a Sankey diagram. It needs the extra `web`.
 
 ## Open a Chat
 
@@ -12,6 +12,7 @@
 | `user` | `None` | a function that names the user, who then sees only their own conversations |
 | `attachments` | `None` | the files that a message may have, as [Attachments](attachments.md) shows |
 | `a2ui` | `None` | interfaces that the agent draws, as [Interfaces Made by the Agent](agent-interfaces.md) shows |
+| `media` | `None` | the server for the images of a [`Map`](../widgets/media/map.md), as `Media(map_tiles=..., map_credit=...)`. Without it, a map is a list of its places |
 | `apps` | `None` | pages that the agent brings along, as [Pages of the Agent](agent-pages.md) shows |
 | `inspector` | `False` | a panel with the events of the agent, as [Inspector](inspector.md) shows |
 | `voice` | `None` | a microphone, and answers read aloud, as [Speak and Listen](#speak-and-listen) shows |
@@ -37,32 +38,48 @@
 
     ![In a terminal, the user presses a question, and a list of three late orders arrives word by word](../assets/moving/streaming-terminal.gif)
 
-The page has no login. Put it behind one before other computers can open it, because every visitor can use the agent.
+The page has no login. Put it behind one before other computers can open it, because every visitor can use the agent. `ag-ui-kit serve` has a login and starts the same chat without any code of yours, as [Run in Docker](run-in-docker.md#serve-without-docker) shows.
 
 ## Draw a Component
 
-A card has [`BarChart`, `LineChart` and `PieChart`](../widgets.md#barchart). The web channel draws them, and the terminal shows their numbers as a table. For a chart with options of its own, or anything else that no widget shows, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
+A card has [seven charts](../widgets/charts/index.md) and many other [widgets](../widgets/index.md), which both channels draw. For what none of them shows, such as a Sankey diagram, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/web-channel/example.py:component"
 components = ComponentRegistry()
 
 
-@components.tool("orders_today")
-def orders_today(result):
-    """Draw the orders of each hour as bars."""
-    hours = [f"{hour}:00" for hour in range(9, 9 + len(result))]
+@components.tool("follow_orders")
+def follow_orders(result):
+    """Draw the ways of the orders as a Sankey diagram, where width is an amount."""
+    names = dict.fromkeys(way[end] for way in result for end in ("from", "to"))
     ui.echart(
         {
-            "title": {"text": "Orders of today"},
-            "grid": {"top": 40},
-            "xAxis": {"type": "category", "data": hours},
-            "yAxis": {"type": "value"},
-            "series": [{"type": "bar", "data": result}],
+            "title": {"text": "Orders of this week"},
+            "tooltip": {},
+            "series": [
+                {
+                    "type": "sankey",
+                    "top": 40,
+                    "right": 90,
+                    "data": [{"name": name} for name in names],
+                    "links": [
+                        {
+                            "source": way["from"],
+                            "target": way["to"],
+                            "value": way["orders"],
+                        }
+                        for way in result
+                    ],
+                    # From few orders to many
+                    "color": ["#93c5fd", "#1d4ed8"],
+                    "lineStyle": {"color": "source"},
+                }
+            ],
         }
     )
 ```
 
-The function draws where the card would be. It returns nothing. A chart takes the colours of the chat, unless you give it a `theme` of its own.
+The function draws where the card would be. It returns nothing. The options are those of [ECharts](https://echarts.apache.org/en/option.html#series-sankey). A chart takes the colours of the chat, unless you give it a `theme` of its own.
 
 ## Put the Chat in Your Own Page
 
@@ -79,7 +96,7 @@ def page():
             agent,
             title="Shop Assistant",
             components=components,
-            suggestions=["How many orders came today?"],
+            suggestions=["What happened to the orders of this week?"],
         )
 
 
@@ -91,7 +108,7 @@ It takes the same options as `web.run`, without `host`, `port` and `show`, and `
 
 With `web.run`, a browser tab keeps its conversation when the page is loaded again. With `web.chat`, the conversation ends with the page, unless [`conversations`](conversations.md) keeps it.
 
-![A page of the shop with the chat, and a bar chart of the orders of each hour](../assets/images/web-channel.png)
+![A page of the shop with the chat, and a Sankey diagram that follows the orders from the web shop and the phone until they are delivered, sent back or cancelled](../assets/images/web-channel.png)
 
 ### As a Panel
 
@@ -263,7 +280,7 @@ Where the sound and the text go:
 
 ## Runnable Example
 
-[`docs/snippets/web-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/example.py) holds the page. Run it and press the suggestion to see the chart above:
+[`docs/snippets/web-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/example.py) holds the page. Run it and press the suggestion to see the diagram above:
 
 ```bash
 uv run --all-extras python docs/snippets/web-channel/example.py

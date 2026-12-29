@@ -22,6 +22,7 @@ uv run --all-extras pytest tests/docs -q -n auto                                
 uvx pre-commit run --all-files                                                     # ruff, ruff format, mypy, whitespace, YAML
 uv run --all-extras lint-imports                                                   # the import contract in pyproject.toml
 bash scripts/install_checks/run.sh /tmp/installs                                   # the core and each extra, each installed alone
+bash scripts/build_image.sh ag-ui-kit:test && python3 scripts/check_image.py ag-ui-kit:test  # the image, with Docker
 DISABLE_MKDOCS_2_WARNING=true NO_MKDOCS_2_WARNING=1 uv run --all-extras mkdocs build --strict
 uv run --all-extras mkdocs serve -a 127.0.0.1:8001                                 # docs at http://127.0.0.1:8001/ag-ui-kit/
 ```
@@ -47,10 +48,12 @@ Run the tests of the package in full once before you push or open a pull request
 
 ## Add a Widget
 
-1. Write the model in `src/ag_ui_kit/models.py`, with a description of each field and an example, and add it to `WIDGETS`.
-2. Draw it in `src/ag_ui_kit/web/cards.py` and in `src/ag_ui_kit/terminal/cards.py`.
-3. Test both, with hostile text in each field.
-4. Add its picture from a browser to `docs/assets/widgets/`, name the widget in `scripts/skill/SKILL.template.md`, and run `scripts/gen_skill.py` and `scripts/public_api.py`.
+1. Write the model in the module of its group in `src/ag_ui_kit/models/`, such as `charts.py`, with a description of each field and an `EXAMPLE`. Add it to `Widget` in `card.py`.
+2. Draw it in the module of the same name in `src/ag_ui_kit/web/cards/` and in `src/ag_ui_kit/terminal/cards/`, and add the function to the table `DRAW` of both.
+3. Add its settings to `tests/unit/test_widgets.py`, which puts hostile text in each field in both channels. Test its keyboard and its name for a screen reader in `tests/unit/test_web_widgets.py` and `tests/terminal/test_card_widgets.py`.
+4. Write its examples in `docs/snippets/widgets/<type>_widget.py`, with a section for each setting that changes the look, and add its page to `nav` in `mkdocs.yml`. The docstring of `scripts/widget_pages.py` explains the form of the file.
+5. Take its pictures with `uv run --all-extras python scripts/still_pictures.py <type>`, and look at each of them.
+6. Name the widget in `scripts/skill/SKILL.template.md`, and run `scripts/gen_skill.py` and `scripts/public_api.py`.
 
 ## Add a Channel
 
@@ -60,19 +63,19 @@ A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a f
 
 - **Code blocks are copies of files.** A block labelled `title="examples/..."` or `title="docs/snippets/..."` matches that file, or the section of it that the label names. The file marks a section with `# --8<-- [start:name]` and `# --8<-- [end:name]`. Change the file, then copy it into the page.
 - **Code runs.** A test runs every file and compares its output with the page. `DOCS_OUTPUTS=<folder> uv run --all-extras pytest tests/docs` writes the output of each example into the folder, to bring a page up to date.
-- **Pictures.** The pictures of the web channel, in `docs/assets/widgets/` and `docs/assets/images/`, are taken by hand from a browser. The docs build makes the terminal pictures of the page Widgets. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
+- **Pictures.** `scripts/still_pictures.py` takes those of the widgets and of the page Chat Components, in light and dark and in the terminal. It needs Google Chrome. A test fails when an example has changed since its picture. `scripts/moving_pictures.py` records the animations and takes the pictures in `docs/assets/images/`, apart from `widget-catalog.png`, which is taken by hand from a browser. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
 - **Page size.** A page has at most 10 `##` headings and 15 headings below its title.
 - **Writing.** Plain English for readers whose first language is not English. Headings are in title case and do not start with "The". No em or en dashes. Each Markdown paragraph is one line, never hard-wrapped.
 
 ## Pull Requests
 
-Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. The check `checks-passed` of `pull-request.yml` needs all of them. A pull request merges only when it is up to date with `main`, so the merged code is the code that was checked. The merge starts `pipeline.yml`, which runs the unit, terminal and conformance tests on one version of Python and the strict docs build, and then deploys the docs. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
+Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. `image.yml` builds, scans and starts the Docker image. The check `checks-passed` of `pull-request.yml` needs all of them. A pull request merges only when it is up to date with `main`, so the merged code is the code that was checked. The merge starts `pipeline.yml`, which runs the unit, terminal and conformance tests on one version of Python and the strict docs build, and then deploys the docs. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
 
 ## Releases
 
 The maintainer releases. These steps are written down so that each release is the same:
 
-1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
+1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Write the version into `docs/snippets/run-in-docker/compose.yaml` and its page. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
 2. When the instructions of the skill changed, evaluate it once, as `scripts/skill/evals/README.md` describes. A run costs money.
 3. Run the four examples on both channels, installed from the built wheel, with a real model, desflow, odctl and Docker.
 4. Merge the pull request when `checks-passed` is green. The merge deploys the docs, as the minor version with the name `latest`, so wait until `pipeline.yml` is green too.
@@ -86,7 +89,7 @@ The maintainer releases. These steps are written down so that each release is th
    gh release create v0.1.0 --title v0.1.0 --notes-file /tmp/notes.md
    ```
 
-   `publish.yml` runs on the published release. It checks that the tag, the version, the plugin manifests and the Changelog agree and that the tag is on `main`. Then it builds the package, tries the built wheel alone and with each extra, and uploads it. It does not run `checks.yml` again. When it stops before the upload, delete the release and the tag, correct the mistake on `main`, and start again from this step.
+   `publish.yml` runs on the published release. It checks that the tag, the version, the plugin manifests and the Changelog agree and that the tag is on `main`. Then it builds the package, tries the built wheel alone and with each extra, pushes the image to `ghcr.io/jaehyeon-kim/ag-ui-kit`, and uploads the wheel. It does not run `checks.yml` again. When it stops before the upload, delete the release and the tag, correct the mistake on `main`, and start again from this step.
 6. Install the new version from PyPI in an empty environment, and open a chat with it:
 
    ```bash
@@ -123,5 +126,7 @@ gh api -X POST "$R/pages" --input - <<'JSON'
 {"source": {"branch": "gh-pages", "path": "/"}}
 JSON
 ```
+
+GitHub makes the package of the image private when the first release pushes it. Open its settings on GitHub once and make it public, or nobody can pull it without a login.
 
 PyPI's Trusted Publisher has no command. Sign in to PyPI, open **Publishing** in the sidebar of your account, and add a pending publisher for GitHub with these values: project `ag-ui-kit`, owner `jaehyeon-kim`, repository `ag-ui-kit`, workflow `publish.yml`, environment `pypi`. It does not reserve the name, so add it shortly before the first release.

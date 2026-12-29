@@ -4,11 +4,11 @@ An agent that answers "Is Kafka running? Start it if not." It uses the tools of 
 
 === "Web"
 
-    ![The agent finds no container, asks before it starts Kafka, and shows the running containers in a table](../assets/moving/local-services-agent-web.gif)
+    ![The agent finds no container and asks before it starts Kafka. A bar and a list show each service as it starts, and then a table shows the running containers](../assets/moving/local-services-agent-web.gif)
 
 === "Terminal"
 
-    ![In a terminal, the agent finds no container, asks before it starts Kafka, and shows the running containers in a table](../assets/moving/local-services-agent-terminal.gif)
+    ![In a terminal, the agent finds no container and asks before it starts Kafka. A bar and a list show each service as it starts, and then a table shows the running containers](../assets/moving/local-services-agent-terminal.gif)
 
 ## Before the First Run
 
@@ -24,7 +24,6 @@ uv tool install "odctl[mcp]>=1.15.0"
 The agent gets the tools that read, and `up`, which starts services. `down` is left out, because it can remove data. `.approval_required()` stops the run before `up`:
 
 ```python title="examples/local_services_agent/agent.py:toolset"
-FOLDER = Path(__file__).parent
 # `down` is left out, because it can remove data
 TOOLS = {"list", "explain", "ps", "info", "logs", "up"}
 
@@ -52,6 +51,7 @@ odctl = MCPToolset[Any](
         env=dict(os.environ),
         cwd=str(FOLDER),
     ),
+    process_tool_call=report_start,
     init_timeout=30,
     # The first start of a service downloads its images
     read_timeout=1800,
@@ -76,7 +76,134 @@ agent = Agent(
 )
 ```
 
-## Cards
+## Progress of a Start
+
+`up` answers only when every service runs, which can take minutes. `process_tool_call` names a function that makes each call to the server. While `up` runs, this one asks odctl every second how far each service has come, and sends the answer to the chat as an activity:
+
+```python title="examples/local_services_agent/agent.py:progress"
+# A server of odctl runs one tool at a time, so a second one looks while `up` runs.
+# Without --allow-changes it can only read.
+watcher = MCPToolset[Any](
+    StdioTransport("odctl", ["mcp"], env=dict(os.environ), cwd=str(FOLDER)),
+    init_timeout=30,
+)
+SECONDS_BETWEEN_LOOKS = 1.0
+
+
+@dataclass(kw_only=True)
+class StartProgress(CustomEvent):
+    """How far the services have come, which the chat receives as an activity."""
+
+    call_id: str
+    services: list[dict[str, str]]
+
+    def to_payload(self) -> ActivitySnapshotEvent:
+        """
+        Return what the chat receives.
+
+        Returns:
+            ActivitySnapshotEvent: The event. The same id changes the same card.
+        """
+        return ActivitySnapshotEvent(
+            message_id=f"start-{self.call_id}",
+            activity_type="start_services",
+            content={"services": self.services},
+        )
+
+
+async def report_start(
+    ctx: RunContext[Any], call_tool: CallToolFunc, name: str, args: dict[str, Any]
+) -> Any:
+    """
+    Call a tool of odctl. While `up` runs, tell the chat how far each service has come.
+
+    Args:
+        ctx (RunContext[Any]): The run of the agent.
+        call_tool (CallToolFunc): Calls the tool on the MCP server.
+        name (str): The name of the tool.
+        args (dict[str, Any]): The arguments that the model chose.
+
+    Returns:
+        Any: The result of the tool.
+    """
+    if name != "up":
+        return await call_tool(name, args)
+
+    async def look(end: str | None = None) -> None:
+        try:
+            found = await watcher.direct_call_tool("ps", {"profiles": args["profiles"]})
+        except ModelRetry:
+            return  # a look that fails must not end the start
+        containers = {c["service"]: c for c in found["containers"]}
+        services = [
+            {"name": service, "status": status_of(containers.get(service), end)}
+            for service in names
+        ]
+        await ctx.emit(StartProgress(call_id=str(ctx.tool_call_id), services=services))
+
+    async with watcher:
+        names: list[str] = []
+        for profile in args["profiles"]:
+            found = await watcher.direct_call_tool("explain", {"profile": profile})
+            names += [s["name"] for s in found["services"] if s["name"] not in names]
+        starting = asyncio.ensure_future(call_tool(name, args))
+        try:
+            while not starting.done():
+                await look()
+                await asyncio.wait([starting], timeout=SECONDS_BETWEEN_LOOKS)
+        finally:
+            # The user can stop the run while the services start
+            starting.cancel()
+        await look("failed" if starting.exception() else "done")
+        return starting.result()
+
+
+def status_of(container: dict[str, Any] | None, end: str | None = None) -> str:
+    """
+    Turn the state of a container into the status of a step.
+
+    Args:
+        container (dict[str, Any] | None): The container, as odctl describes it.
+        end (str | None): How `up` ended, "done" or "failed", or None while it runs.
+
+    Returns:
+        str: A status of `Task`.
+    """
+    if container is None:
+        return "skipped" if end else "waiting"
+    if container["state"] == "running" and container["health"] in (None, "healthy"):
+        return "done"
+    if end == "done" and container["state"] == "exited":
+        # A service that only prepares another one ends by itself
+        return "done"
+    return "failed" if end else "running"
+```
+
+An activity with the same id changes its card in place. The card draws it as [`Progress`](../widgets/data/progress.md) and [`Tasks`](../widgets/data/tasks.md):
+
+```python title="examples/local_services_agent/cards.py:progress"
+@cards.activity("start_services")
+def start(content: dict[str, Any]) -> Card:
+    """
+    Show how far the services have come. Each look of the agent changes this card.
+
+    Args:
+        content (dict[str, Any]): The content of the activity.
+
+    Returns:
+        Card: A bar for the whole start, and one line for each service.
+    """
+    services = content["services"]
+    ready = sum(service["status"] == "done" for service in services)
+    return Card(
+        widgets=[
+            Progress(label="Start of the services", value=ready, max=len(services)),
+            Tasks(items=[Task(title=s["name"], status=s["status"]) for s in services]),
+        ]
+    )
+```
+
+## Other Cards
 
 `ps` returns the containers, and its card shows them as a table:
 
@@ -171,6 +298,15 @@ With Kafka stopped, the chat asks first. After Approve it shows the containers. 
   ┃
   ┃  Approved
   ┃
+
+    Start of the services                                        100 %
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    4 of 4 done
+    ✓ connect
+    ✓ kafka
+    ✓ kafka-ui
+    ✓ karapace
 
 ✓ Look for containers
 

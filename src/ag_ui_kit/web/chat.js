@@ -39,10 +39,39 @@ window.agk ??= {
     setTimeout(() => show(...before), 2000);
   },
 
+  // Remembers in which box of a card the user types. Drawing the card again puts a new box in
+  // its place, and the cursor would be lost.
+  boxWithCursor: null,
+  followCursor() {
+    if (window.agk.followsCursor) return;
+    window.agk.followsCursor = true;
+    document.addEventListener("focusin", ({ target }) => {
+      const box = target.closest?.("[data-agk-box]");
+      const view = target.closest?.(".agk-item");
+      window.agk.boxWithCursor = box && view && { name: box.dataset.agkBox, view, target };
+    });
+  },
+
+  // Puts the cursor back after a card was drawn again, unless the user has gone elsewhere
+  goBack(view) {
+    const last = window.agk.boxWithCursor;
+    if (!last || last.view !== view || last.target.isConnected) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    for (const box of view.querySelectorAll("[data-agk-box]")) {
+      if (box.dataset.agkBox !== last.name) continue;
+      const field = box.matches("input, textarea") ? box : box.querySelector("input:not(.hidden), textarea");
+      (field ?? box).focus();
+      if (field?.type === "text" || field?.tagName === "TEXTAREA") {
+        field.setSelectionRange(field.value.length, field.value.length);
+      }
+      return;
+    }
+  },
+
   // Completes the code blocks and the links of a chat, also after an answer has grown
   watch(area, copyLabel, copiedLabel) {
     const add = () => {
-      const blocks = area.querySelectorAll(".agk-markdown .codehilite:not(:has(> .agk-copy))");
+      const blocks = area.querySelectorAll(".agk-markdown:not(.agk-code *) .codehilite:not(:has(> .agk-copy))");
       for (const block of blocks) {
         const button = document.createElement("button");
         button.type = "button";
@@ -67,6 +96,7 @@ window.agk ??= {
     };
     new MutationObserver(add).observe(area, { childList: true, subtree: true });
     add();
+    window.agk.followCursor();
   },
 
   // Takes files that the user drops on a chat or pastes into it

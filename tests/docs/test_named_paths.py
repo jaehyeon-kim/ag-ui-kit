@@ -49,7 +49,10 @@ def _repository_paths() -> set[str]:
 def _named_paths(text: str) -> set[str]:
     names = set()
     for name in re.findall(r"`([^`\s]+)`", text):
-        if re.search(r"[<>*{}$~:=()]|^-|^\.|^http", name) or name in _NOT_FILES:
+        if (
+            re.search(r"[<>*{}$~:=()]|^-|^\.|^http|^ghcr\.io/|^/", name)
+            or name in _NOT_FILES
+        ):
             continue
         if "/" in name or name.endswith(_SUFFIXES):
             names.add(name.rstrip("/"))

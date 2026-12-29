@@ -9,16 +9,21 @@ from typing import Annotated
 
 import typer
 
-from ag_ui_kit.cli import check, mcp, run, validate, widgets
+from ag_ui_kit.cli import check, mcp, run, serve, validate, widgets
 
 app = typer.Typer(
-    help="Chat with an AG-UI agent in the terminal, and check its cards and its stream.",
+    help="Chat with an AG-UI agent in the terminal or in a browser, and check its cards "
+    "and its stream.",
     no_args_is_help=True,
     add_completion=False,
+    # A traceback with the values of a function could show a password
+    pretty_exceptions_show_locals=False,
     epilog="""
 [bold underline]Examples:[/bold underline]\n
   [dim]# Chat with the agent at an address[/dim]\n
   $ [bold cyan]ag-ui-kit run http://127.0.0.1:8000/[/bold cyan]\n\n
+  [dim]# Serve the same chat for a browser[/dim]\n
+  $ [bold cyan]ag-ui-kit serve http://127.0.0.1:8000/[/bold cyan]\n\n
   [dim]# See one widget as JSON and as Python code[/dim]\n
   $ [bold cyan]ag-ui-kit widgets table[/bold cyan]\n\n
   [dim]# Find the event that breaks a rule of AG-UI[/dim]\n
@@ -48,8 +53,9 @@ def _main(
         ),
     ] = False,
 ) -> None:
-    """Chat with an AG-UI agent in the terminal, and check its cards and its stream."""
+    """Chat with an AG-UI agent in the terminal or in a browser, and check its cards and its
+    stream."""
 
 
-for _module in (run, widgets, validate, check, mcp):
+for _module in (run, serve, widgets, validate, check, mcp):
     _module.register(app)

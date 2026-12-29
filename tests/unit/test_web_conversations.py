@@ -189,7 +189,7 @@ def test_a_store_needs_to_know_the_users(store: ConversationStore) -> None:
     with pytest.raises(ValueError, match="same conversations"):
         web.chat(_says(), conversations=store)
     for host in ("127.0.0.1", "localhost", "::1", "127.0.0.2"):
-        assert web_app._is_this_computer(host)
+        assert web_app.is_this_computer(host)
 
 
 async def test_the_name_of_a_user() -> None:

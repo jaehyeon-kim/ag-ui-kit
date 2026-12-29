@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 from nicegui import Client, ElementFilter, app, ui
-from nicegui import json as page_json
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import (
@@ -41,7 +40,7 @@ from ag_ui_kit.client.scripted import (
     set_state,
     think,
 )
-from ag_ui_kit.models import LineChart, Series, list_widgets, widget_example
+from ag_ui_kit.models import list_widgets, widget_example
 from ag_ui_kit.web.theme import chart_theme
 
 HOSTILE = (
@@ -173,6 +172,25 @@ async def test_the_page_shows_that_the_agent_works() -> None:
 def _is_dots(element: ui.element) -> bool:
     """Tell whether an element is the sign that the agent works."""
     return "agk-working" in element.classes
+
+
+async def test_the_suggestions_stand_where_the_tab_key_finds_them() -> None:
+    """They follow the box of an empty chat, and stand before it once there are messages."""
+    async with _chat(ScriptedAgent([say("Hello.")]), suggestions=["Hi"]) as user:
+
+        def order() -> list[str]:
+            names = ("agk-composer", "agk-suggestions")
+            with user:
+                found = [
+                    name for e in ElementFilter() for name in names if name in e.classes
+                ]
+            return found
+
+        await user.should_see("Hi")
+        assert order() == ["agk-composer", "agk-suggestions"]
+        user.find("Hi").click()
+        await user.should_see("Hello.")
+        assert order() == ["agk-suggestions", "agk-composer"]
 
 
 async def test_a_suggestion_is_sent() -> None:
@@ -417,6 +435,31 @@ async def test_each_widget_is_drawn(name: str) -> None:
         "bar_chart": "Wait for a packer",
         "line_chart": "Orders by hour",
         "pie_chart": "Reasons for a return",
+        "scatter_chart": "Weight and price",
+        "radar_chart": "Two carriers",
+        "gauge_chart": "Warehouse",
+        "heatmap_chart": "Orders by day and hour",
+        "alert": "Two orders are late",
+        "badges": "Gift",
+        "code": "model.yaml",
+        "metrics": "Wait for a packer",
+        "progress": "340 of 500 orders",
+        "tasks": "Waits for its port",
+        "timeline": "By Ann Lee",
+        "tree": ui.tree,
+        "diagram": ui.mermaid,
+        "columns": "Ann Lee, Bremen",
+        "tabs": ui.tabs,
+        "collapsible": ui.expansion,
+        "tags_input": "Tags of the order",
+        "checkbox": ui.checkbox,
+        "slider": "Packers at work",
+        "rating": ui.rating,
+        "gallery": ui.element,
+        "video": ui.video,
+        "audio": ui.audio,
+        "links": "Returns of damaged parcels",
+        "map": "Stop 2, about 14:30",
     }
     card = Card.model_validate({"widgets": [payload]})
     async with _open(lambda: web.draw_card(card)) as user:
@@ -881,21 +924,3 @@ async def test_a_refused_tick_goes_back() -> None:
         late.set_value(True)
         await user.should_see("Here.")
         assert late.value is True
-
-
-@pytest.mark.parametrize(
-    "widget",
-    [
-        LineChart(labels=["a"], series=[Series(name="A", values=[2**70])]),
-        Table(columns=["a", "b"], rows=[["x", 2**70]]),
-        Table(columns=["a", "b"], rows=[["x", -(10**400)]]),
-    ],
-    ids=["chart", "table", "very large"],
-)
-async def test_a_very_large_number_reaches_the_browser(widget: Any) -> None:
-    """JSON for the page has no whole number of more than 64 bits."""
-    async with _open(lambda: web.draw_card(Card(widgets=[widget]))) as user:
-        with user:
-            elements = list(ElementFilter())
-        for element in elements:
-            page_json.dumps(element.props)

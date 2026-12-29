@@ -2,9 +2,9 @@
 name: ag-ui-kit
 description: Put an AG-UI agent, such as a Pydantic AI agent, on the web or in the terminal from Python with ag-ui-kit, show its tool results and state as cards, ask for approvals, and check its AG-UI stream. Use when a task mentions ag-ui-kit or AG-UI in Python, a chat interface for a Python agent, or an AG-UI endpoint that a client refuses.
 license: MIT
-compatibility: ag-ui-kit 0.3.0 or later, Python 3.11 or later
+compatibility: ag-ui-kit 0.4.0 or later, Python 3.11 or later
 metadata:
-  ag-ui-kit-version: "0.3.0"
+  ag-ui-kit-version: "0.4.0"
 ---
 
 # ag-ui-kit
@@ -18,7 +18,7 @@ Read each reference page at the exact path given below, with nothing added. Clau
 | Install | Adds |
 |---|---|
 | `pip install ag-ui-kit` | the client, cards, `ScriptedAgent`, and the commands `widgets`, `validate` and `check` |
-| `pip install "ag-ui-kit[web]"` | `ag_ui_kit.web`: the chat in a browser |
+| `pip install "ag-ui-kit[web]"` | `ag_ui_kit.web`: the chat in a browser, and `ag-ui-kit serve` |
 | `pip install "ag-ui-kit[terminal]"` | `ag_ui_kit.terminal`: the chat in a terminal, and `ag-ui-kit run` |
 | `pip install "ag-ui-kit[mcp]"` | `ag-ui-kit mcp`: the tools below for an AI assistant |
 | `pip install "ag-ui-kit[all]"` | all three |
@@ -37,14 +37,25 @@ Install Pydantic AI's side with `pip install "pydantic-ai-slim[ag-ui]" uvicorn`.
        web.run("http://127.0.0.1:8000/", title="Shop Assistant")
    ```
 
-   For a terminal, use `terminal.run` with the same options and `if __name__ == "__main__":`. Without a file of your own, `ag-ui-kit run http://127.0.0.1:8000/` opens the terminal chat.
+   For a terminal, use `terminal.run` with the same options and `if __name__ == "__main__":`. Without a file of your own, `ag-ui-kit run http://127.0.0.1:8000/` opens the terminal chat, and `ag-ui-kit serve http://127.0.0.1:8000/` the web page.
 3. **Add cards** for the results that are better seen than read, as [Cards](#cards) says.
 4. **Test it** without a model, as [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md) shows. A test needs no browser and no terminal.
 5. **Tell the user the two commands to start**, the agent first.
 
 ## Cards
 
-A card is a list of widgets: `Text`, `Markdown`, `Header`, `Section`, `Fields`, `Image`, `Divider`, `Actions`, `Button`, `Select`, `Input`, `NumberInput`, `DateInput`, `TimeInput`, `PasswordInput`, `Table`, `BarChart`, `LineChart` and `PieChart`. [references/widgets.md](${CLAUDE_SKILL_DIR}/references/widgets.md) has the fields and an example of each. A function in a `ComponentRegistry` takes the data and returns the card:
+A card is a list of widgets. [references/widgets.md](${CLAUDE_SKILL_DIR}/references/widgets.md) has the fields and an example of each:
+
+| For | Widgets |
+|---|---|
+| Text | `Text`, `Markdown`, `Header`, `Section`, `Fields`, `Alert`, `Badges`, `Code` |
+| Charts | `BarChart` to compare, `LineChart` for a change over time, `PieChart` for shares, `ScatterChart` for two numbers of each point, `RadarChart`, `GaugeChart` for one number between limits, `HeatmapChart` |
+| Data | `Table`, `Metrics` for a few figures, `Progress`, `Tasks`, `Timeline`, `Tree`, `Diagram` |
+| Layout | `Divider`, `Columns`, `Tabs`, `Collapsible`, the last three of which hold widgets |
+| Forms | `Actions` for a row of the others, `Button`, `Select`, `Input`, `NumberInput`, `DateInput`, `TimeInput`, `PasswordInput`, `TagsInput`, `Checkbox`, `Slider`, `Rating` |
+| Media | `Image`, `Gallery`, `Video`, `Audio`, `Links`, `Map` |
+
+A function in a `ComponentRegistry` takes the data and returns the card:
 
 ```python
 from ag_ui_kit import Card, ComponentRegistry, Header, Table
@@ -71,14 +82,16 @@ Rules:
 - The numbers of a card come from the data, never from text the model wrote. When the agent answers with a table in its text, add a card for the tool's result and tell the agent not to repeat it.
 - Do not register one piece of data twice, as a tool and as a state, or the user sees it twice.
 - `Table.from_records` takes a list of mappings. With an empty list it needs `columns={"id": "Order"}`, which also picks and names the columns. A tool that may return nothing needs it.
-- `BarChart.from_records(result, labels="hour", series={"orders": "Orders"})` draws a list of mappings as a chart, and `LineChart` has the same method. A missing number is `None`, never 0.
-- A function for the web channel only, such as a map, goes into a second registry that is passed as `components=`. It draws NiceGUI elements and returns nothing. In the terminal, it returns a Textual widget.
+- `BarChart.from_records(result, labels="hour", series={"orders": "Orders"})` draws a list of mappings as a chart, and `LineChart` and `RadarChart` have the same method. A missing number is `None`, never 0. `Tree.from_value` draws any JSON.
+- A card has three levels: a container holds a container, and that one only widgets. `Table` takes `page_size` for a long result.
+- A widget that is missing is a subclass of `CustomWidget` with a type such as `shop.shelves`, drawn by a function under `@components.widget(Shelves)`. A channel without the function shows its `text`.
+- A function that draws in place of a card goes into a second registry that is passed as `components=`. It draws NiceGUI elements and returns nothing. In the terminal, it returns a Textual widget.
 
-A click on a `Button` runs the function in `actions={"button_id": function}`, which takes the interaction and the session. Without one, the click sends the button's value or label to the agent as the user's message. `interaction.values` holds what the user typed and picked in the card, by the ids of the widgets. A `NumberInput` gives a number, and an empty number, date or time is None.
+A click on a `Button` runs the function in `actions={"button_id": function}`, which takes the interaction and the session. Without one, the click sends only the button's value or label to the agent as the user's message, so the button that sends a form needs a function. `interaction.values` holds what the user typed and picked in the card, by the ids of the widgets. A `NumberInput` gives a number, and an empty number, date or time is None. A button first checks `required`, `min` and `max` of every box; give a button such as Cancel `checks=False`. The function in `actions` runs only after that check, so do not check the boxes in it again. In a card without a button, `Select`, `Checkbox`, `Rating` and `Slider` send at once. A card that is drawn again keeps what the user typed, by `id`.
 
 ## Interfaces Made by the Agent
 
-With `a2ui=A2UI()`, the chat draws what a tool of the agent returns under the key `a2ui_operations`, in A2UI 1.0 or 0.9. Write the form in the tool, so that the model only chooses when to show it. Bind each input with `{"@path": "/name"}`, and name the same paths in the `context` of the button. The agent gets a pressed button as a message of the user that starts with `A2UI user action:` and holds the values as JSON. Check them again there. `A2UI(tool=True)` offers the model a tool with which it writes the whole interface. `A2UI(picture_hosts=["images.example.com"])` names the servers whose pictures are loaded.
+With `a2ui=A2UI()`, the chat draws what a tool of the agent returns under the key `a2ui_operations`, in A2UI 1.0 or 0.9. Write the form in the tool, so that the model only chooses when to show it. Bind each input with `{"@path": "/name"}`, and name the same paths in the `context` of the button. The agent gets a pressed button as a message of the user that starts with `A2UI user action:` and holds the values as JSON. Check them again there. `A2UI(tool=True)` offers the model a tool with which it writes the whole interface, and `A2UI(tool=True, catalog=Catalog(widgets=[Header, Table, Button]))` does it with the widgets you name, which a model fills in more easily. The answers of all boxes then come in the `context` by id. `A2UI(picture_hosts=["images.example.com"])` names the servers whose pictures are loaded.
 
 A card of the application stays the better choice for data that the application knows how to show.
 
@@ -100,6 +113,7 @@ A page is code that nobody has checked. It runs in a frame without access to the
 | `commands` | `Command("late", "Ask for the late orders", function)`, listed after a slash; `function(argument, session)` returns the text to send, or None |
 | `attachments` | `Attachments(types=["image/*"], max_size=2_000_000, max_count=3)`, which lets the user send files; without it, none |
 | `a2ui` | `A2UI()`, which draws the interfaces that the agent describes; without it, none |
+| `media` | `Media(picture_hosts=[...], map_tiles=..., map_credit=...)`: whose pictures the terminal draws, and the server for a `Map`, which is a list without one |
 | `apps` | `Apps()`, which shows pages that the agent brings along; without it, none |
 | `inspector` | `True` for a panel with the events, the tools and the state of the agent, while you build it; F12 opens it in the terminal; its file passes to `ag-ui-kit check` |
 | `context` | facts the agent should know, as a mapping of description and value; a value can be a function |
@@ -121,7 +135,7 @@ Allow only the `types` of files that the agent's model reads. Files reach the mo
 
 `web.run` and `web.chat` also take `brand`, a `web.Brand` with the logo and the pictures of the speakers. `voice` is a `web.Voice`: `transcribe`, a function of a `web.Recording` that returns its text, adds a microphone, and `read_aloud=True` a button that reads an answer. `web.chat` takes `layout`, for a chat that opens as a sidebar or a popup.
 
-`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
+`web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `ag-ui-kit serve` has one: the variable `AG_UI_KIT_PASSWORD`, or `--users` with a file of `name:password` lines. It refuses `--host 0.0.0.0` without a login, and `--allow-no-login` is for the user to decide. Headers for the agent, such as a token, come from the variable `AG_UI_KIT_HEADERS`, one `Name: value` in a line, or from a file named with `--headers-file`. Never put a password or a token on the command line. The image `ghcr.io/jaehyeon-kim/ag-ui-kit` runs this command in Docker, with a variable such as `AG_UI_KIT_AGENT` for each option. In a container, an agent on the computer itself has the address `http://host.docker.internal:8000/`, and on Linux the container needs `--add-host host.docker.internal:host-gateway` for it. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
 
 With `conversations`, each user of a web page needs their own name, or everybody sees every conversation. `web.run` takes `user` as a function that returns the name for the current page, and `web.chat` and `terminal.run` take the name itself. The name comes from the login, never from something a visitor can type, such as a query parameter. Without `user`, `web.run` keeps conversations only on `127.0.0.1`.
 

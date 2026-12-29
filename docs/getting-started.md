@@ -13,10 +13,17 @@ pip install "ag-ui-kit[web,terminal]"
 | Install | What it adds |
 |---|---|
 | `ag-ui-kit` | the client, the cards, and the commands `widgets`, `validate` and `check` |
-| `ag-ui-kit[web]` | the web channel, on [NiceGUI](https://nicegui.io/) |
+| `ag-ui-kit[web]` | the web channel, on [NiceGUI](https://nicegui.io/), and the command `serve` |
 | `ag-ui-kit[terminal]` | the terminal channel, on [Textual](https://textual.textualize.io/), and the command `run` |
 | `ag-ui-kit[mcp]` | the command `mcp`, a server for AI coding assistants |
 | `ag-ui-kit[all]` | all of these |
+
+Two packages serve one feature each, so check their licences before you ship a program with them:
+
+| Extra | Package | What it does | Size | Licence |
+|---|---|---|---|---|
+| `web` | [latex2mathml](https://pypi.org/project/latex2mathml/) | formulas in `Markdown` and in answers | 79 KB | MIT |
+| `terminal` | [textual-image](https://pypi.org/project/textual-image/) | pictures in a terminal that can draw them | 184 KB, and [Pillow](https://pypi.org/project/pillow/) | LGPL 3.0 or later |
 
 ## Choose a Channel
 
@@ -118,7 +125,7 @@ The conversation reads:
   Orders 1041, 1042 and 1044 are late.
 ```
 
-For a chat without any code of yours, `ag-ui-kit run http://127.0.0.1:8000` opens the same window.
+For a chat without any code of yours, `ag-ui-kit run http://127.0.0.1:8000` opens the same window, and `ag-ui-kit serve http://127.0.0.1:8000` a web page. A [Docker image](guides/run-in-docker.md) holds that page too, with a login.
 
 ## Code on These Pages
 

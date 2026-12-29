@@ -2,7 +2,18 @@
 
 from typing import Any
 
-from ag_ui_kit import Card, ComponentRegistry, Fields, Header, Labels, Table, Text
+from ag_ui_kit import (
+    Card,
+    ComponentRegistry,
+    Fields,
+    Header,
+    Labels,
+    Progress,
+    Table,
+    Task,
+    Tasks,
+    Text,
+)
 
 cards = ComponentRegistry()
 # The names of the tools say little to a reader who does not know the server
@@ -70,3 +81,28 @@ def up(arguments: dict[str, Any]) -> Card:
 
 
 # --8<-- [end:approval]
+
+
+# --8<-- [start:progress]
+@cards.activity("start_services")
+def start(content: dict[str, Any]) -> Card:
+    """
+    Show how far the services have come. Each look of the agent changes this card.
+
+    Args:
+        content (dict[str, Any]): The content of the activity.
+
+    Returns:
+        Card: A bar for the whole start, and one line for each service.
+    """
+    services = content["services"]
+    ready = sum(service["status"] == "done" for service in services)
+    return Card(
+        widgets=[
+            Progress(label="Start of the services", value=ready, max=len(services)),
+            Tasks(items=[Task(title=s["name"], status=s["status"]) for s in services]),
+        ]
+    )
+
+
+# --8<-- [end:progress]

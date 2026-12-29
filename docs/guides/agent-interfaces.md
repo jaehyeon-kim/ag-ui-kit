@@ -20,15 +20,15 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 === "Web"
 
-    ![The customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-web.gif)
+    ![The customer asks to return an order. The agent shows a form and a tab with a chart of the refund. The customer looks at the chart, writes what happened and sends the form, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-web.gif)
 
 === "Terminal"
 
-    ![In a terminal, the customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-terminal.gif)
+    ![In a terminal, the customer asks to return an order. The agent shows a form and a tab with a chart of the refund. The customer looks at the chart, writes what happened and sends the form, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-terminal.gif)
 
 `terminal.run` takes `a2ui` as well.
 
-The chat uses its own widgets, so the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`. A chart is a table of its numbers. A text that is no date turns red, and the button sends no date.
+The chat uses its own [widgets](../widgets/index.md): the tabs, the boxes and the chart above are the same ones that a card of your application has. So the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`. A text that is no date turns red, and the button sends no date.
 
 ## Where an Interface Comes From
 
@@ -55,20 +55,44 @@ def return_form():
     return FORM
 ```
 
-With `tool=True`, the model writes the whole interface. The description of the tool is part of each request, and a small model makes mistakes in it. The chat returns a mistake to the agent, which can then try again.
+With `tool=True`, the model writes the whole interface. [Widget Catalog](widget-catalog.md) offers it the widgets of ag-ui-kit by their own names. The description of the tool is part of each request, and a small model makes mistakes in it. The chat returns a mistake to the agent, which can then try again.
 
 ## Describe a Form
 
-`FORM` holds a flat list of components. The one with the id `root` stands at the top, and `{"@path": "/note"}` connects an input to the data:
+`FORM` holds a flat list of components. The one with the id `root` stands at the top, and the others are named by their ids. `Tabs` holds the form and a chart, and `{"@path": "/note"}` connects an input to the data:
 
 ```python title="docs/snippets/agent-interfaces/form.py:form"
 COMPONENTS = [
     {
         "id": "root",
         "component": "Column",
-        "children": ["title", "reason", "date", "note", "send"],
+        "children": ["title", "parts"],
     },
     {"id": "title", "component": "Text", "text": "Return order 1042", "variant": "h2"},
+    {
+        "id": "parts",
+        "component": "Tabs",
+        "tabs": [
+            {"title": "Form", "child": "form"},
+            {"title": "Refund", "child": "refund"},
+        ],
+    },
+    {
+        "id": "refund",
+        "component": "BarChart",
+        "title": "Days until the money is back",
+        "unit": "days",
+        "data": [
+            {"way": "Voucher", "days": 2},
+            {"way": "Card", "days": 3},
+            {"way": "Bank transfer", "days": 5},
+        ],
+    },
+    {
+        "id": "form",
+        "component": "Column",
+        "children": ["reason", "date", "note", "send"],
+    },
     {
         "id": "reason",
         "component": "ChoicePicker",
@@ -140,15 +164,20 @@ The chat reads A2UI 1.0 and 0.9, which writes `path`, `call` and `checks` withou
 
 | Component | What the chat shows |
 |---|---|
-| `Tabs`, `Modal` | the whole content, below its title |
+| `Tabs` | [`Tabs`](../widgets/layout/tabs.md) |
+| `Modal` | a [`Collapsible`](../widgets/layout/collapsible.md) with the words of its button |
+| `Row` | one line, a row of buttons and boxes, or [`Columns`](../widgets/layout/columns.md) where the parts are longer |
 | `TextField` | an `Input`, a `NumberInput` or a `PasswordInput`, by its `variant` |
 | `DateTimeInput` | a `DateInput` or a `TimeInput` |
-| `CheckBox`, `ChoicePicker` | a `Select` |
-| `Slider` | a `NumberInput` |
-| `Video`, `AudioPlayer` | a link |
+| `CheckBox` | a `Checkbox` |
+| `ChoicePicker` | a `Select`, with a search when it is `filterable` |
+| `Slider` | a `Slider` |
+| `Video`, `AudioPlayer` | a `Video` or an `Audio` from a server in `picture_hosts`, and a link otherwise |
 | `Icon` | the words for a screen reader, if it has any |
-| `Table`, `BarChart`, `LineChart`, `PieChart` of another catalog | the [widget](../widgets.md) of that name, from its `rows` or `data` |
+| `Table` and the charts of another catalog, such as `BarChart`, `DonutChart` or `GaugeChart` | the [widget](../widgets/index.md) for it, from its `rows`, `data` or `value` |
 | any other component | its title, its values and its button |
+
+A card holds a container inside a container. What lies deeper is drawn below its title.
 
 ## What the Agent Gets
 
@@ -169,7 +198,7 @@ A number is sent as a number, and an empty number, date or time as `null`. The v
 The text of an interface can come from a document or a web page that the model read. The chat treats it as untrusted:
 
 - **No code:** every text is shown as text, and a link opens only `http` and `https` addresses.
-- **Pictures:** a picture from a server is a link, because its address can carry data out of the chat. `A2UI(picture_hosts=["images.example.com"])` loads those of a server that you trust.
+- **Pictures, videos and sounds:** one from a server is a link, because its address can carry data out of the chat. `A2UI(picture_hosts=["images.example.com"])` loads those of a server that you trust.
 - **Size:** an interface with more than 1,000 components, 50 levels or 1 MB is refused, and the chat says why.
 - **Passwords:** a password that the user types goes to the agent with the button, as every value does. Ask for none that matters outside your application. The saved [conversation](conversations.md) and the [inspector](inspector.md) hold the message without it, and its box is empty after the click. If the agent repeats it in a text of its own, that text is kept.
 

@@ -1,29 +1,39 @@
 """Each example file of a guide runs, and its page shows what it prints or draws."""
 
 import asyncio
+import copy
 import json
-import runpy
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from docs_helpers import FENCE, REPO, pages
+from docs_helpers import FENCE, REPO, load, pages
 from example_chat import answer, tools
 from nicegui import ui
 from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
-from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
+from snippet_runs import (
+    SNIPPETS,
+    assert_on_page,
+    example,
+    press,
+    run_file,
+    screens,
+    served,
+)
 
-from ag_ui_kit import A2UI, ChatSession, Interaction, check_stream, web
+from ag_ui_kit import A2UI, ChatSession, Interaction, Labels, check_stream, web
+from ag_ui_kit.client.a2ui import InterfaceError, Interfaces, new_surface
 from ag_ui_kit.client.items import ActivityItem
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
+from ag_ui_kit.terminal.cards.forms import CardBoxes
 
 LATE = "Which orders are late?"
 # The buttons that the user presses in the chat of each guide
 CHATS = {
-    "cards-and-widgets": [LATE],
+    "cards-and-widgets": [LATE, "Chart"],
     "shared-state": [LATE, "Cancel order 1042"],
     "approvals": ["Cancel order 1042.", "Approve"],
     "front-end-tools": ["Print the label of order 1042.", "Approve"],
@@ -40,6 +50,14 @@ async def test_the_chat_of_a_guide(topic, monkeypatch, tmp_path):
         assert module.LABELS.read_text() == "order 1042\n"
     for number, output in enumerate(shown, 1):
         assert_on_page(f"guides/{topic}.md", f"{topic}-{number}", output)
+
+
+async def test_the_steps_of_shared_state(monkeypatch):
+    module = example("shared-state", "progress")
+    monkeypatch.setattr(module.agent, "_delay", 0)
+    app = ChatApp(module.agent, **module.options)
+    (output,) = await screens(app, ["Send order 1042 again."])
+    assert_on_page("guides/shared-state.md", "shared-state-steps", output)
 
 
 async def test_the_guide_of_approvals_goes_on_after_deny():
@@ -63,18 +81,10 @@ async def test_the_guide_of_shared_state_draws_nothing_before_the_orders():
     assert session.items == []
 
 
-def _run_file(path, *arguments, monkeypatch):
-    """Run a file as a reader does, up to the call that opens the window or the page."""
-    opened = []
-    monkeypatch.setattr("nicegui.ui.run", lambda *_, **options: opened.append(options))
-    monkeypatch.setattr(ChatApp, "run", lambda self: opened.append(self))
-    monkeypatch.setattr(sys, "argv", [str(path), *arguments])
-    if path.is_relative_to(SNIPPETS):
-        runpy.run_path(str(path), run_name="__main__")
-    else:
-        module = ".".join(path.relative_to(REPO).with_suffix("").parts)
-        runpy.run_module(module, run_name="__main__")
-    return opened
+@pytest.mark.parametrize("channel", ["web", "terminal"])
+def test_the_steps_open_on_both_channels(channel, monkeypatch):
+    path = SNIPPETS / "shared-state" / "progress.py"
+    assert len(run_file(path, channel, monkeypatch=monkeypatch)) == 1
 
 
 @pytest.mark.parametrize("channel", ["web", "terminal"])
@@ -86,7 +96,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
     # One keeps a file in the current folder
     monkeypatch.chdir(tmp_path)
     path = SNIPPETS / topic / "example.py"
-    assert len(_run_file(path, channel, monkeypatch=monkeypatch)) == 1
+    assert len(run_file(path, channel, monkeypatch=monkeypatch)) == 1
 
 
 @pytest.mark.parametrize(
@@ -98,6 +108,8 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
         "docs/snippets/cards-and-widgets/action.py",
         "docs/snippets/conversations/users.py",
         "docs/snippets/agent-interfaces/example.py",
+        "docs/snippets/widget-catalog/example.py",
+        "docs/snippets/cards-and-widgets/own_widget.py",
         "docs/snippets/agent-pages/example.py",
         "docs/snippets/inspector/example.py",
         "docs/snippets/several-agents/headers.py",
@@ -123,7 +135,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
 def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
     # Some keep a file in the current folder
     monkeypatch.chdir(tmp_path)
-    assert len(_run_file(REPO / file, monkeypatch=monkeypatch)) == 1
+    assert len(run_file(REPO / file, monkeypatch=monkeypatch)) == 1
 
 
 async def test_each_user_sends_their_own_token(monkeypatch):
@@ -170,9 +182,12 @@ async def test_an_interface_made_by_the_agent():
         session = ChatSession(agent, a2ui=A2UI())
         await session.send("I want to return order 1042.")
         (form,) = (item for item in session.items if isinstance(item, ActivityItem))
-        kinds = [widget.type for widget in form.card.widgets]
-        assert kinds == ["header", "select", "date_input", "input", "button"]
-        note, send = form.card.widgets[3].id, form.card.widgets[4].id
+        _, tabs = form.card.widgets
+        (inputs, (chart,)) = (tab.widgets for tab in tabs.tabs)
+        kinds = [widget.type for widget in inputs]
+        assert kinds == ["select", "date_input", "input", "button"]
+        assert chart.type == "bar_chart"
+        note, send = inputs[2].id, inputs[3].id
         await session.interact(Interaction(item_id=form.id, widget_id=send))
         assert "Write a few words." in form.card.model_dump_json()
         values = {note: "The box is wet"}
@@ -180,6 +195,43 @@ async def test_an_interface_made_by_the_agent():
             Interaction(item_id=form.id, widget_id=send, values=values)
         )
         assert session.items[-1].text.startswith("Thank you.")
+
+
+async def test_a_card_that_the_agent_writes_with_the_catalog():
+    """The slider's answer comes back, and the page shows what a mistake gives."""
+    module = example("widget-catalog")
+    session = ChatSession(module.agent, a2ui=module.interfaces)
+    await session.send("How many packers do we need tomorrow?")
+    (card,) = (item for item in session.items if isinstance(item, ActivityItem))
+    kinds = [widget.type for widget in card.card.widgets]
+    assert kinds == ["header", "bar_chart", "slider", "button"]
+    packers, plan = card.card.widgets[2].id, card.card.widgets[3].id
+    click = Interaction(item_id=card.id, widget_id=plan, values={packers: 4})
+    await session.interact(click)
+    assert session.items[-1].text == "I planned **4 packers** for tomorrow."
+
+    broken = copy.deepcopy(module.COMPONENTS)
+    broken[2]["series"][0]["values"] = [18, "9 min", 7]
+    shown = Interfaces(module.interfaces, Labels())
+    shown.apply(new_surface("shift", broken, module.DATA, module.catalog))
+    with pytest.raises(InterfaceError) as refused:
+        shown.draw()
+    refusal = (SNIPPETS / "widget-catalog" / "refusal.txt").read_text().strip()
+    assert refusal in str(refused.value)
+
+
+async def test_a_widget_of_the_application():
+    """The web draws the shelves, and the terminal shows the text of the widget."""
+    module = example("cards-and-widgets", "own_widget")
+    app = ChatApp(module.agent, cards=module.cards, suggestions=["Where is space?"])
+    (output,) = await screens(app, ["Where is space?"])
+    assert "Free: A2, B1" in output
+    file = SNIPPETS / "cards-and-widgets" / "own_widget.py"
+    async with user_simulation(main_file=file) as user:
+        await user.open("/")
+        await user.should_see("Where is space?", retries=100)
+        user.find("Where is space?").click()
+        await user.should_see("A1 full", retries=100)
 
 
 @pytest.mark.parametrize("name", ["example", "agent"])
@@ -225,7 +277,7 @@ def test_the_agent_as_an_object():
 
 async def test_the_terminal_channel():
     module = example("terminal-channel")
-    question = "How many orders came today?"
+    question = "When does the carrier come?"
     app = ChatApp(module.agent, components=module.components, suggestions=[question])
     (output,) = await screens(app, [question])
     assert_on_page("guides/terminal-channel.md", "terminal-channel", output)
@@ -248,8 +300,10 @@ async def test_an_action_saves_the_note():
     async with app.run_test(size=(80, 40)):
         await press(app, "Show order 1042.")
         app.query_one("#conversation Input").value = "Call first"
+        app.query_one(CardBoxes).choose("The customer called")
         await press(app, "Save")
-    assert list(module.NOTES.values()) == ["Call first"]
+    answers = {"reason": "The customer called", "note": "Call first", "day": None}
+    assert module.NOTES == {1042: answers}
     assert "I saved a note on order 1042." in [m.content for m in app.session.messages]
 
 
@@ -274,7 +328,7 @@ def test_how_it_works():
 def test_the_tests_of_the_guide_pass():
     path = "docs/snippets/test-an-interface/test_orders.py"
     output = _run(sys.executable, "-m", "pytest", path, "-q", "-p", "no:cacheprovider")
-    assert "2 passed" in output
+    assert "3 passed" in output
 
 
 @pytest.mark.parametrize(
@@ -300,8 +354,11 @@ async def test_the_mcp_server_returns_what_the_page_shows(monkeypatch):
 
 
 def test_each_file_of_the_guides_is_on_a_page():
-    shown = "".join(page.read_text() for page in pages())
+    generated = load("widget_pages", REPO / "scripts" / "widget_pages.py").pages()
+    shown = "".join([*(page.read_text() for page in pages()), *generated.values()])
     files = [p for p in SNIPPETS.rglob("*.*") if p.is_file() and p.suffix != ".pyc"]
+    # What opens the examples of the widgets and of the parts of the chat
+    files = [path for path in files if path.stem not in {"show", "open_chat"}]
     names = [str(path.relative_to(REPO)) for path in files]
     assert [name for name in names if name not in shown] == []
 
@@ -321,12 +378,13 @@ def test_each_output_has_a_run():
         "examples/simulation-agent.md": 1,
         "getting-started.md": 1,
         "guides/approvals.md": 2,
-        "guides/cards-and-widgets.md": 2,
+        "guides/cards-and-widgets.md": 3,
         "guides/connect-an-agent.md": 2,
         "guides/front-end-tools.md": 2,
-        "guides/shared-state.md": 2,
+        "guides/shared-state.md": 3,
         "guides/terminal-channel.md": 1,
         "guides/test-an-interface.md": 3,
+        "guides/widget-catalog.md": 1,
         "how-it-works.md": 1,
     }
 

@@ -8,10 +8,18 @@ data to one. So each tag outside a short list is shown as text.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from html import escape
 from html.parser import HTMLParser
 
 from nicegui import ui
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import get_lexer_by_name
+from pygments.lexers.special import TextLexer
+from pygments.util import ClassNotFound
+
+from ag_ui_kit.web.formulas import formula_html
 
 _TAGS = frozenset(
     [
@@ -54,16 +62,26 @@ _TAGS = frozenset(
     ]
 )
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-# A formula has no space inside its dollar signs, so "$5 and $6" is none
-_FORMULA = re.compile(r"\$\$.+?\$\$|\$(?![\s$])[^$`]*[^\s$`]\$(?!\d)")
+# A formula has no space inside its dollar signs, so "$5 and $6" is none. After it comes no
+# letter, so "$HOME/bin:$PATH" is none, apart from an ending such as in "$n$th"
+_FORMULA = re.compile(
+    r"(?<!\\)(?:\$\$.+?\$\$|"
+    r"\$(?![\s$])(?:\\.|[^$`\\])*(?<!\s)\$(?!(?!(?:th|st|nd|rd|s)\b)\w))"
+)
+_ESCAPED = re.compile(r"\\\$")
+_DOLLAR = "\ue000"
+"""Stands for a dollar sign that begins no formula, from `prepare` to the end of `safe_html`."""
 _TICKS = re.compile(r"`+")
 # The Markdown library takes seconds for thousands of backticks in a row, and no text needs
 # that many
 _LONG_TICKS = re.compile(r"`{50,}")
 # A line that starts more than 20 levels deep in quotes, or 80 spaces to the right in a list
 _LEVELS = re.compile(r"(?:[ \t]*>){21}|[ \t]{80,}(?:[-*+]|\d+\.)[ \t]")
+_MOST_COLOURED = 100_000
+"""How many characters of code get colours."""
 _SIGNS = re.compile(r"[\\_*\[\]]")
 _VOID = frozenset({"br", "hr"})
+_CODE = ("code", "pre", "kbd")
 _LINKS = ("https://", "http://", "mailto:")
 _PICTURES = ("https://", "http://")
 
@@ -94,6 +112,30 @@ def draw_markdown(text: str) -> ui.markdown:
     return element
 
 
+def code_html(text: str, language: str = "") -> str:
+    """Write code as the HTML that Markdown makes of a code block.
+
+    Args:
+        text: The code.
+        language: Its language. One that is not known gets no colours.
+
+    Returns:
+        The HTML, in which the code is text.
+    """
+    options = {"stripnl": False}
+    try:
+        # The colouring of a very long text would hold up the page
+        name = language if len(text) <= _MOST_COLOURED else "text"
+        lexer = get_lexer_by_name(name.strip().lower(), **options)
+    except ClassNotFound:
+        lexer = TextLexer(**options)
+    # Some languages know a line only by its end, so the library adds the last one
+    code = highlight(text, lexer, HtmlFormatter(nowrap=True)).rstrip("\n")
+    block = f'<div class="codehilite"><pre><code>{code}</code></pre></div>'
+    # As with Markdown, a second hand looks at what the library wrote
+    return safe_html(block)
+
+
 def _is_heavy(text: str) -> bool:
     """Tell whether the Markdown library would take seconds for a text, or fail on it.
 
@@ -118,7 +160,8 @@ def prepare(text: str) -> str:
 
     Returns:
         The source, in which a code block has an end and a formula such as `$a_1$` keeps
-        its signs, because Markdown would read them as emphasis. A text that would block
+        its signs, because Markdown would read them as emphasis. A dollar sign behind a
+        backslash begins no formula. A text that would block
         the page is one code block, which shows it as it is.
     """
     text = _LONG_TICKS.sub("`" * 50, text)
@@ -126,7 +169,7 @@ def prepare(text: str) -> str:
         return f"{'`' * 51}\n{text}\n{'`' * 51}"
     lines = []
     fence = ""
-    for line in text.split("\n"):
+    for line in _join_formulas(text.split("\n")):
         found = _FENCE.match(line)
         if found is not None:
             marks, rest = found.groups()
@@ -138,6 +181,29 @@ def prepare(text: str) -> str:
             line = _keep_formulas(line)
         lines.append(line)
     return "\n".join([*lines, fence] if fence else lines)
+
+
+def _join_formulas(lines: list[str]) -> Iterator[str]:
+    """Write a formula between two lines of `$$` in one line, as Markdown would divide it."""
+    fence = ""
+    number = 0
+    while number < len(lines):
+        line = lines[number]
+        number += 1
+        if found := _FENCE.match(line):
+            fence = "" if fence and found[1].startswith(fence) else fence or found[1]
+        if fence or line.strip() != "$$":
+            yield line
+            continue
+        # A formula has no empty line, so a pair of dollar signs that nobody ends stays here
+        end = number
+        while end < len(lines) and lines[end].strip() not in ("", "$$"):
+            end += 1
+        if end == number or end == len(lines) or not lines[end].strip():
+            yield line
+            continue
+        yield f"$${' '.join(one.strip() for one in lines[number:end])}$$"
+        number = end + 1
 
 
 def _keep_formulas(line: str) -> str:
@@ -156,14 +222,25 @@ def _keep_formulas(line: str) -> str:
             later.pop()
         if start < done or not later:
             continue
-        parts += [_FORMULA.sub(_keep_signs, line[done:start]), line[start : later[-1]]]
+        parts += [_with_signs(line[done:start]), line[start : later[-1]]]
         done = later[-1]
-    return "".join([*parts, _FORMULA.sub(_keep_signs, line[done:])])
+    return "".join([*parts, _with_signs(line[done:])])
+
+
+def _with_signs(text: str) -> str:
+    """Escape the signs of Markdown in formulas, and mark dollar signs that are only signs."""
+    parts = []
+    done = 0
+    for found in _FORMULA.finditer(text):
+        parts += [_ESCAPED.sub(_DOLLAR, text[done : found.start()]), _keep_signs(found)]
+        done = found.end()
+    return "".join([*parts, _ESCAPED.sub(_DOLLAR, text[done:])])
 
 
 def _keep_signs(found: re.Match[str]) -> str:
     """Escape the signs of Markdown in one formula."""
-    return _SIGNS.sub(r"\\\g<0>", found.group())
+    # In "a<b", Markdown would see the start of a tag
+    return _SIGNS.sub(r"\\\g<0>", found.group()).replace("<", "&lt;")
 
 
 def safe_html(html: str) -> str:
@@ -173,7 +250,8 @@ def safe_html(html: str) -> str:
         html: The HTML of a Markdown text.
 
     Returns:
-        HTML without styles, forms and pictures. A picture becomes a link to its address.
+        HTML without styles, forms and pictures. A picture becomes a link to its address,
+        and a formula becomes MathML.
     """
     cleaner = _Cleaner()
     cleaner.feed(html)
@@ -192,7 +270,7 @@ class _Cleaner(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         """Keep a tag of the list with its safe attributes."""
-        values = {name: value or "" for name, value in attrs}
+        values = {name: (value or "").replace(_DOLLAR, "$") for name, value in attrs}
         if tag == "img":
             self._write_picture(values)
             return
@@ -231,8 +309,22 @@ class _Cleaner(HTMLParser):
             self._write_text(f"</{tag}>")
 
     def handle_data(self, data: str) -> None:
-        """Write text, and the content of a script or a style as text."""
-        self._write_text(data)
+        """Write text with its formulas, and the content of a script or a style as text."""
+        if any(any(self._open.get(tag, ())) for tag in _CODE):
+            # Code that is only moved to the right keeps the backslash it was written with
+            self._write_text(data.replace(_DOLLAR, r"\$"))
+            return
+        done = 0
+        for found in _FORMULA.finditer(data):
+            text = found.group()
+            marks = 2 if text.startswith("$$") else 1
+            formula = formula_html(text[marks:-marks].strip(), block=marks == 2)
+            if formula is None:
+                continue
+            self._write_text(data[done : found.start()])
+            self.parts.append(formula)
+            done = found.end()
+        self._write_text(data[done:])
 
     def handle_comment(self, data: str) -> None:
         """Show a comment, so that nothing in an answer is hidden from the user."""
@@ -263,7 +355,7 @@ class _Cleaner(HTMLParser):
         )
 
     def _write_text(self, text: str) -> None:
-        self.parts.append(escape(text, quote=False))
+        self.parts.append(escape(text.replace(_DOLLAR, "$"), quote=False))
 
 
 def _is_safe(tag: str, name: str, value: str) -> bool:

@@ -7,14 +7,18 @@ that a page can be brought up to date.
 import asyncio
 import os
 import re
+import runpy
+import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
 import httpx
+import pytest
 from docs_helpers import FENCE, REPO, load
-from textual.widgets import Button
+from nicegui import app as nicegui_app
+from textual.widgets import Button, Tab
 from textual.worker import Worker
 
 from ag_ui_kit import HttpAgent
@@ -54,6 +58,34 @@ def served(module: ModuleType, headers: dict[str, str] | None = None) -> HttpAge
     return HttpAgent("http://127.0.0.1:8000", headers=headers, transport=transport)
 
 
+def run_file(path: Path, *arguments: str, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """
+    Run a file as a reader does, up to the call that opens the window or the page.
+
+    Args:
+        path (Path): The file.
+        *arguments (str): What stands behind it on the command line.
+        monkeypatch (pytest.MonkeyPatch): The fixture of the test.
+
+    Returns:
+        list[Any]: What the file opened: the options of a page, or the app of a terminal.
+    """
+    opened: list[Any] = []
+    # An earlier test may have started the application, which then takes no middleware
+    monkeypatch.setattr(nicegui_app, "middleware_stack", None)
+    monkeypatch.setattr("nicegui.ui.run", lambda *_, **options: opened.append(options))
+    monkeypatch.setattr(ChatApp, "run", lambda self: opened.append(self))
+    monkeypatch.setattr(sys, "argv", [str(path), *arguments])
+    if path.is_relative_to(SNIPPETS):
+        # Python adds the folder of a script, and run_path does not
+        monkeypatch.syspath_prepend(path.parent)
+        runpy.run_path(str(path), run_name="__main__")
+    else:
+        module = ".".join(path.relative_to(REPO).with_suffix("").parts)
+        runpy.run_module(module, run_name="__main__")
+    return opened
+
+
 def conversation(app: ChatApp) -> str:
     """
     Read the conversation on the screen of a chat.
@@ -74,12 +106,18 @@ def conversation(app: ChatApp) -> str:
 
 async def press(app: ChatApp, label: str) -> None:
     """
-    Press a button and wait for the agent.
+    Open a tab, or press a button and wait for the agent.
 
     Args:
         app (ChatApp): The running chat.
-        label (str): The text of the button.
+        label (str): The text of the tab or of the button.
     """
+    for tab in app.query(Tab):
+        if tab.label_text == label:
+            tab.post_message(Tab.Clicked(tab))
+            # The line below the tabs moves to the open one
+            await asyncio.sleep(0.6)
+            return
     started: list[Worker[Any]] = []
     run_worker = app.run_worker
 

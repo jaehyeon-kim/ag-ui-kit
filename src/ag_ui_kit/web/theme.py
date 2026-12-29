@@ -52,7 +52,8 @@ class Colors:
     border: str | None = None
     """The border of a card and the lines of a table."""
     control: str | None = None
-    """The border of a button, a list and a box."""
+    """The border of a list and of a box in a card. A button and the message box have it in a
+    lighter shade."""
     success: str | None = None
     """What went well, such as an approval."""
     warning: str | None = None
@@ -225,7 +226,7 @@ def chart_theme() -> dict[str, Any]:
         The theme. Its colours are CSS variables, which a chart drawn as SVG follows into
         dark mode.
     """
-    text = {"color": "var(--agk-muted)", "fontFamily": "inherit", "fontSize": 12}
+    text = {"color": "var(--agk-muted)", "fontFamily": "sans-serif", "fontSize": 12}
     line = {"lineStyle": {"color": "var(--agk-border)"}}
     axis = {
         "axisLabel": text,
@@ -255,6 +256,8 @@ def chart_theme() -> dict[str, Any]:
         "line": {"symbol": "circle", "symbolSize": 6, **still},
         # Without its own colour, ECharts draws a white line around each label
         "pie": {"label": {**text, "textBorderWidth": 0}, **still},
+        # No card draws one, but an application can
+        "sankey": {"label": {**text, "color": "var(--agk-text)", "textBorderWidth": 0}},
         "categoryAxis": axis,
         "valueAxis": {**axis, "axisLine": {"show": False}},
         "timeAxis": axis,

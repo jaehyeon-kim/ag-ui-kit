@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from ag_ui_kit.client.items import ApprovalItem, Item, ToolItem
+from ag_ui_kit.models import CustomWidget
 
 FunctionT = TypeVar("FunctionT", bound=Callable[..., Any])
 
@@ -16,6 +17,7 @@ class ComponentRegistry:
 
     As the `cards` of a chat, each function returns a `Card`, or None to show nothing. As the
     `components` of one channel, each function draws with the toolkit of that channel instead.
+    `widget` adds a function for a widget of your own there.
 
     Example:
         ```python
@@ -83,12 +85,30 @@ class ComponentRegistry:
         """
         return self._register("approval", tool)
 
+    def widget(self, widget: type[CustomWidget]) -> Callable[[FunctionT], FunctionT]:
+        """Register a function that draws a widget of your own, for one channel.
+
+        Args:
+            widget: The class of the widget.
+
+        Returns:
+            A decorator for a function of the widget. On the web it draws NiceGUI
+            elements at the current place, and in the terminal it returns a Textual
+            widget.
+
+        Raises:
+            TypeError: The class is not a `CustomWidget`.
+        """
+        if not issubclass(widget, CustomWidget):
+            raise TypeError(f"{widget.__name__} is not a subclass of CustomWidget")
+        return self._register("widget", str(widget.model_fields["type"].default))
+
     def find(self, kind: str, name: str) -> Callable[..., Any] | None:
         """Return the function for an item.
 
         Args:
-            kind: The `kind` of the item.
-            name: The `name` of the item.
+            kind: The `kind` of the item, or `widget`.
+            name: The `name` of the item, or the type of the widget.
 
         Returns:
             The function, or None when none is registered.

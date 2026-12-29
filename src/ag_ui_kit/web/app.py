@@ -27,6 +27,7 @@ from ag_ui_kit.client import (
     ComponentRegistry,
     ConversationStore,
     FrontendTool,
+    Media,
     NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
@@ -51,8 +52,10 @@ from ag_ui_kit.web.elements import (
     switch,
 )
 from ag_ui_kit.web.files import Files
+from ag_ui_kit.web.headers import ReferrerPolicy
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.inspector import InspectorPanel
+from ag_ui_kit.web.login import log_out, user_of_page
 from ag_ui_kit.web.pages import PageView
 from ag_ui_kit.web.theme import Theme, load_styles
 from ag_ui_kit.web.voice import Voice, VoiceControl
@@ -94,6 +97,7 @@ def run(
     commands: Iterable[Command] = (),
     a2ui: A2UI | None = None,
     apps: Apps | None = None,
+    media: Media | None = None,
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
@@ -150,6 +154,8 @@ def run(
             cannot.
         apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
             them apart. Without it, their text.
+        media: From which server the images of a map come. Without it, a map is a list of
+            its places.
         inspector: Whether to show a button that opens the events, the tools and the
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
@@ -164,7 +170,7 @@ def run(
     Raises:
         ValueError: `conversations` comes without `user`, and `host` is not this computer.
     """
-    if conversations is not None and user is None and not _is_this_computer(host):
+    if conversations is not None and user is None and not is_this_computer(host):
         raise ValueError(
             f"everybody who reaches {host} would see the same conversations. Give `user`, a "
             "function that returns the name of the user, or listen on 127.0.0.1"
@@ -187,6 +193,7 @@ def run(
         "commands": tuple(commands),
         "a2ui": a2ui,
         "apps": apps,
+        "media": media,
         "inspector": inspector,
     }
 
@@ -216,8 +223,17 @@ def run(
         ui.query(".nicegui-content").classes("p-0")
         with ui.element("div").classes(f"{look.classes()} agk-page") as place:
             place.style.update(look.variables())
-            _Chat(session, look, signs, parts or {}, voice, names_page=title is None)
+            _Chat(
+                session,
+                look,
+                signs,
+                parts or {},
+                voice,
+                names_page=title is None,
+                login_name=user_of_page(),
+            )
 
+    app.add_middleware(ReferrerPolicy)
     ui.run(
         page,
         host=host,
@@ -252,6 +268,7 @@ def chat(
     commands: Iterable[Command] = (),
     a2ui: A2UI | None = None,
     apps: Apps | None = None,
+    media: Media | None = None,
     inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
@@ -307,6 +324,8 @@ def chat(
             cannot.
         apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
             them apart. Without it, their text.
+        media: From which server the images of a map come. Without it, a map is a list of
+            its places.
         inspector: Whether to show a button that opens the events, the tools and the
             state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
@@ -351,6 +370,7 @@ def chat(
         commands=commands,
         a2ui=a2ui,
         apps=apps,
+        media=media,
         inspector=inspector,
     )
     if layout not in ("inline", "sidebar", "popup"):
@@ -377,6 +397,7 @@ class _Chat:
         *,
         on_close: Callable[[], None] | None = None,
         names_page: bool = False,
+        login_name: str | None = None,
     ) -> None:
         """Draw the chat at the current place of the page and follow the session."""
         self._session = session
@@ -397,6 +418,7 @@ class _Chat:
             tool_groups=session.tool_groups,
             on_edit=lambda item, text: self._do(session.edit(item.id, text)),
             draw_page=self._draw_page,
+            media=session.media,
         )
         self._delivery = Delivery(session, channel)
         self._title: ui.label | None = None
@@ -424,6 +446,8 @@ class _Chat:
                 if session.inspector is not None:
                     panel = InspectorPanel(session, session.inspector)
                     panel.draw_opener()
+                if login_name is not None:
+                    icon_button("sym_r_logout", f"Log out ({login_name})", log_out)
                 if on_close is not None:
                     icon_button("sym_r_close", self._labels.close_chat, on_close)
             with ui.column().classes("agk-welcome"):
@@ -569,7 +593,7 @@ class _Chat:
         """Draw the box and its button, which sends, or stops the agent while it works."""
         if self._session.attachments is not None:
             self._files = Files(self._session, on_change=self._show_buttons)
-        with ui.row().classes("agk-composer"):
+        with ui.row().classes("agk-composer") as self._composer:
             if self._files is not None:
                 self._files.draw_list()
                 self._files.draw_button(self._root)
@@ -588,7 +612,9 @@ class _Chat:
             self._send_button = icon_button(
                 "sym_r_arrow_upward", self._labels.send, self._send, look
             )
-            self._stop_button = icon_button("stop", self._labels.stop, self._stop, look)
+            self._stop_button = icon_button(
+                "stop", self._labels.stop, self._stop, f"{look} agk-stop"
+            )
             if self._session.find_commands("/"):
                 self._command_list = CommandList(self._session, self._box)
 
@@ -664,6 +690,7 @@ class _Chat:
         switch(self._status, "agk-hidden", on=status == "running")
         is_empty = status == "idle" and not self._session.items
         switch(self._root, "agk-empty", on=is_empty)
+        self._place_suggestions(below_box=is_empty)
         # A box that is switched off loses the cursor, and the user would click it each time
         locked = status == "waiting"
         self._box.props(
@@ -689,6 +716,16 @@ class _Chat:
                     text, color=None, on_click=lambda text=text: self._ask(text)
                 )
                 button.props("no-caps unelevated").classes("agk-button agk-suggestion")
+
+    def _place_suggestions(self, *, below_box: bool) -> None:
+        """Offer the suggestions below the box of an empty chat, and above it later."""
+        slot = self._composer.parent_slot
+        assert slot is not None
+        order = slot.children
+        if (order.index(self._suggestions) > order.index(self._composer)) != below_box:
+            # Moved on the page and not only by a style, so that the Tab key follows the eye
+            target = order.index(self._composer) if below_box else 0
+            self._suggestions.move(target_index=target)
 
     def _put_into_box(
         self,
@@ -816,8 +853,15 @@ async def _name_of(user: Callable[[], Any] | None) -> str | None:
     return str(name) if name else None
 
 
-def _is_this_computer(host: str) -> bool:
-    """Tell whether only programs on this computer reach an address."""
+def is_this_computer(host: str) -> bool:
+    """Tell whether only programs on this computer reach an address.
+
+    Args:
+        host: The address that a server listens on.
+
+    Returns:
+        Whether it is one of this computer only.
+    """
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:

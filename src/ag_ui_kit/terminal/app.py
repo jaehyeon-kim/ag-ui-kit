@@ -13,7 +13,7 @@ from textual.containers import HorizontalGroup, VerticalGroup
 from textual.theme import Theme
 from textual.timer import Timer
 from textual.widget import Widget
-from textual.widgets import Button, Select, Static
+from textual.widgets import Button, Static
 
 from ag_ui_kit.channels import Delivery
 from ag_ui_kit.client import (
@@ -26,6 +26,7 @@ from ag_ui_kit.client import (
     Command,
     ConversationStore,
     FrontendTool,
+    Media,
     NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
@@ -48,9 +49,9 @@ from ag_ui_kit.terminal.box import (
     WaitingLine,
 )
 from ag_ui_kit.terminal.cards import (
-    CardBoxes,
     CardButton,
-    CardSelect,
+    CardControl,
+    check_card,
     forget_passwords,
 )
 from ag_ui_kit.terminal.channel import (
@@ -63,6 +64,7 @@ from ag_ui_kit.terminal.channel import (
 )
 from ag_ui_kit.terminal.inspector import InspectorScreen
 from ag_ui_kit.terminal.lists import AgentScreen, HistoryScreen, KeyLine
+from ag_ui_kit.terminal.pictures import prepare
 from ag_ui_kit.terminal.text import content, plain
 from ag_ui_kit.terminal.theme import first_theme, next_theme, themes_of
 
@@ -129,6 +131,7 @@ class ChatApp(App[None]):
         commands: Iterable[Command] = (),
         a2ui: A2UI | None = None,
         apps: Apps | None = None,
+        media: Media | None = None,
         inspector: bool = False,
         theme: Theme | Sequence[Theme] | None = None,
         parts: Parts | None = None,
@@ -173,6 +176,8 @@ class ChatApp(App[None]):
                 it, it cannot.
             apps (Apps | None): Allows pages of the agent, which are MCP Apps or HTML. The terminal
                 shows their text and never opens them.
+            media (Media | None): From which servers the terminal draws pictures, where it
+                can. Without it, it shows their title and address.
             inspector (bool): Whether F12 opens the events, the tools and the state of the
                 agent. Leave it out where others use the chat.
             theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
@@ -226,6 +231,7 @@ class ChatApp(App[None]):
             commands=commands,
             a2ui=a2ui,
             apps=apps,
+            media=media,
             inspector=inspector,
         )
         self.labels = self.session.labels
@@ -261,6 +267,19 @@ class ChatApp(App[None]):
         # While a question waits, nothing else has the focus and takes them
         for key, way in (("pageup", "up"), ("pagedown", "down")):
             self._bindings.bind(key, f"scroll_chat('{way}')", show=False)
+
+    async def run_async(self, *, headless: bool = False, **options: Any) -> None:
+        """
+        Run the chat until the user leaves it.
+
+        Args:
+            headless (bool): Whether to run without a terminal.
+            **options (Any): The other options of a Textual app.
+        """
+        if not headless:
+            # Textual reads all that the terminal says once it runs, also this answer
+            prepare()
+        await super().run_async(headless=headless, **options)
 
     def compose(self) -> ComposeResult:
         """
@@ -534,8 +553,11 @@ class ChatApp(App[None]):
         elif isinstance(event.button, RetryButton):
             self.action_retry()
         elif isinstance(event.button, CardButton):
+            view = event.button.query_ancestor(ItemView)
+            if event.button.checks and not check_card(view):
+                return
             interaction = self.channel.decode_interaction(event)
-            self._do(self._press(interaction, event.button.query_ancestor(ItemView)))
+            self._do(self._press(interaction, view))
 
     async def _press(self, interaction: Interaction, card: ItemView) -> None:
         # The click takes the passwords, and the card may stay as it is. After a refused
@@ -545,37 +567,12 @@ class ChatApp(App[None]):
             forget_passwords(card)
         await self.session.interact(interaction)
 
-    @on(Select.Changed)
-    def _choose(self, event: Select.Changed) -> None:
-        # Without a button in the card, a choice is the whole answer
-        select = event.select
-        if not isinstance(select, CardSelect) or event.value in (
-            Select.NULL,
-            select.sent,
-        ):
-            return
-        if select.query_ancestor(ItemView).query(CardButton):
-            return
+    @on(CardControl.Given)
+    def _give(self, event: CardControl.Given) -> None:
+        # Without a button in the card, a choice is the whole answer. The session refuses one
+        # that comes at the wrong time, and the box then shows what the agent knows.
         interaction = self.channel.decode_interaction(event)
-        if self.session.status == "idle":
-            select.sent = str(event.value)
-        else:
-            # The session refuses it, so the list shows the choice that the agent knows
-            with select.prevent(Select.Changed):
-                select.value = Select.NULL if select.sent is None else select.sent
-        self._do(self.session.interact(interaction))
-
-    @on(CardBoxes.Changed)
-    def _tick(self, event: CardBoxes.Changed) -> None:
-        # As with a list, each change is an answer when the card has no button
-        boxes = event.boxes
-        if boxes.query_ancestor(ItemView).query(CardButton):
-            return
-        interaction = self.channel.decode_interaction(event)
-        if self.session.status == "idle":
-            boxes.sent = boxes.chosen
-        else:
-            boxes.choose(boxes.sent)
+        event.box.settle(is_taken=self.session.status == "idle")
         self._do(self.session.interact(interaction))
 
     def ask(self, text: str) -> None:
@@ -738,6 +735,7 @@ def run(
     commands: Iterable[Command] = (),
     a2ui: A2UI | None = None,
     apps: Apps | None = None,
+    media: Media | None = None,
     inspector: bool = False,
     theme: Theme | Sequence[Theme] | None = None,
     parts: Parts | None = None,
@@ -781,6 +779,8 @@ def run(
             it, it cannot.
         apps (Apps | None): Allows pages of the agent, which are MCP Apps or HTML. The terminal
             shows their text and never opens them.
+        media (Media | None): From which servers the terminal draws pictures, where it
+            can. Without it, it shows their title and address.
         inspector (bool): Whether F12 opens the events, the tools and the state of the
             agent. Leave it out where others use the chat.
         theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
@@ -815,6 +815,7 @@ def run(
         commands=commands,
         a2ui=a2ui,
         apps=apps,
+        media=media,
         inspector=inspector,
         theme=theme,
         parts=parts,
