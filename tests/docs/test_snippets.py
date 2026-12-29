@@ -328,7 +328,7 @@ def test_how_it_works():
 def test_the_tests_of_the_guide_pass():
     path = "docs/snippets/test-an-interface/test_orders.py"
     output = _run(sys.executable, "-m", "pytest", path, "-q", "-p", "no:cacheprovider")
-    assert "2 passed" in output
+    assert "3 passed" in output
 
 
 @pytest.mark.parametrize(

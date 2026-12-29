@@ -1,14 +1,17 @@
-"""Tests the orders table and the approval without a model or a screen."""
+"""Tests the orders table, the approval and a form without a model or a screen."""
 
 from ag_ui_kit import (
+    Button,
     Card,
     ChatSession,
     ComponentRegistry,
+    DateInput,
     Interaction,
     ScriptedAgent,
     Table,
 )
 from ag_ui_kit.client.scripted import ask_approval, call_tool, say
+from ag_ui_kit.terminal import ChatApp
 
 cards = ComponentRegistry()
 
@@ -51,3 +54,36 @@ async def test_deny_reaches_the_agent():
 
 
 # --8<-- [end:approval]
+# --8<-- [start:form]
+@cards.tool("plan_form")
+def plan_form(result):
+    """Ask for the day of the next shift."""
+    return Card(
+        widgets=[
+            DateInput(id="day", label="Day", required=True),
+            Button(id="plan", label="Plan"),
+            Button(id="cancel", label="Cancel", checks=False),
+        ]
+    )
+
+
+async def test_only_cancel_works_without_a_day():
+    """The chat keeps the click on Plan back, so the agent gets no run."""
+    agent = ScriptedAgent([call_tool("plan_form", result="shown"), say("OK.")])
+    app = ChatApp(agent, cards=cards)
+
+    async with app.run_test() as pilot:
+        await app.session.send("Plan the next shift.")
+        await pilot.pause()
+        buttons = {str(button.label): button for button in app.query("CardButton")}
+
+        buttons["Plan"].press()
+        await pilot.pause()
+        assert len(agent.inputs) == 1
+
+        buttons["Cancel"].press()
+        await pilot.pause()
+        assert agent.inputs[1].messages[-1].content == "Cancel"
+
+
+# --8<-- [end:form]

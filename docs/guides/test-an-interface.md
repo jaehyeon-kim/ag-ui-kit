@@ -1,6 +1,6 @@
 # Test an Interface
 
-A language model answers in other words each time and costs money, so a test should not call one. This guide tests the cards and the approval of the Shop Assistant with a scripted agent. It builds on [Cards and Widgets](cards-and-widgets.md) and [Approvals](approvals.md).
+A language model answers in other words each time and costs money, so a test should not call one. This guide tests a card, an approval and a form of a shop with a scripted agent. It builds on [Cards and Widgets](cards-and-widgets.md) and [Approvals](approvals.md).
 
 ## Test a Card
 
@@ -43,6 +43,44 @@ async def test_deny_reaches_the_agent():
 ```
 
 The buttons have the ids `approve` and `deny`.
+
+## Test a Form
+
+The chat checks the boxes of a card before it takes a click, so a `ChatSession` alone does not test that. Press the buttons in a `ChatApp` of `ag_ui_kit.terminal`, the chat of the terminal, which `run_test` starts without a screen. The chat on the web follows the same rules:
+
+```python title="docs/snippets/test-an-interface/test_orders.py:form"
+@cards.tool("plan_form")
+def plan_form(result):
+    """Ask for the day of the next shift."""
+    return Card(
+        widgets=[
+            DateInput(id="day", label="Day", required=True),
+            Button(id="plan", label="Plan"),
+            Button(id="cancel", label="Cancel", checks=False),
+        ]
+    )
+
+
+async def test_only_cancel_works_without_a_day():
+    """The chat keeps the click on Plan back, so the agent gets no run."""
+    agent = ScriptedAgent([call_tool("plan_form", result="shown"), say("OK.")])
+    app = ChatApp(agent, cards=cards)
+
+    async with app.run_test() as pilot:
+        await app.session.send("Plan the next shift.")
+        await pilot.pause()
+        buttons = {str(button.label): button for button in app.query("CardButton")}
+
+        buttons["Plan"].press()
+        await pilot.pause()
+        assert len(agent.inputs) == 1
+
+        buttons["Cancel"].press()
+        await pilot.pause()
+        assert agent.inputs[1].messages[-1].content == "Cancel"
+```
+
+The function of a button in `actions` runs only after the check, so the function needs no check of its own.
 
 ## Test the Agent Too
 
@@ -94,12 +132,12 @@ curl --no-buffer http://127.0.0.1:8000/ \
 
 ## Runnable Example
 
-[`docs/snippets/test-an-interface/test_orders.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/test-an-interface/test_orders.py) holds both tests. They need pytest with pytest-asyncio:
+[`docs/snippets/test-an-interface/test_orders.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/test-an-interface/test_orders.py) holds the three tests. They need pytest with pytest-asyncio:
 
 ```bash
 uv run --all-extras pytest docs/snippets/test-an-interface/test_orders.py -q
 ```
 
 ```text
-2 passed
+3 passed
 ```

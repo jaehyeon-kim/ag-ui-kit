@@ -15,6 +15,8 @@ A test calls no language model, because a model answers in other words each time
 
 An answered approval and a front-end tool start a run of their own, so the script has an entry for it. `agent.inputs` holds what each run received. The buttons of an approval have the ids `approve` and `deny`.
 
+The chat checks the boxes of a card before it takes a click. `session.interact` does not, so the last test presses the buttons in a `ChatApp` without a screen. It needs the extra `terminal`, also when the chat runs on the web.
+
 To see the interface with the same script, pass the agent in place of an address: `web.run(agent, cards=cards)`. With `repeat=True` the script starts again after its last entry.
 
 ## Steps of a Script
