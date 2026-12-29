@@ -1,6 +1,6 @@
 # ag-ui-kit
 
-> Put any AG-UI agent in a browser page or a terminal, in Python.
+> Chat interfaces for AI agents in Python, on the web and in the terminal.
 
 ## Home
 
@@ -22,6 +22,9 @@
 - [Shared State](https://jaehyeon.me/ag-ui-kit/latest/guides/shared-state/index.md)
 - [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/index.md)
 - [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/index.md)
+- [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md)
+- [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/index.md)
+- [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md)
 - [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/index.md)
 - [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/index.md)
 - [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/index.md)
