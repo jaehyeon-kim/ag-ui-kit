@@ -516,7 +516,7 @@ class _Slider(CardControl):
             return
         number += slider.step if event.key == "up" else -slider.step
         number = min(max(number, slider.min), slider.max)
-        field.value = as_shown(int(number) if number.is_integer() else number)
+        field.value = as_shown(int(number) if float(number).is_integer() else number)
 
     @on(Input.Submitted)
     def _finish(self, event: Input.Submitted) -> None:
