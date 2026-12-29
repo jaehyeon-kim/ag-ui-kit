@@ -1,0 +1,5094 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jaehyeon.me/ag-ui-kit/latest/a2ui/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "title": "Widgets of ag-ui-kit",
+  "description": "The widgets that ag-ui-kit draws on the web and in the terminal.",
+  "catalogId": "https://jaehyeon.me/ag-ui-kit/latest/a2ui/v1/catalog.json",
+  "instructions": "`components` is a flat list. Each entry has a unique `id`, a `component` with its type, and the\nfields of the type beside them. One entry has the id \"root\" and is a Card, such as\n{\"id\": \"root\", \"component\": \"Card\", \"widgets\": [\"title\", \"sales\"]}. A field of `ids` is a list\nof the ids of other entries, and each entry stands in one place only. Columns, Tabs and\nCollapsible may hold another one of the three, and that one may not hold a third.\n\nA click on a Button starts your next run with a message \"A2UI user action:\" and its event, whose\n`context` holds the answer of every box of the card under the id of the box. A card with boxes\nneeds a Button. {\"@path\": \"/name\"} in place of a value reads it from `data`.",
+  "components": {
+    "Card": {
+      "type": "object",
+      "description": "The card, which stands at the top.",
+      "allowedParents": [
+        "Surface"
+      ],
+      "allowedChildren": [
+        "Text",
+        "Markdown",
+        "Header",
+        "Section",
+        "Fields",
+        "Alert",
+        "Badges",
+        "Code",
+        "BarChart",
+        "LineChart",
+        "PieChart",
+        "ScatterChart",
+        "RadarChart",
+        "GaugeChart",
+        "HeatmapChart",
+        "Table",
+        "Metrics",
+        "Progress",
+        "Tasks",
+        "Timeline",
+        "Tree",
+        "Diagram",
+        "Divider",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions",
+        "Button",
+        "Select",
+        "Input",
+        "NumberInput",
+        "DateInput",
+        "TimeInput",
+        "PasswordInput",
+        "TagsInput",
+        "Checkbox",
+        "Slider",
+        "Rating",
+        "Image",
+        "Gallery",
+        "Video",
+        "Audio",
+        "Links",
+        "Map"
+      ],
+      "properties": {
+        "component": {
+          "const": "Card"
+        },
+        "widgets": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/ChildList",
+          "description": "The widgets, from top to bottom"
+        }
+      },
+      "required": [
+        "component",
+        "widgets"
+      ]
+    },
+    "Text": {
+      "type": "object",
+      "description": "A line or a paragraph of plain text.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Text"
+        },
+        "text": {
+          "description": "The text, shown exactly as written",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "style": {
+          "description": "Colour of the text by its meaning",
+          "default": "normal",
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "muted",
+                "info",
+                "success",
+                "warning",
+                "danger"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "text"
+      ]
+    },
+    "Markdown": {
+      "type": "object",
+      "description": "Text with Markdown formatting, such as lists, links, code and formulas.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Markdown"
+        },
+        "text": {
+          "description": "The Markdown source; HTML in it is not run. A formula in LaTeX stands between dollar signs, such as $\\frac{a}{b}$",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "text"
+      ]
+    },
+    "Header": {
+      "type": "object",
+      "description": "The title of a card, with an optional line below it.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Header"
+        },
+        "text": {
+          "description": "The title",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "subtitle": {
+          "description": "A smaller line below the title",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "text"
+      ]
+    },
+    "Section": {
+      "type": "object",
+      "description": "A titled paragraph inside a card.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Section"
+        },
+        "title": {
+          "description": "Title of the section",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "Plain text of the section, below its title",
+          "default": "",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title"
+      ]
+    },
+    "Fields": {
+      "type": "object",
+      "description": "Labels with their values, such as the details of one order.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Fields"
+        },
+        "fields": {
+          "description": "The labels and values, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Field"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "fields"
+      ]
+    },
+    "Alert": {
+      "type": "object",
+      "description": "A message that stands out, such as a warning before a step that cannot be undone.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Alert"
+        },
+        "title": {
+          "description": "The message in a few words",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "Plain text below the title",
+          "default": "",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "style": {
+          "description": "Colour and sign of the message by its meaning",
+          "default": "info",
+          "anyOf": [
+            {
+              "enum": [
+                "info",
+                "success",
+                "warning",
+                "danger"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "title"
+      ]
+    },
+    "Badges": {
+      "type": "object",
+      "description": "Short words side by side, such as the states or the tags of an order.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Badges"
+        },
+        "items": {
+          "description": "The badges, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Badge"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
+    },
+    "Code": {
+      "type": "object",
+      "description": "Code, a file or the changes of one, with the colours of its language.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Code"
+        },
+        "text": {
+          "description": "The code, shown exactly as written",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "language": {
+          "description": "Language of the code, such as python, or diff for lines that start with + and -",
+          "default": "",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "title": {
+          "description": "A line above the code, such as the name of the file",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "text"
+      ]
+    },
+    "BarChart": {
+      "type": "object",
+      "description": "Numbers as bars, to compare a few things with each other.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "BarChart"
+        },
+        "title": {
+          "description": "A line above the chart",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the numbers, such as min",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the chart shows, for a screen reader and as a line below the chart in the terminal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "labels": {
+          "description": "Names of the points, from left to right",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "series": {
+          "description": "The rows of numbers, each with one value for each label",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Series"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "stacked": {
+          "description": "Whether the series stand on top of each other, for the sum of them",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "horizontal": {
+          "description": "Whether the bars go from left to right, which leaves room for long labels. The bars of a terminal always do",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "labels",
+        "series"
+      ]
+    },
+    "LineChart": {
+      "type": "object",
+      "description": "Numbers as lines, to show how they change.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "LineChart"
+        },
+        "title": {
+          "description": "A line above the chart",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the numbers, such as min",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the chart shows, for a screen reader and as a line below the chart in the terminal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "labels": {
+          "description": "Names of the points, from left to right",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "series": {
+          "description": "The rows of numbers, each with one value for each label",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Series"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "stacked": {
+          "description": "Whether the series stand on top of each other, for the sum of them",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "area": {
+          "description": "Whether the area below each line is filled",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "labels",
+        "series"
+      ]
+    },
+    "PieChart": {
+      "type": "object",
+      "description": "The parts of a whole, each with its share.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "PieChart"
+        },
+        "title": {
+          "description": "A line above the chart",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the numbers, such as min",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the chart shows, for a screen reader and as a line below the chart in the terminal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "labels": {
+          "description": "Names of the parts, in order",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "values": {
+          "description": "One number for each label. None leaves the part out",
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "ring": {
+          "description": "Whether the middle of the pie is empty. A terminal shows bars",
+          "default": true,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "labels",
+        "values"
+      ]
+    },
+    "ScatterChart": {
+      "type": "object",
+      "description": "Points with two numbers each, to show whether one depends on the other.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "ScatterChart"
+        },
+        "title": {
+          "description": "A line above the chart",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the numbers, such as min",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the chart shows, for a screen reader and as a line below the chart in the terminal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "series": {
+          "description": "The points, one list for each kind",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PointSeries"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "x_label": {
+          "description": "What the numbers from left to right are",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "y_label": {
+          "description": "What the numbers from bottom to top are, which `unit` belongs to",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "series"
+      ]
+    },
+    "RadarChart": {
+      "type": "object",
+      "description": "A few things compared by several numbers, each on an axis of its own.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "RadarChart"
+        },
+        "title": {
+          "description": "A line above the chart",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the numbers, such as min",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the chart shows, for a screen reader and as a line below the chart in the terminal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "labels": {
+          "description": "Names of the points, from left to right",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "series": {
+          "description": "The rows of numbers, each with one value for each label",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Series"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "Number at the end of every axis. Without it, the largest value",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "labels",
+        "series"
+      ]
+    },
+    "GaugeChart": {
+      "type": "object",
+      "description": "One number between two ends, such as how full a warehouse is.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "GaugeChart"
+        },
+        "title": {
+          "description": "A line above the chart",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the numbers, such as min",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the chart shows, for a screen reader and as a line below the chart in the terminal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "The number. None shows an empty gauge",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "min": {
+          "description": "Number at the start",
+          "default": 0,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "Number at the end",
+          "default": 100,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "label": {
+          "description": "What the number is, below it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "limits": {
+          "description": "Values from which on the colour changes, from the lowest up",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Limit"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "value"
+      ]
+    },
+    "HeatmapChart": {
+      "type": "object",
+      "description": "A grid whose cells are darker the higher their number is.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "HeatmapChart"
+        },
+        "title": {
+          "description": "A line above the chart",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the numbers, such as min",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the chart shows, for a screen reader and as a line below the chart in the terminal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "columns": {
+          "description": "Names of the columns, from left to right",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "rows": {
+          "description": "Names of the rows, from top to bottom",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "values": {
+          "description": "One list for each row, with one number for each column. None is an empty cell",
+          "anyOf": [
+            {
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "columns",
+        "rows",
+        "values"
+      ]
+    },
+    "Table": {
+      "type": "object",
+      "description": "Rows of values under named columns.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Table"
+        },
+        "columns": {
+          "description": "Names of the columns, in order",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "rows": {
+          "description": "The rows, each with one value for each column",
+          "anyOf": [
+            {
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "caption": {
+          "description": "A line that says what the table holds",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "badges": {
+          "description": "Texts of cells to show as a badge, such as a status, each with the meaning of its colour: muted, info, success, warning or danger",
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "enum": [
+                  "muted",
+                  "info",
+                  "success",
+                  "warning",
+                  "danger"
+                ],
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "page_size": {
+          "description": "How many rows to show at once, with buttons for the other pages. Without it, all of them",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "columns",
+        "rows"
+      ]
+    },
+    "Metrics": {
+      "type": "object",
+      "description": "A few figures side by side, each with its change.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Metrics"
+        },
+        "items": {
+          "description": "The figures, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Metric"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
+    },
+    "Progress": {
+      "type": "object",
+      "description": "How far one piece of work has come.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Progress"
+        },
+        "label": {
+          "description": "What the work is",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "How much of it is done",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "ge": 0
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "How much there is to do",
+          "default": 100,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "gt": 0
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What stands beside the label. Without it, the share in percent",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "style": {
+          "description": "Colour of the bar by its meaning",
+          "default": "normal",
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "muted",
+                "info",
+                "success",
+                "warning",
+                "danger"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "value"
+      ]
+    },
+    "Tasks": {
+      "type": "object",
+      "description": "The steps of a piece of work, each with its status.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Tasks"
+        },
+        "items": {
+          "description": "The steps, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Task"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
+    },
+    "Timeline": {
+      "type": "object",
+      "description": "What happened one after the other, such as the way of an order.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Timeline"
+        },
+        "events": {
+          "description": "The events, with the first one at the top",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TimelineEvent"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "events"
+      ]
+    },
+    "Tree": {
+      "type": "object",
+      "description": "Entries with others below them, such as folders, that open and close.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Tree"
+        },
+        "nodes": {
+          "description": "The entries at the top, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TreeNode"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "nodes"
+      ]
+    },
+    "Diagram": {
+      "type": "object",
+      "description": "Boxes with arrows between them, such as the steps of a process.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Diagram"
+        },
+        "nodes": {
+          "description": "The boxes",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DiagramNode"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "edges": {
+          "description": "The arrows between the boxes",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DiagramEdge"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "direction": {
+          "description": "Where the arrows lead",
+          "default": "right",
+          "anyOf": [
+            {
+              "enum": [
+                "right",
+                "down"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "nodes"
+      ]
+    },
+    "Divider": {
+      "type": "object",
+      "description": "A line between two parts of a card.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Divider"
+        }
+      },
+      "required": [
+        "component"
+      ]
+    },
+    "Columns": {
+      "type": "object",
+      "description": "Widgets side by side, which stand below each other where there is no room.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [
+        "Text",
+        "Markdown",
+        "Header",
+        "Section",
+        "Fields",
+        "Alert",
+        "Badges",
+        "Code",
+        "BarChart",
+        "LineChart",
+        "PieChart",
+        "ScatterChart",
+        "RadarChart",
+        "GaugeChart",
+        "HeatmapChart",
+        "Table",
+        "Metrics",
+        "Progress",
+        "Tasks",
+        "Timeline",
+        "Tree",
+        "Diagram",
+        "Divider",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions",
+        "Button",
+        "Select",
+        "Input",
+        "NumberInput",
+        "DateInput",
+        "TimeInput",
+        "PasswordInput",
+        "TagsInput",
+        "Checkbox",
+        "Slider",
+        "Rating",
+        "Image",
+        "Gallery",
+        "Video",
+        "Audio",
+        "Links",
+        "Map"
+      ],
+      "properties": {
+        "component": {
+          "const": "Columns"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/ChildList"
+          },
+          "description": "The widgets of each column, from left to right"
+        },
+        "widths": {
+          "description": "Share of the width for each column, such as 1 and 2. Without it, all are equal",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "columns"
+      ]
+    },
+    "Tabs": {
+      "type": "object",
+      "description": "Parts of a card of which the user sees one at a time.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [
+        "Text",
+        "Markdown",
+        "Header",
+        "Section",
+        "Fields",
+        "Alert",
+        "Badges",
+        "Code",
+        "BarChart",
+        "LineChart",
+        "PieChart",
+        "ScatterChart",
+        "RadarChart",
+        "GaugeChart",
+        "HeatmapChart",
+        "Table",
+        "Metrics",
+        "Progress",
+        "Tasks",
+        "Timeline",
+        "Tree",
+        "Diagram",
+        "Divider",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions",
+        "Button",
+        "Select",
+        "Input",
+        "NumberInput",
+        "DateInput",
+        "TimeInput",
+        "PasswordInput",
+        "TagsInput",
+        "Checkbox",
+        "Slider",
+        "Rating",
+        "Image",
+        "Gallery",
+        "Video",
+        "Audio",
+        "Links",
+        "Map"
+      ],
+      "properties": {
+        "component": {
+          "const": "Tabs"
+        },
+        "tabs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+              },
+              "widgets": {
+                "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/ChildList"
+              }
+            },
+            "required": [
+              "label",
+              "widgets"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The tabs, of which the first is open at first"
+        }
+      },
+      "required": [
+        "component",
+        "tabs"
+      ]
+    },
+    "Collapsible": {
+      "type": "object",
+      "description": "A part of a card that the user opens and closes.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [
+        "Text",
+        "Markdown",
+        "Header",
+        "Section",
+        "Fields",
+        "Alert",
+        "Badges",
+        "Code",
+        "BarChart",
+        "LineChart",
+        "PieChart",
+        "ScatterChart",
+        "RadarChart",
+        "GaugeChart",
+        "HeatmapChart",
+        "Table",
+        "Metrics",
+        "Progress",
+        "Tasks",
+        "Timeline",
+        "Tree",
+        "Diagram",
+        "Divider",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions",
+        "Button",
+        "Select",
+        "Input",
+        "NumberInput",
+        "DateInput",
+        "TimeInput",
+        "PasswordInput",
+        "TagsInput",
+        "Checkbox",
+        "Slider",
+        "Rating",
+        "Image",
+        "Gallery",
+        "Video",
+        "Audio",
+        "Links",
+        "Map"
+      ],
+      "properties": {
+        "component": {
+          "const": "Collapsible"
+        },
+        "widgets": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/ChildList",
+          "description": "The widgets of the part, from top to bottom"
+        },
+        "title": {
+          "description": "The line that opens and closes the part",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "open": {
+          "description": "Whether the part is open at first",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "widgets",
+        "title"
+      ]
+    },
+    "Actions": {
+      "type": "object",
+      "description": "Buttons, lists and boxes side by side.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [
+        "Button",
+        "Select",
+        "Input",
+        "NumberInput",
+        "DateInput",
+        "TimeInput",
+        "PasswordInput",
+        "TagsInput",
+        "Checkbox",
+        "Slider",
+        "Rating"
+      ],
+      "properties": {
+        "component": {
+          "const": "Actions"
+        },
+        "items": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/ChildList",
+          "description": "The buttons, lists and boxes, in order"
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
+    },
+    "Button": {
+      "type": "object",
+      "description": "A button that starts an action.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Button"
+        },
+        "label": {
+          "description": "Text on the button",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "style": {
+          "description": "Weight of the button",
+          "default": "default",
+          "anyOf": [
+            {
+              "enum": [
+                "default",
+                "primary",
+                "danger"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "checks": {
+          "description": "Whether a click sends nothing while a box of the card lacks its answer or has a wrong one. Turn it off for a button such as Cancel",
+          "default": true,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "action": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "What a click tells the agent. Without it, the event has the id of the button as its name"
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "Select": {
+      "type": "object",
+      "description": "A list from which the user picks one option, or several.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Select"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "options": {
+          "description": "The options, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Option"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Value of the option picked at first, or a list of values with `multiple`",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "multiple": {
+          "description": "Whether the user may pick several options, or none. The answer is then a list of values",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "look": {
+          "description": "Whether the options stand in a menu that opens, or in a list below each other. Without it, a menu for one option and a list for several",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "enum": [
+                    "menu",
+                    "list"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "search": {
+          "description": "Whether the user can type to find an option, for a long list",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label",
+        "options"
+      ]
+    },
+    "Input": {
+      "type": "object",
+      "description": "A box in which the user types text.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Input"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Text in the box at first",
+          "default": "",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "placeholder": {
+          "description": "Grey text shown while the box is empty",
+          "default": "",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "multiline": {
+          "description": "Whether the box takes several lines",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "NumberInput": {
+      "type": "object",
+      "description": "A box that takes a number.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "NumberInput"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Number in the box at first",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "min": {
+          "description": "The lowest number the box takes",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "The highest number the box takes",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "step": {
+          "description": "Distance between two numbers that the box takes, such as 0.5, counted from `min` or 0. Without it, any number",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "gt": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the number, such as kg",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "DateInput": {
+      "type": "object",
+      "description": "A box that takes a date, or a date with its time.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "DateInput"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Date in the box at first, such as 2026-12-30, or 2026-12-30T14:30 with `time`. With `range`, a list of the first and the last one",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "time": {
+          "description": "Whether the box takes the time of the day too",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "min": {
+          "description": "The earliest date, in the form of `value`",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "The latest date, in the form of `value`",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "range": {
+          "description": "Whether the user gives a first and a last date. The answer is then a list of both",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "TimeInput": {
+      "type": "object",
+      "description": "A box that takes a time of the day.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "TimeInput"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Time in the box at first, such as 14:30",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "min": {
+          "description": "The earliest time, such as 08:00",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "The latest time, such as 18:00",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "PasswordInput": {
+      "type": "object",
+      "description": "A box whose text is hidden.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "PasswordInput"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "placeholder": {
+          "description": "Grey text shown while the box is empty",
+          "default": "",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "TagsInput": {
+      "type": "object",
+      "description": "A box that takes several words, such as the tags of an order.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "TagsInput"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "The words in the box at first",
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "placeholder": {
+          "description": "Grey text shown while the box is empty",
+          "default": "",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "Checkbox": {
+      "type": "object",
+      "description": "One box to tick, such as a consent, or a switch.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Checkbox"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "text": {
+          "description": "What the user agrees to, below the label",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Whether the box is ticked at first",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "look": {
+          "description": "Whether it is drawn as a box or as a switch",
+          "default": "box",
+          "anyOf": [
+            {
+              "enum": [
+                "box",
+                "switch"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "Slider": {
+      "type": "object",
+      "description": "A number, or a range of numbers, that the user sets by moving a handle.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Slider"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "min": {
+          "description": "Number at the start",
+          "default": 0,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "Number at the end",
+          "default": 100,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "step": {
+          "description": "Distance between two numbers, such as 0.5",
+          "default": 1,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "gt": 0
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Number at first, or a list of the first and the last one with `range`. Without it, there is no answer until the user moves the handle",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "unit": {
+          "description": "Unit of the number, such as kg",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "range": {
+          "description": "Whether the user sets a start and an end. The answer is then a list of both",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "Rating": {
+      "type": "object",
+      "description": "A row of stars that the user gives.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible",
+        "Actions"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Rating"
+        },
+        "label": {
+          "description": "Label of the box",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "help": {
+          "description": "A smaller line below the box that explains it",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "required": {
+          "description": "Whether a button sends nothing while the box has no answer",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "max": {
+          "description": "The number of stars",
+          "default": 5,
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "value": {
+          "description": "Stars given at first",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "label"
+      ]
+    },
+    "Image": {
+      "type": "object",
+      "description": "A picture from the web, or one held in the card itself.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Image"
+        },
+        "url": {
+          "description": "Address that starts with https:// or http://, or a data:image/ address with a PNG, JPEG, GIF or WebP picture in base64",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "alt": {
+          "description": "What the picture shows, for a channel or a reader that cannot see it",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "caption": {
+          "description": "A line below the picture",
+          "default": null,
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "url",
+        "alt"
+      ]
+    },
+    "Gallery": {
+      "type": "object",
+      "description": "Several pictures in a row, each of which opens large.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Gallery"
+        },
+        "images": {
+          "description": "The pictures, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Picture"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "images"
+      ]
+    },
+    "Video": {
+      "type": "object",
+      "description": "A video from the web, which loads when the user starts it.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Video"
+        },
+        "url": {
+          "description": "Address of the file that starts with https:// or http://",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "title": {
+          "description": "What the video shows, above it",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "url",
+        "title"
+      ]
+    },
+    "Audio": {
+      "type": "object",
+      "description": "A sound from the web, which loads when the user starts it.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Audio"
+        },
+        "url": {
+          "description": "Address of the file that starts with https:// or http://",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "title": {
+          "description": "What the sound is, above it",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "url",
+        "title"
+      ]
+    },
+    "Links": {
+      "type": "object",
+      "description": "Links to pages, such as the sources of an answer.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Links"
+        },
+        "items": {
+          "description": "The links, in order",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Link"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "numbered": {
+          "description": "Whether each link has its number, as the sources of an answer do",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "items"
+      ]
+    },
+    "Map": {
+      "type": "object",
+      "description": "Places on a map, or as a list where the application names no server for maps.",
+      "allowedParents": [
+        "Card",
+        "Columns",
+        "Tabs",
+        "Collapsible"
+      ],
+      "allowedChildren": [],
+      "properties": {
+        "component": {
+          "const": "Map"
+        },
+        "places": {
+          "description": "The places",
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Place"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        },
+        "route": {
+          "description": "Whether a line joins the places in their order, which are then numbered",
+          "default": false,
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding"
+            },
+            {
+              "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/FunctionCall"
+            }
+          ]
+        }
+      },
+      "required": [
+        "component",
+        "places"
+      ]
+    }
+  },
+  "functions": {},
+  "$defs": {
+    "Field": {
+      "additionalProperties": false,
+      "description": "One label with its value, as a `Fields` widget holds them.",
+      "properties": {
+        "label": {
+          "description": "Name of the value",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "description": "The value as text",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "Field",
+      "type": "object"
+    },
+    "Badge": {
+      "additionalProperties": false,
+      "description": "One short word of a `Badges` widget.",
+      "properties": {
+        "text": {
+          "description": "The word or words",
+          "title": "Text",
+          "type": "string"
+        },
+        "style": {
+          "default": "muted",
+          "description": "Colour of the badge by its meaning",
+          "enum": [
+            "muted",
+            "info",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Badge",
+      "type": "object"
+    },
+    "Series": {
+      "additionalProperties": false,
+      "description": "One row of numbers in a chart, such as the waits of one day.",
+      "properties": {
+        "name": {
+          "description": "Name of the series, for the legend",
+          "title": "Name",
+          "type": "string"
+        },
+        "values": {
+          "description": "One number for each label. None is a gap, never a zero",
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "values"
+      ],
+      "title": "Series",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "description": "One point of a `ScatterChart`.",
+      "properties": {
+        "x": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Place from left to right",
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Place from bottom to top",
+          "title": "Y"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "PointSeries": {
+      "additionalProperties": false,
+      "description": "Points of one kind in a `ScatterChart`.",
+      "properties": {
+        "name": {
+          "description": "Name of the series, for the legend",
+          "title": "Name",
+          "type": "string"
+        },
+        "points": {
+          "description": "The points, in any order",
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "points"
+      ],
+      "title": "PointSeries",
+      "type": "object"
+    },
+    "Limit": {
+      "additionalProperties": false,
+      "description": "A value of a `GaugeChart` from which on it has another meaning.",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Where the meaning starts",
+          "title": "Value"
+        },
+        "style": {
+          "description": "Colour from there on by its meaning",
+          "enum": [
+            "normal",
+            "muted",
+            "info",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "style"
+      ],
+      "title": "Limit",
+      "type": "object"
+    },
+    "Metric": {
+      "additionalProperties": false,
+      "description": "One figure of a `Metrics` widget.",
+      "properties": {
+        "label": {
+          "description": "What the figure is",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The figure, as a number or as a text. None shows a dash",
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Unit of the figure, such as min",
+          "title": "Unit"
+        },
+        "change": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the figure changed, such as 3 or -12 %. A minus at the start is a fall",
+          "title": "Change"
+        },
+        "better": {
+          "anyOf": [
+            {
+              "enum": [
+                "up",
+                "down"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether a rise or a fall is good, which gives the change and the trend their colour",
+          "title": "Better"
+        },
+        "trend": {
+          "description": "Earlier numbers up to now, which make a small line. None is a gap",
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Trend",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "Metric",
+      "type": "object"
+    },
+    "Task": {
+      "additionalProperties": false,
+      "description": "One step of a `Tasks` widget.",
+      "properties": {
+        "title": {
+          "description": "What is to do",
+          "title": "Title",
+          "type": "string"
+        },
+        "status": {
+          "default": "waiting",
+          "description": "How far the step has come",
+          "enum": [
+            "waiting",
+            "running",
+            "done",
+            "failed",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A smaller line below, such as the reason of a fault",
+          "title": "Text"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "Task",
+      "type": "object"
+    },
+    "TimelineEvent": {
+      "additionalProperties": false,
+      "description": "One event of a `Timeline`.",
+      "properties": {
+        "title": {
+          "description": "What happened",
+          "title": "Title",
+          "type": "string"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it happened, as the user reads it",
+          "title": "Time"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Plain text below the title",
+          "title": "Text"
+        },
+        "style": {
+          "default": "normal",
+          "description": "Colour of the event by its meaning",
+          "enum": [
+            "normal",
+            "muted",
+            "info",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "TimelineEvent",
+      "type": "object"
+    },
+    "TreeNode": {
+      "additionalProperties": false,
+      "description": "One entry of a `Tree`, with the entries below it.",
+      "properties": {
+        "label": {
+          "description": "Name of the entry",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What stands beside the name, such as a size",
+          "title": "Value"
+        },
+        "open": {
+          "default": false,
+          "description": "Whether the entries below it are shown at first",
+          "title": "Open",
+          "type": "boolean"
+        },
+        "nodes": {
+          "description": "The entries below it, in order",
+          "items": {
+            "$ref": "#/$defs/TreeNode"
+          },
+          "title": "Nodes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "TreeNode",
+      "type": "object"
+    },
+    "DiagramEdge": {
+      "additionalProperties": false,
+      "description": "One arrow of a `Diagram`.",
+      "properties": {
+        "source": {
+          "description": "The id of the box where the arrow starts",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "description": "The id of the box where it ends",
+          "title": "Target",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text on the arrow",
+          "title": "Label"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "DiagramEdge",
+      "type": "object"
+    },
+    "DiagramNode": {
+      "additionalProperties": false,
+      "description": "One box of a `Diagram`.",
+      "properties": {
+        "id": {
+          "description": "Name that the edges use, unique in the diagram",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text in the box. Without it, the id",
+          "title": "Label"
+        },
+        "style": {
+          "default": "normal",
+          "description": "Colour of the box by its meaning",
+          "enum": [
+            "normal",
+            "muted",
+            "info",
+            "success",
+            "warning",
+            "danger"
+          ],
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "DiagramNode",
+      "type": "object"
+    },
+    "Option": {
+      "additionalProperties": false,
+      "description": "One choice of a `Select` widget.",
+      "properties": {
+        "label": {
+          "description": "Text the user sees",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "description": "Value the agent or the handler receives",
+          "title": "Value",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A smaller line that explains the option",
+          "title": "Text"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "Option",
+      "type": "object"
+    },
+    "Picture": {
+      "additionalProperties": false,
+      "description": "The fields of a picture, alone or in a `Gallery`.",
+      "properties": {
+        "url": {
+          "description": "Address that starts with https:// or http://, or a data:image/ address with a PNG, JPEG, GIF or WebP picture in base64",
+          "title": "Url",
+          "type": "string"
+        },
+        "alt": {
+          "description": "What the picture shows, for a channel or a reader that cannot see it",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A line below the picture",
+          "title": "Caption"
+        }
+      },
+      "required": [
+        "url",
+        "alt"
+      ],
+      "title": "Picture",
+      "type": "object"
+    },
+    "Link": {
+      "additionalProperties": false,
+      "description": "One entry of a `Links` widget.",
+      "properties": {
+        "title": {
+          "description": "Text of the link",
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "description": "Address that starts with https:// or http://",
+          "title": "Url",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A smaller line below, such as a quotation",
+          "title": "Text"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Who wrote the page, such as the name of a site",
+          "title": "Source"
+        }
+      },
+      "required": [
+        "title",
+        "url"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "Place": {
+      "additionalProperties": false,
+      "description": "One place of a `Map`.",
+      "properties": {
+        "label": {
+          "description": "Name of the place",
+          "title": "Label",
+          "type": "string"
+        },
+        "latitude": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Degrees to the north, below zero to the south",
+          "ge": -90,
+          "le": 90,
+          "title": "Latitude"
+        },
+        "longitude": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Degrees to the east, below zero to the west",
+          "ge": -180,
+          "le": 180,
+          "title": "Longitude"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A smaller line, such as the address",
+          "title": "Text"
+        }
+      },
+      "required": [
+        "label",
+        "latitude",
+        "longitude"
+      ],
+      "title": "Place",
+      "type": "object"
+    },
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/Card"
+        },
+        {
+          "$ref": "#/components/Text"
+        },
+        {
+          "$ref": "#/components/Markdown"
+        },
+        {
+          "$ref": "#/components/Header"
+        },
+        {
+          "$ref": "#/components/Section"
+        },
+        {
+          "$ref": "#/components/Fields"
+        },
+        {
+          "$ref": "#/components/Alert"
+        },
+        {
+          "$ref": "#/components/Badges"
+        },
+        {
+          "$ref": "#/components/Code"
+        },
+        {
+          "$ref": "#/components/BarChart"
+        },
+        {
+          "$ref": "#/components/LineChart"
+        },
+        {
+          "$ref": "#/components/PieChart"
+        },
+        {
+          "$ref": "#/components/ScatterChart"
+        },
+        {
+          "$ref": "#/components/RadarChart"
+        },
+        {
+          "$ref": "#/components/GaugeChart"
+        },
+        {
+          "$ref": "#/components/HeatmapChart"
+        },
+        {
+          "$ref": "#/components/Table"
+        },
+        {
+          "$ref": "#/components/Metrics"
+        },
+        {
+          "$ref": "#/components/Progress"
+        },
+        {
+          "$ref": "#/components/Tasks"
+        },
+        {
+          "$ref": "#/components/Timeline"
+        },
+        {
+          "$ref": "#/components/Tree"
+        },
+        {
+          "$ref": "#/components/Diagram"
+        },
+        {
+          "$ref": "#/components/Divider"
+        },
+        {
+          "$ref": "#/components/Columns"
+        },
+        {
+          "$ref": "#/components/Tabs"
+        },
+        {
+          "$ref": "#/components/Collapsible"
+        },
+        {
+          "$ref": "#/components/Actions"
+        },
+        {
+          "$ref": "#/components/Button"
+        },
+        {
+          "$ref": "#/components/Select"
+        },
+        {
+          "$ref": "#/components/Input"
+        },
+        {
+          "$ref": "#/components/NumberInput"
+        },
+        {
+          "$ref": "#/components/DateInput"
+        },
+        {
+          "$ref": "#/components/TimeInput"
+        },
+        {
+          "$ref": "#/components/PasswordInput"
+        },
+        {
+          "$ref": "#/components/TagsInput"
+        },
+        {
+          "$ref": "#/components/Checkbox"
+        },
+        {
+          "$ref": "#/components/Slider"
+        },
+        {
+          "$ref": "#/components/Rating"
+        },
+        {
+          "$ref": "#/components/Image"
+        },
+        {
+          "$ref": "#/components/Gallery"
+        },
+        {
+          "$ref": "#/components/Video"
+        },
+        {
+          "$ref": "#/components/Audio"
+        },
+        {
+          "$ref": "#/components/Links"
+        },
+        {
+          "$ref": "#/components/Map"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "component"
+      }
+    },
+    "anyFunction": {
+      "not": {}
+    }
+  }
+}
