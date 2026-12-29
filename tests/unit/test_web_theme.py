@@ -70,7 +70,14 @@ def test_every_text_can_be_read(theme: web.Theme, mode: Any) -> None:
 
 @pytest.mark.parametrize("mode", ["light", "dark"])
 def test_the_border_of_a_control_can_be_seen(mode: Any) -> None:
-    """The border of a button and of a box reaches the 3 to 1 of WCAG 2.2, 1.4.11."""
+    """The border of a box in a card reaches the 3 to 1 of WCAG 2.2, 1.4.11.
+
+    A button and the message box are known by their own text, so theirs may be lighter.
+    """
+    assert re.search(
+        r"\.agk-input \.q-field__control::before \{\s*border: 1px solid var\(--agk-control\)",
+        CSS,
+    )
     colors = web.Theme().colors(mode)
     for ground in ("page", "surface"):
         assert styles.contrast(colors["control"], colors[ground]) >= 3

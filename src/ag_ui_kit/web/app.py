@@ -593,7 +593,7 @@ class _Chat:
         """Draw the box and its button, which sends, or stops the agent while it works."""
         if self._session.attachments is not None:
             self._files = Files(self._session, on_change=self._show_buttons)
-        with ui.row().classes("agk-composer"):
+        with ui.row().classes("agk-composer") as self._composer:
             if self._files is not None:
                 self._files.draw_list()
                 self._files.draw_button(self._root)
@@ -612,7 +612,9 @@ class _Chat:
             self._send_button = icon_button(
                 "sym_r_arrow_upward", self._labels.send, self._send, look
             )
-            self._stop_button = icon_button("stop", self._labels.stop, self._stop, look)
+            self._stop_button = icon_button(
+                "stop", self._labels.stop, self._stop, f"{look} agk-stop"
+            )
             if self._session.find_commands("/"):
                 self._command_list = CommandList(self._session, self._box)
 
@@ -688,6 +690,7 @@ class _Chat:
         switch(self._status, "agk-hidden", on=status == "running")
         is_empty = status == "idle" and not self._session.items
         switch(self._root, "agk-empty", on=is_empty)
+        self._place_suggestions(below_box=is_empty)
         # A box that is switched off loses the cursor, and the user would click it each time
         locked = status == "waiting"
         self._box.props(
@@ -713,6 +716,16 @@ class _Chat:
                     text, color=None, on_click=lambda text=text: self._ask(text)
                 )
                 button.props("no-caps unelevated").classes("agk-button agk-suggestion")
+
+    def _place_suggestions(self, *, below_box: bool) -> None:
+        """Offer the suggestions below the box of an empty chat, and above it later."""
+        slot = self._composer.parent_slot
+        assert slot is not None
+        order = slot.children
+        if (order.index(self._suggestions) > order.index(self._composer)) != below_box:
+            # Moved on the page and not only by a style, so that the Tab key follows the eye
+            target = order.index(self._composer) if below_box else 0
+            self._suggestions.move(target_index=target)
 
     def _put_into_box(
         self,

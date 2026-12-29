@@ -16,6 +16,7 @@ Each release has one section, with the newest first.
 - **Readable tables:** the terminal no longer draws the names of columns in white on a light ground.
 - **Address of the chat:** a page of `web.run` no longer tells the servers of its pictures and videos where the chat runs.
 - **Very large numbers:** a chart, a box and a table no longer fail on a whole number of more than 64 bits.
+- **Look of the web chat:** larger text, softer borders, suggestions below the message box of an empty chat, and boxes and tables that fit a phone. The names of [Your Own Style](../guides/your-own-style.md#add-a-stylesheet) stay the same.
 - **Upgrading:** a type checker knows a widget by `isinstance(widget, Table)`, no longer by `widget.type == "table"`.
 - **Secrets stay hidden:** an error of `HttpAgent` no longer shows the query of the agent's address, nor a token or a password of a header when the agent repeats it.
 

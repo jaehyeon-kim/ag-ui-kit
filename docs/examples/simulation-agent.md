@@ -2,35 +2,6 @@
 
 An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by simulating a shop. It uses the tools of [desflow](https://jaehyeon.me/desflow/), a simulation library, through its MCP server.
 
-```text
-┃ How long does an order wait with 2, 3 and 4 packers?
-
-✓ Used 2 tools ▸
-
-    Bottleneck
-    packers
-
-    What to change
-    packers with 3 units: utilisation 0.6, at most 0.85
-
-✓ Run the shop ▸
-
-    An hour of the shop
-
-    Packers   Orders packed   Mean wait (s)   Utilisation (%)
-    ─────────────────────────────────────────────────────────
-    2                  2086           10.45              88.6
-    3                  2086            0.95              59.0
-    4                  2086            0.19              44.3
-
-✓ Used 2 tools ▸
-
-  An order waits 10.45 seconds with 2 packers, 0.95 seconds with 3
-  packers, 0.19 seconds with 4 packers.
-```
-
-One more packer takes the mean wait from about 10 seconds to about 1. The advice below "What to change" is desflow's own text, which writes 59 percent as 0.6.
-
 === "Web"
 
     ![The table of the simulated shop gets one row after the other, for 2, 3 and 4 packers, and the agent gives the three waits](../assets/moving/simulation-agent-web.gif)
@@ -259,3 +230,34 @@ uv run --all-extras python -m examples.simulation_agent.web
 # or
 uv run --all-extras python -m examples.simulation_agent.terminal
 ```
+
+At the end, the terminal shows the whole conversation:
+
+```text
+┃ How long does an order wait with 2, 3 and 4 packers?
+
+✓ Used 2 tools ▸
+
+    Bottleneck
+    packers
+
+    What to change
+    packers with 3 units: utilisation 0.6, at most 0.85
+
+✓ Run the shop ▸
+
+    An hour of the shop
+
+    Packers   Orders packed   Mean wait (s)   Utilisation (%)
+    ─────────────────────────────────────────────────────────
+    2                  2086           10.45              88.6
+    3                  2086            0.95              59.0
+    4                  2086            0.19              44.3
+
+✓ Used 2 tools ▸
+
+  An order waits 10.45 seconds with 2 packers, 0.95 seconds with 3
+  packers, 0.19 seconds with 4 packers.
+```
+
+One more packer takes the mean wait from about 10 seconds to about 1. The advice below "What to change" is desflow's own text, which writes 59 percent as 0.6.

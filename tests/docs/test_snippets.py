@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from docs_helpers import FENCE, REPO, pages
 from example_chat import answer, tools
-from nicegui import ui
+from nicegui import app, ui
 from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
@@ -68,6 +68,8 @@ async def test_the_guide_of_shared_state_draws_nothing_before_the_orders():
 def _run_file(path, *arguments, monkeypatch):
     """Run a file as a reader does, up to the call that opens the window or the page."""
     opened = []
+    # An earlier test may have started the application, which then takes no middleware
+    monkeypatch.setattr(app, "middleware_stack", None)
     monkeypatch.setattr("nicegui.ui.run", lambda *_, **options: opened.append(options))
     monkeypatch.setattr(ChatApp, "run", lambda self: opened.append(self))
     monkeypatch.setattr(sys, "argv", [str(path), *arguments])

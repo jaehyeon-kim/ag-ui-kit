@@ -99,6 +99,7 @@ dev = [
     "pytest-cov>=7.1.0",
     # Runs the tests in parallel worker processes (-n logical in CI).
     "pytest-xdist>=3.8.0",
+    # Checks and formats the code, and formats the signatures of the Python API pages.
     "ruff>=0.17.8",
     # Checks the import contracts in [tool.importlinter], in the lint job.
     "import-linter>=2.18",
