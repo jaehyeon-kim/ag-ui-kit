@@ -51,7 +51,7 @@ plugins:
       separator: '[\s\-,:=/()\[\]{}"`|]+|\.(?!\d)|&[lg]t;|&quot;|&amp;'
   - mike:
       canonical_version: latest
-  # Writes the CLI Reference and Widgets pages at build time.
+  # Writes the CLI Reference and the pages of the widgets at build time.
   - gen-files:
       scripts:
         - scripts/gen_pages.py
@@ -114,6 +114,7 @@ extra_css:
 
 extra_javascript:
   - javascripts/code-lines.js
+  - javascripts/moved-headings.js
 
 extra:
   version:
@@ -146,6 +147,67 @@ nav:
       - Run in Docker: guides/run-in-docker.md
       - Inspector: guides/inspector.md
       - Test an Interface: guides/test-an-interface.md
+  - Chat Components: chat-components.md
+  - Widgets:
+      - widgets/index.md
+      - Text:
+          - widgets/text/index.md
+          - Text: widgets/text/text.md
+          - Markdown: widgets/text/markdown.md
+          - Header: widgets/text/header.md
+          - Section: widgets/text/section.md
+          - Fields: widgets/text/fields.md
+          - Alert: widgets/text/alert.md
+          - Badges: widgets/text/badges.md
+          - Code: widgets/text/code.md
+      - Charts:
+          - widgets/charts/index.md
+          - BarChart: widgets/charts/bar-chart.md
+          - LineChart: widgets/charts/line-chart.md
+          - PieChart: widgets/charts/pie-chart.md
+          - ScatterChart: widgets/charts/scatter-chart.md
+          - RadarChart: widgets/charts/radar-chart.md
+          - GaugeChart: widgets/charts/gauge-chart.md
+          - HeatmapChart: widgets/charts/heatmap-chart.md
+          - Chart Data: widgets/charts/chart-data.md
+      - Data:
+          - widgets/data/index.md
+          - Table: widgets/data/table.md
+          - Metrics: widgets/data/metrics.md
+          - Progress: widgets/data/progress.md
+          - Tasks: widgets/data/tasks.md
+          - Timeline: widgets/data/timeline.md
+          - Tree: widgets/data/tree.md
+          - Diagram: widgets/data/diagram.md
+      - Layout:
+          - widgets/layout/index.md
+          - Divider: widgets/layout/divider.md
+          - Columns: widgets/layout/columns.md
+          - Tabs: widgets/layout/tabs.md
+          - Collapsible: widgets/layout/collapsible.md
+      - Forms:
+          - widgets/forms/index.md
+          - Actions: widgets/forms/actions.md
+          - Button: widgets/forms/button.md
+          - Select: widgets/forms/select.md
+          - Input: widgets/forms/input.md
+          - NumberInput: widgets/forms/number-input.md
+          - DateInput: widgets/forms/date-input.md
+          - TimeInput: widgets/forms/time-input.md
+          - PasswordInput: widgets/forms/password-input.md
+          - TagsInput: widgets/forms/tags-input.md
+          - Checkbox: widgets/forms/checkbox.md
+          - Slider: widgets/forms/slider.md
+          - Rating: widgets/forms/rating.md
+          - Form Fields: widgets/forms/form-fields.md
+      - Media and Links:
+          - widgets/media/index.md
+          - Image: widgets/media/image.md
+          - Gallery: widgets/media/gallery.md
+          - Video: widgets/media/video.md
+          - Audio: widgets/media/audio.md
+          - Links: widgets/media/links.md
+          - Map: widgets/media/map.md
   - Examples:
       - examples/index.md
       - Shop Assistant: examples/shop-assistant.md
@@ -158,7 +220,6 @@ nav:
       - Agent Skill: ai/agent-skill.md
       - MCP Server: ai/mcp-server.md
   - CLI Reference: cli.md
-  - Widgets: widgets.md
   - Python API: api.md
   - About:
       - Why ag-ui-kit: about/why-ag-ui-kit.md

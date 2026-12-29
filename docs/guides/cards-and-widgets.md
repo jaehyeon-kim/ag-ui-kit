@@ -91,7 +91,7 @@ The question "Which orders are late?" now shows the table:
   3 are late.
 ```
 
-[`Columns`](../widgets.md#columns), [`Tabs`](../widgets.md#tabs) and [`Collapsible`](../widgets.md#collapsible) hold widgets of their own. One of them can hold another, and that one holds no third. The boxes in them count as boxes of the card.
+[`Columns`](../widgets/layout/columns.md), [`Tabs`](../widgets/layout/tabs.md) and [`Collapsible`](../widgets/layout/collapsible.md) hold widgets of their own. One of them can hold another, and that one holds no third. The boxes in them count as boxes of the card.
 
 ## What a Button Does
 
@@ -167,7 +167,7 @@ Pass both registries to the chat, as `cards` and `components`. The card is check
 
 ## Check a Card
 
-`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](../widgets.md) shows them all.
+`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](../widgets/index.md) shows them all.
 
 A card can also be written as JSON. This one has a mistake:
 

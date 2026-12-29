@@ -71,7 +71,7 @@ An event of a type that ag-ui-kit does not know is left out, and the run goes on
 
 ## Cards
 
-A card is a list of [widgets](widgets.md), such as a header and a table. A function of yours takes the result of a tool and returns the card. Both channels draw the same card. When a card is not enough, a channel can draw a [component](guides/web-channel.md#draw-a-component) of its own toolkit in its place.
+A card is a list of [widgets](widgets/index.md), such as a header and a table. A function of yours takes the result of a tool and returns the card. Both channels draw the same card. When a card is not enough, a channel can draw a [component](guides/web-channel.md#draw-a-component) of its own toolkit in its place.
 
 ## State
 

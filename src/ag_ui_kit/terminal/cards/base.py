@@ -16,6 +16,7 @@ from textual.layouts.horizontal import HorizontalLayout
 from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import (
+    Button,
     Checkbox,
     Collapsible,
     Input,
@@ -315,6 +316,14 @@ class LinesLayout(HorizontalLayout):
         top = 0
         for line in lines:
             row = super().arrange(parent, line, size, greedy)
+            if any(isinstance(next(iter(w.children), None), Label) for w in line):
+                # A button stands beside the boxes, and not beside their labels
+                row = [
+                    place._replace(region=place.region.translate((0, 1)))
+                    if isinstance(place.widget, Button)
+                    else place
+                    for place in row
+                ]
             placed += WidgetPlacement.translate(row, Offset(0, top))
             top += max((p.region.bottom for p in row), default=0) + self.gap
         return placed

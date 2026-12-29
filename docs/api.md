@@ -80,7 +80,7 @@ What `session.items` holds, and what the functions for an answer take.
 
 ## Cards
 
-[Widgets](widgets.md) shows an example of each widget.
+[Widgets](widgets/index.md) shows each widget with its pictures and code.
 
 ::: ag_ui_kit.Card
 

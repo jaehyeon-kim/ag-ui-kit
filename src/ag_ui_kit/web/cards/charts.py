@@ -258,7 +258,8 @@ def _draw_gauge(widget: models.GaugeChart, drawing: Drawing) -> None:
             },
             "axisTick": {"show": False},
             "splitLine": {"show": False},
-            "axisLabel": {**text, "distance": -34},
+            # Further out where the arc of the limits stands around the other
+            "axisLabel": {**text, "distance": -46 if widget.limits else -34},
             "pointer": {"show": False},
             "anchor": {"show": False},
             "title": {

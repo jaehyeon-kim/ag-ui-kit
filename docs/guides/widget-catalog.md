@@ -1,6 +1,6 @@
 # Widget Catalog
 
-An agent that draws with [A2UI](agent-interfaces.md) uses general components, such as a text field. With a `Catalog`, it uses the [widgets](../widgets.md) of ag-ui-kit by their own names and fields. This guide shows an agent that asks how many packers a shop needs, with a chart and a slider.
+An agent that draws with [A2UI](agent-interfaces.md) uses general components, such as a text field. With a `Catalog`, it uses the [widgets](../widgets/index.md) of ag-ui-kit by their own names and fields. This guide shows an agent that asks how many packers a shop needs, with a chart and a slider.
 
 ## Offer the Widgets
 
