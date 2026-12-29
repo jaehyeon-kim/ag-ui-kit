@@ -62,6 +62,8 @@ class ConversationStore:
     def __init__(self, path: str | Path) -> None:
         """Open the file, or create it so that only its owner can read it.
 
+        On Windows, a new file has the access rights of its folder.
+
         Args:
             path: The file. Its folder has to exist.
 

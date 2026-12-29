@@ -287,6 +287,8 @@ Example:
     web.run("http://127.0.0.1:8000/", conversations=store)
     ```
 
+On Windows, a new file has the access rights of its folder.
+
 Args:
     path: The file. Its folder has to exist.
 

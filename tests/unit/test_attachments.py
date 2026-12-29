@@ -188,7 +188,8 @@ async def test_a_file_of_this_computer(tmp_path: Path) -> None:
     (tmp_path / "big.txt").write_bytes(b"x" * 101)
     with pytest.raises(AttachmentError, match="larger than 100 B"):
         await session.attach_path(tmp_path / "big.txt")
-    os.mkfifo(tmp_path / "pipe.txt")
+    if hasattr(os, "mkfifo"):  # Windows has none
+        os.mkfifo(tmp_path / "pipe.txt")
     for name in ("", "missing.txt", "pipe.txt", "\0"):
         with pytest.raises(AttachmentError, match="cannot be read"):
             await session.attach_path(f"{tmp_path}/{name}")

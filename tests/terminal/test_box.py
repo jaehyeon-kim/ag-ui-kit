@@ -1,6 +1,7 @@
 """The message box in the terminal: commands, files, messages that wait and changed ones."""
 
 import asyncio
+import os
 
 import pytest
 from ag_ui.core import AgentCapabilities
@@ -11,7 +12,14 @@ from ag_ui_kit import Attachments, Command, ScriptedAgent
 from ag_ui_kit.client.items import MessageItem
 from ag_ui_kit.client.scripted import ask_approval, fail, say
 from ag_ui_kit.terminal import ChatApp
-from ag_ui_kit.terminal.box import EditBox, FileLine, MessageBox, WaitingLine, paths_for
+from ag_ui_kit.terminal.box import (
+    EditBox,
+    FileLine,
+    MessageBox,
+    WaitingLine,
+    _as_typed,
+    paths_for,
+)
 
 HOSTILE = "\x1b]0;title\x07[@click=app.quit]x[/]"
 
@@ -305,11 +313,12 @@ async def test_a_path_is_completed_and_the_file_is_sent(tmp_path):
     (folder / "tool.exe").write_bytes(b"MZ")
     agent = ScriptedAgent([say("One order.")])
     app = ChatApp(agent, attachments=Attachments(types=["text/*"]))
-    async with app.run_test(size=(100, 24)) as pilot:
+    # The folder of a test has a long path on Windows
+    async with app.run_test(size=(200, 24)) as pilot:
         assert "Add files" in _footer(app)
         await pilot.press("ctrl+p")
         app.query_one("#path Input", Input).value = f"{tmp_path}/o"
-        await _until(pilot, lambda: "orders/" in screen_text(app))
+        await _until(pilot, lambda: f"orders{os.sep}" in screen_text(app))
         await pilot.press("tab")
         await _until(pilot, lambda: "late.txt" in screen_text(app))
         # The agent takes no such file, so the list leaves it out
@@ -376,7 +385,10 @@ async def test_a_dropped_file_has_a_path_for_a_shell(tmp_path):
     (tmp_path / "late orders.txt").write_text("1042")
     app = ChatApp(ScriptedAgent([]), attachments=Attachments())
     async with app.run_test(size=(80, 24)) as pilot:
-        await _add(app, pilot, str(tmp_path / "late orders.txt").replace(" ", "\\ "))
+        spaced = str(tmp_path / "late orders.txt").replace(" ", "\\ ")
+        # A terminal on Windows writes quotes
+        quoted = f'"{tmp_path / "late orders.txt"}"'
+        await _add(app, pilot, quoted if os.name == "nt" else spaced)
         await _add(app, pilot, f"'{tmp_path / 'late orders.txt'}' ")
         assert len(app.query(FileLine)) == 2
 
@@ -423,15 +435,23 @@ async def test_files_of_a_failed_run_come_back(tmp_path):
 
 
 def test_a_path_lists_what_begins_with_it(tmp_path, monkeypatch):
-    for name in ("b.txt", "Ba.txt", ".hidden", "bell\x07.txt"):
+    for name in ("b.txt", "Ba.txt", ".hidden"):
         (tmp_path / name).write_text("x")
+    if os.name != "nt":
+        # Windows refuses such a name
+        (tmp_path / "bell\x07.txt").write_text("x")
     (tmp_path / "bin").mkdir()
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    assert paths_for("b") == ["b.txt", "Ba.txt", "bin/"]
+    monkeypatch.setenv("USERPROFILE" if os.name == "nt" else "HOME", str(tmp_path))
+    assert paths_for("b") == ["b.txt", "Ba.txt", f"bin{os.sep}"]
     assert paths_for(".h") == [".hidden"]
-    assert paths_for("~/bi") == ["~/bin/"]
-    assert paths_for("~") == ["~/"]
+    assert paths_for("~/bi") == [os.path.join("~", "bin", "")]
+    assert paths_for("~") == [f"~{os.sep}"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the path of a Windows network drive")
+def test_a_dropped_file_of_a_network_drive():
+    assert str(_as_typed('"\\\\server\\share\\a.txt"')) == "\\\\server\\share\\a.txt"
 
 
 @pytest.mark.parametrize("begun", ["/no/such/folder/a", "a\0b/c", "~nobody-here/x"])

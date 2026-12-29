@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import sqlite3
 import stat
 from datetime import UTC, datetime, timedelta
@@ -267,6 +268,7 @@ def test_the_file_of_another_program_is_refused(tmp_path: Path) -> None:
         ConversationStore(path)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a file has the rights of its folder")
 def test_only_the_owner_reads_the_file(store: ConversationStore) -> None:
     """Other users of the computer cannot open it."""
     assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
