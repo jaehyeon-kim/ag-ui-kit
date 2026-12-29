@@ -1,4 +1,4 @@
-"""Put any AG-UI agent on the web and in the terminal from Python.
+"""Chat interfaces for AI agents in Python, on the web and in the terminal.
 
 This module holds the core and loads no toolkit. The channels are in `ag_ui_kit.web` and
 `ag_ui_kit.terminal`, each with an extra of the same name.

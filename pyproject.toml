@@ -1,7 +1,7 @@
 [project]
 name = "ag-ui-kit"
 version = "0.2.0"
-description = "Put any AG-UI agent on the web and in the terminal from Python: chat, tool results as cards, shared state and approvals."
+description = "Chat interfaces for AI agents in Python, on the web and in the terminal: tool results as cards, approvals, attachments and saved conversations, with any agent that serves AG-UI."
 readme = "README.md"
 authors = [
     { name = "Jaehyeon Kim", email = "dottami@gmail.com" }
