@@ -179,11 +179,11 @@ Divider()
 
 ## Actions
 
-Buttons, lists and boxes side by side. A click on a button carries the values of every list and box of the same card.
+Buttons, lists and boxes side by side. A click on a button carries the answers of every list and box of the same card.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `items` | `list[Button or Select or Input]` | required | The buttons, selects and inputs, in order |
+| `items` | `list[Button or Select or Input or NumberInput or DateInput or TimeInput or PasswordInput]` | required | The buttons, lists and boxes, in order |
 
 ```python
 Actions(
@@ -252,14 +252,15 @@ Button(
 
 ## Select
 
-A list from which the user picks one option.
+A list from which the user picks one option, or several.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `id` | `str` | required | Name of the choice, unique in its card |
-| `label` | `str` | required | Label of the list |
+| `id` | `str` | required | Name of the box, unique in its card |
+| `label` | `str` | required | Label of the box |
 | `options` | `list[Option]` | required | The options, in order |
-| `value` | `str or None` | `None` | Value of the option picked at first |
+| `value` | `str or list[str] or None` | `None` | Value of the option picked at first, or a list of values with `multiple` |
+| `multiple` | `bool` | `False` | Whether the user may pick several options, or none. They then stand below each other as check boxes, and the answer is a list of values |
 
 ```python
 Select(
@@ -329,6 +330,115 @@ Input(
 }
 ```
 
+## NumberInput
+
+A box that takes a number.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `id` | `str` | required | Name of the box, unique in its card |
+| `label` | `str` | required | Label of the box |
+| `value` | `int or float or None` | `None` | Number in the box at first |
+
+```python
+NumberInput(
+    id="parcels",
+    label="Number of parcels",
+    value=2,
+)
+```
+
+```json
+{
+  "type": "number_input",
+  "id": "parcels",
+  "label": "Number of parcels",
+  "value": 2
+}
+```
+
+## DateInput
+
+A box that takes a date, or a date with its time.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `id` | `str` | required | Name of the box, unique in its card |
+| `label` | `str` | required | Label of the box |
+| `value` | `str or None` | `None` | Date in the box at first, such as 2026-12-30, or 2026-12-30T14:30 with `time` |
+| `time` | `bool` | `False` | Whether the box takes the time of the day too |
+
+```python
+DateInput(
+    id="delivery",
+    label="Day of the delivery",
+    value="2026-12-30",
+)
+```
+
+```json
+{
+  "type": "date_input",
+  "id": "delivery",
+  "label": "Day of the delivery",
+  "value": "2026-12-30"
+}
+```
+
+## TimeInput
+
+A box that takes a time of the day.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `id` | `str` | required | Name of the box, unique in its card |
+| `label` | `str` | required | Label of the box |
+| `value` | `str or None` | `None` | Time in the box at first, such as 14:30 |
+
+```python
+TimeInput(
+    id="pickup",
+    label="Time of the pickup",
+    value="14:30",
+)
+```
+
+```json
+{
+  "type": "time_input",
+  "id": "pickup",
+  "label": "Time of the pickup",
+  "value": "14:30"
+}
+```
+
+## PasswordInput
+
+A box whose text is hidden. The chat neither keeps the text nor shows it again. It has no `value`, because a password never stands in a card.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `id` | `str` | required | Name of the box, unique in its card |
+| `label` | `str` | required | Label of the box |
+| `placeholder` | `str` | `""` | Grey text shown while the box is empty |
+
+```python
+PasswordInput(
+    id="code",
+    label="Code of the voucher",
+    placeholder="8 letters",
+)
+```
+
+```json
+{
+  "type": "password_input",
+  "id": "code",
+  "label": "Code of the voucher",
+  "placeholder": "8 letters"
+}
+```
+
 ## Table
 
 Rows of values under named columns.
@@ -369,5 +479,161 @@ Table(
     ]
   ],
   "caption": "Orders past their date"
+}
+```
+
+## BarChart
+
+Numbers as bars, to compare a few things with each other.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `title` | `str or None` | `None` | A line above the chart |
+| `unit` | `str or None` | `None` | Unit of the numbers, such as min |
+| `text` | `str or None` | `None` | What the chart shows, for a screen reader and for a channel that cannot draw it, such as the terminal |
+| `labels` | `list[str]` | required | Names of the points, from left to right |
+| `series` | `list[Series]` | required | The rows of numbers, each with one value for each label |
+
+```python
+BarChart(
+    title="Wait for a packer",
+    unit="min",
+    labels=["Mon", "Tue", "Wed", "Thu"],
+    series=[
+        Series(
+            name="This week",
+            values=[12, 18, None, 9],
+        ),
+        Series(
+            name="Last week",
+            values=[10, 11, 14, 12],
+        ),
+    ],
+)
+```
+
+```json
+{
+  "type": "bar_chart",
+  "title": "Wait for a packer",
+  "unit": "min",
+  "labels": [
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu"
+  ],
+  "series": [
+    {
+      "name": "This week",
+      "values": [
+        12,
+        18,
+        null,
+        9
+      ]
+    },
+    {
+      "name": "Last week",
+      "values": [
+        10,
+        11,
+        14,
+        12
+      ]
+    }
+  ]
+}
+```
+
+## LineChart
+
+Numbers as lines, to show how they change.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `title` | `str or None` | `None` | A line above the chart |
+| `unit` | `str or None` | `None` | Unit of the numbers, such as min |
+| `text` | `str or None` | `None` | What the chart shows, for a screen reader and for a channel that cannot draw it, such as the terminal |
+| `labels` | `list[str]` | required | Names of the points, from left to right |
+| `series` | `list[Series]` | required | The rows of numbers, each with one value for each label |
+
+```python
+LineChart(
+    title="Orders by hour",
+    text="The orders grow from 14 at nine to 35 at one.",
+    labels=["09:00", "10:00", "11:00", "12:00", "13:00"],
+    series=[
+        Series(
+            name="Orders",
+            values=[14, 22, 31, 27, 35],
+        ),
+    ],
+)
+```
+
+```json
+{
+  "type": "line_chart",
+  "title": "Orders by hour",
+  "labels": [
+    "09:00",
+    "10:00",
+    "11:00",
+    "12:00",
+    "13:00"
+  ],
+  "series": [
+    {
+      "name": "Orders",
+      "values": [
+        14,
+        22,
+        31,
+        27,
+        35
+      ]
+    }
+  ],
+  "text": "The orders grow from 14 at nine to 35 at one."
+}
+```
+
+## PieChart
+
+The parts of a whole, each with its share.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `title` | `str or None` | `None` | A line above the chart |
+| `unit` | `str or None` | `None` | Unit of the numbers, such as min |
+| `text` | `str or None` | `None` | What the chart shows, for a screen reader and for a channel that cannot draw it, such as the terminal |
+| `labels` | `list[str]` | required | Names of the parts, in order |
+| `values` | `list[int or float or None]` | required | One number for each label. None leaves the part out |
+
+```python
+PieChart(
+    title="Reasons for a return",
+    unit="orders",
+    labels=["Damaged", "Too late", "Wrong size"],
+    values=[12, 7, 21],
+)
+```
+
+```json
+{
+  "type": "pie_chart",
+  "title": "Reasons for a return",
+  "unit": "orders",
+  "labels": [
+    "Damaged",
+    "Too late",
+    "Wrong size"
+  ],
+  "values": [
+    12,
+    7,
+    21
+  ]
 }
 ```

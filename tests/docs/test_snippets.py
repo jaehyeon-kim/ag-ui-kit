@@ -15,7 +15,8 @@ from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
 from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
 
-from ag_ui_kit import ChatSession, web
+from ag_ui_kit import A2UI, ChatSession, Interaction, check_stream, web
+from ag_ui_kit.client.items import ActivityItem
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
 
@@ -96,6 +97,9 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
         "docs/snippets/connect-an-agent/http_agent.py",
         "docs/snippets/cards-and-widgets/action.py",
         "docs/snippets/conversations/users.py",
+        "docs/snippets/agent-interfaces/example.py",
+        "docs/snippets/agent-pages/example.py",
+        "docs/snippets/inspector/example.py",
         "docs/snippets/several-agents/headers.py",
         "docs/snippets/terminal-channel/example.py",
         "docs/snippets/terminal-channel/own_app.py",
@@ -104,6 +108,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
         "docs/snippets/your-own-style/example.py",
         "docs/snippets/web-channel/answers.py",
         "docs/snippets/web-channel/commands.py",
+        "docs/snippets/web-channel/voice.py",
         "docs/snippets/web-channel/users.py",
         "examples/shop_assistant/web.py",
         "examples/shop_assistant/terminal.py",
@@ -154,6 +159,64 @@ async def test_connect_an_agent(token):
     (output,) = await screens(app, [LATE])
     name = "connect-answer" if token else "connect-refused"
     assert_on_page("guides/connect-an-agent.md", name, output)
+
+
+async def test_an_interface_made_by_the_agent():
+    """The scripted agent and the one with Pydantic AI show and take the same form."""
+    for agent in (
+        example("agent-interfaces").agent,
+        served(example("agent-interfaces", "agent")),
+    ):
+        session = ChatSession(agent, a2ui=A2UI())
+        await session.send("I want to return order 1042.")
+        (form,) = (item for item in session.items if isinstance(item, ActivityItem))
+        kinds = [widget.type for widget in form.card.widgets]
+        assert kinds == ["header", "select", "date_input", "input", "button"]
+        note, send = form.card.widgets[3].id, form.card.widgets[4].id
+        await session.interact(Interaction(item_id=form.id, widget_id=send))
+        assert "Write a few words." in form.card.model_dump_json()
+        values = {note: "The box is wet"}
+        await session.interact(
+            Interaction(item_id=form.id, widget_id=send, values=values)
+        )
+        assert session.items[-1].text.startswith("Thank you.")
+
+
+@pytest.mark.parametrize("name", ["example", "agent"])
+async def test_the_page_of_an_mcp_server(name):
+    """Both agents show the page, which reads the server and calls its tool."""
+    module = example("agent-pages", name)
+    agent = served(module) if name == "agent" else module.agent
+    session = ChatSession(agent, apps=example("agent-pages").apps)
+    await session.send("Where is order 1042?")
+    (item,) = (item for item in session.items if session.is_page(item))
+    page = await session.open_page(item)
+    assert page.is_app
+    assert "ui/initialize" in page.html
+    assert page.arguments == {"order": 1042}
+    assert page.result["structuredContent"]["place"]
+    result = await session.call_page_tool(item, "track_parcel", {"order": 1042})
+    assert result["structuredContent"]["step"] > 1
+
+
+def test_the_inspector_saves_the_events(tmp_path):
+    command = [sys.executable, str(SNIPPETS / "inspector" / "save.py")]
+    done = subprocess.run(
+        command, cwd=tmp_path, capture_output=True, text=True, timeout=120, check=True
+    )
+    assert "events, finished" in done.stdout
+    (file,) = tmp_path.glob("events-*.sse")
+    assert check_stream(file.read_text(encoding="utf-8")).valid
+
+
+async def test_the_second_answer_of_the_inspector_breaks_a_rule():
+    session = ChatSession(example("inspector").agent, inspector=True)
+    for _ in range(2):
+        await session.send("Go")
+    run = session.inspector.runs[-1]
+    (_, problem) = check_stream(run.as_stream()).errors
+    assert run.end == "failed"
+    assert problem.message.startswith("the stream ended")
 
 
 def test_the_agent_as_an_object():

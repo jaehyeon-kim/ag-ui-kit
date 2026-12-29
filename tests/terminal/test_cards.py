@@ -35,7 +35,7 @@ async def test_every_widget_shows_the_text_of_its_example(widget):
     example = widget_example(widget.model_fields["type"].default).payload
     text = await _shown(example)
     # The parts of an example that are for a program and not for a reader
-    hidden = {"type", "style", "id", "value", "url", "options", "multiline"}
+    hidden = {"type", "style", "id", "value", "url", "options", "multiline", "unit"}
 
     def shown_strings(value, key=""):
         if isinstance(value, dict):

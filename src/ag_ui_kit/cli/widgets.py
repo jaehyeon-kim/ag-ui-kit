@@ -12,7 +12,7 @@ from ag_ui_kit.models import WidgetInfo, list_widgets, widget_example
 # The examples --help prints after the options
 _EPILOG = """
 [bold underline]Examples:[/bold underline]\n
-  [dim]# List the twelve widgets[/dim]\n
+  [dim]# List the widgets[/dim]\n
   $ [bold cyan]ag-ui-kit widgets[/bold cyan]\n\n
   [dim]# See a table as JSON and as Python code[/dim]\n
   $ [bold cyan]ag-ui-kit widgets table[/bold cyan]

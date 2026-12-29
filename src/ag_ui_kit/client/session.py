@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import logging
 import time
+from collections import Counter
 from collections.abc import (
     Awaitable,
     Callable,
@@ -15,7 +16,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +57,7 @@ from ag_ui.core import (
     TextInputContent,
     TextMessageContentEvent,
     TextMessageEndEvent,
+    Tool,
     ToolCall,
     ToolCallEndEvent,
     ToolCallResultEvent,
@@ -64,7 +66,12 @@ from ag_ui.core import (
     UserMessage,
 )
 
+from ag_ui_kit.client import a2ui as interfaces
+from ag_ui_kit.client import apps as pages
+from ag_ui_kit.client.a2ui import A2UI, Interfaces
+from ag_ui_kit.client.a2ui_values import InterfaceError
 from ag_ui_kit.client.agent import Agent, HttpAgent
+from ag_ui_kit.client.apps import Apps, Page
 from ag_ui_kit.client.attachments import (
     Attachments,
     files_in,
@@ -80,9 +87,11 @@ from ag_ui_kit.client.errors import (
     AttachmentError,
     ChatBusyError,
     NotSentError,
+    PageError,
     StoreError,
     StreamError,
 )
+from ag_ui_kit.client.inspector import InspectedTool, Inspector, text_of
 from ag_ui_kit.client.interrupts import (
     APPROVE,
     CANCEL,
@@ -108,6 +117,7 @@ from ag_ui_kit.client.items import (
     ToolItem,
     WaitingMessage,
 )
+from ag_ui_kit.client.json_text import replace_texts
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.run_state import RunState
@@ -117,11 +127,12 @@ from ag_ui_kit.client.tools import FrontendTool, as_text, parse_arguments, parse
 from ag_ui_kit.config import (
     CAPABILITIES_TIMEOUT,
     DEFAULT_TITLE,
+    MAX_PAGE_SIZE,
     MAX_SUBAGENT_DEPTH,
     MAX_TOOL_ROUNDS,
     PROTOCOL_VERSION,
 )
-from ag_ui_kit.models import Button, Card, Fields, Header
+from ag_ui_kit.models import Box, Card, Fields, Header, Text
 
 _log = logging.getLogger("ag_ui_kit.client")
 
@@ -170,6 +181,7 @@ class _Seat:
     is_started: bool = False
     starting: asyncio.Lock = field(default_factory=asyncio.Lock)
     takes_tools: bool = True
+    tools: Sequence[Tool] = ()
     inputs: MultimodalInputCapabilities | None = None
     chat: SavedChat | None = None
     thread_id: str = ""
@@ -253,6 +265,9 @@ class ChatSession:
         user: str = "",
         attachments: Attachments | None = None,
         commands: Iterable[Command] = (),
+        a2ui: A2UI | None = None,
+        apps: Apps | None = None,
+        inspector: bool = False,
     ) -> None:
         """Prepare a conversation. Nothing is sent before the first message.
 
@@ -287,6 +302,12 @@ class ChatSession:
             user: Whose conversations these are. A session sees no others.
             attachments: Which files the user may send. Without it, none.
             commands: What the user can start with a slash in the message box.
+            a2ui: Lets the agent draw interfaces such as forms and tables. Without it, what
+                the agent sends for them is shown as any other activity or result.
+            apps: Shows pages of the agent, which are MCP Apps or HTML. Without it, what the
+                agent sends for them is shown as any other activity.
+            inspector: Whether to keep the events of the last runs, and to show them with
+                the tools and the state. It is for the one who builds the agent.
 
         Raises:
             ValueError: `headers` is given without an address, two tools or two commands
@@ -320,6 +341,35 @@ class ChatSession:
             if tool.name in self._tools:
                 raise ValueError(f"two front-end tools are named {tool.name!r}")
             self._tools[tool.name] = tool
+        self.a2ui = a2ui
+        """What the agent may draw, or None for nothing."""
+        if a2ui is not None and a2ui.tool:
+            if interfaces.TOOL_NAME in self._tools:
+                raise ValueError(
+                    f"two front-end tools are named {interfaces.TOOL_NAME!r}"
+                )
+            self._tools[interfaces.TOOL_NAME] = self._drawing_tool()
+        # The tools of the kit itself, whose calls are hidden below what they show
+        self._drawing = {
+            name
+            for name, option in ((interfaces.TOOL_NAME, a2ui), (pages.TOOL_NAME, apps))
+            if option is not None and option.tool
+        }
+        # The interfaces by the item that shows them, and those of the present turn
+        self._interfaces: dict[str, Interfaces] = {}
+        self._painted: list[str] = []
+        self.apps = apps
+        """Which pages of the agent are shown, or None for none."""
+        if apps is not None and apps.tool:
+            if pages.TOOL_NAME in self._tools:
+                raise ValueError(f"two front-end tools are named {pages.TOOL_NAME!r}")
+            self._tools[pages.TOOL_NAME] = self._page_tool()
+        self.inspector = Inspector() if inspector else None
+        """The events of the last runs, or None when nobody asked for them."""
+        # The messages with a password, each with what a file may hold in its place
+        self._hidden: dict[str, str] = {}
+        if self.inspector is not None:
+            self.inspector.hidden = self._hidden
         self._commands = by_name(commands)
         self.attachments = attachments
         """Which files the user may send, or None for no files."""
@@ -362,6 +412,12 @@ class ChatSession:
         self._endings: set[asyncio.Task[None]] = set()
         # Whether steps were taken whose end is not in `_endings` yet
         self._is_unended = False
+        # Whether a run is over, and is saved before the status says so
+        self._is_ending = False
+        # Set when a run starts, when the status changes and when the session closes
+        self._turned = asyncio.Event()
+        # How often the user pressed Stop, which an answer that waits looks at
+        self._stops = 0
         self._inside: Callable[[], AbstractContextManager[Any]] = nullcontext
         """What the functions of the application run in. A page sets it, so that a front-end
         tool or `on_error` can use its toolkit."""
@@ -473,6 +529,7 @@ class ChatSession:
             if not self._has_title and identity and identity.name:
                 seat.title = identity.name
             tools = capabilities.tools
+            seat.tools = (tools.items if tools else None) or ()
             if self._tools and tools and tools.client_provided is False:
                 _log.warning(
                     "the agent takes no front-end tools, so %s are not sent",
@@ -531,7 +588,7 @@ class ChatSession:
                 raise NotSentError(str(error)) from error
             except Exception as error:
                 _log.exception("the command /%s failed", command.name)
-                await self._report(error)
+                await self.report(error)
                 failed = fill(self.labels.command_failed, name=command.name)
                 raise NotSentError(failed) from error
             if not answer:
@@ -731,6 +788,7 @@ class ChatSession:
             isinstance(item, MessageItem)
             and item.role == "user"
             and not item.subagent
+            and not item.pressed
             and self.status == "idle"
         )
 
@@ -881,19 +939,42 @@ class ChatSession:
         AG-UI wants an answer to every interrupt, so cancelled approvals go to the agent,
         which may then say something about them.
         """
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-            await asyncio.wait({self._task})
+        self._stops += 1
+        if await self._cancel_task() or self._is_inside():
+            return
+        if (
+            self.status == "running"
+            and not (self._is_unended or self._is_ending)
+            and not self._answering.locked()
+        ):
+            # A conversation opens, and its questions are not those of a run
             return
         async with self._answering:
+            while self.status == "running" and not self._is_closed:
+                # The answer that was taken meanwhile, or a message that waited, has
+                # started the next run
+                if await self._cancel_task():
+                    return
+                await self._until_turned()
             if self.status != "waiting" or not await self._can_answer():
                 return
             for item in self._open_approvals():
                 await self._answer(item, "cancelled", {})
         await self._continue()
 
+    async def _cancel_task(self) -> bool:
+        """Cancel the run that is going, and return whether there was one."""
+        task = self._task
+        if task is None or task.done():
+            return False
+        task.cancel()
+        await asyncio.wait({task})
+        return True
+
     async def interact(self, interaction: Interaction) -> None:
         """Take what the user did with a widget.
+
+        An answer to a question whose run is still being saved waits for the end of the run.
 
         Args:
             interaction: The item, the widget and the values of its card.
@@ -904,9 +985,13 @@ class ChatSession:
         item = next((i for i in self.items if i.id == interaction.item_id), None)
         answer = _ANSWERS.get(interaction.widget_id)
         if isinstance(item, ApprovalItem) and answer is not None:
+            if self._is_inside():
+                # The run waits for what called this, so neither would end
+                self._check_not_running()
+            # Both can change while another answer holds the lock
+            stops, thread_id = self._stops, self.thread_id
             async with self._answering:
-                # A second click on a button that a slow channel still shows
-                if item.status != "open" or self.status != "waiting":
+                if not await self._waits_for_answer(item, stops, thread_id):
                     return
                 if not await self._can_answer():
                     return
@@ -920,6 +1005,10 @@ class ChatSession:
             await self._continue()
             return
         self._check_idle()
+        if item is not None and item.id in self._interfaces:
+            # Before the actions of the application, whose names an agent must not reach
+            await self._use_interface(item, interaction)
+            return
         handler = self._actions.get(interaction.widget_id)
         if handler is not None:
             await _call(handler, interaction, self)
@@ -1079,6 +1168,7 @@ class ChatSession:
         A closed session asks for no more suggestions.
         """
         self._is_closed = True
+        self._turned.set()
         self._listeners.clear()
         self._stop_suggesting()
         self.waiting.clear()
@@ -1111,12 +1201,15 @@ class ChatSession:
         """Take the steps in a task of their own, which `stop` can cancel."""
         self.status = "running"
         self._ended_well = False
+        self._painted.clear()
         self._task = task = asyncio.create_task(self._take(steps, catch_up))
-        self._is_unended = True
+        self._is_unended, self._is_ending = True, False
+        self._turned.set()
+        # Of this run alone. The next one can start while this one tells its listeners
         is_ending = False
         try:
             await asyncio.wait({task})
-            is_ending = True
+            is_ending = self._is_ending = True
             self._is_unended = False
             await self._to_the_end(self._end_work(task))
         except asyncio.CancelledError:
@@ -1125,6 +1218,7 @@ class ChatSession:
                 task.cancel()
                 await asyncio.wait({task})
                 self._ended_well = False
+                self._is_ending = True
                 self._is_unended = False
                 await self._to_the_end(self._end_work(task))
             if self._goes_on:
@@ -1132,7 +1226,8 @@ class ChatSession:
                 await self._set_status("idle")
             raise
         finally:
-            self._is_unended = False
+            if self._task is task:
+                self._is_unended = self._is_ending = False
             # A task that is cancelled before it begins never awaits them
             if inspect.getcoroutinestate(steps) == inspect.CORO_CREATED:
                 steps.close()
@@ -1184,6 +1279,10 @@ class ChatSession:
                     # The channel that cannot draw an item fails here again
                     _log.exception("the items of a broken run could not be closed")
             if not is_refused:
+                try:
+                    await self._end_drawing()
+                except Exception:  # noqa: BLE001
+                    _log.exception("an unfinished interface could not be shown")
                 await self._save()
         except Exception as failed:  # noqa: BLE001
             error = error or failed
@@ -1206,6 +1305,7 @@ class ChatSession:
         text: str,
         files: tuple[Attachment, ...] = (),
         waiting: WaitingMessage | None = None,
+        pressed: interfaces.UserAction | None = None,
     ) -> None:
         """Add a message of the user, and let the agent answer it.
 
@@ -1220,7 +1320,7 @@ class ChatSession:
             self.waiting.remove(waiting)
         try:
             await self._show_state()
-            content: Any = text
+            content: Any = pressed.content if pressed else text
             if files:
                 await self._set_status("running")
                 parts = await asyncio.to_thread(
@@ -1235,7 +1335,13 @@ class ChatSession:
         message = UserMessage(id=str(uuid4()), content=content)
         self.messages.append(message)
         await self._add(
-            MessageItem(id=message.id, role="user", text=text, attachments=files)
+            MessageItem(
+                id=message.id,
+                role="user",
+                text=text,
+                attachments=files,
+                pressed=pressed is not None,
+            )
         )
         await self._set_status("running")
         await self.start()
@@ -1354,20 +1460,73 @@ class ChatSession:
         self._suspended.clear()
         self._is_refused = False
         pending: list[str] | None = []
-        async for event in self.agent.run(run_input):
-            self._run_state.apply(event, _log.warning)
-            await self._show(event)
-            if isinstance(event, RunStartedEvent):
-                pending = []
-            elif isinstance(event, RunErrorEvent):
-                pending = None
-                self._is_refused = len(self.messages) <= self._sent
-            elif isinstance(event, RunFinishedEvent):
-                if isinstance(event.outcome, RunFinishedCancelledOutcome):
+        with self._inspected() as inspect_event:
+            async for event in self.agent.run(run_input):
+                inspect_event(event)
+                self._run_state.apply(event, _log.warning)
+                await self._show(event)
+                if isinstance(event, RunStartedEvent):
+                    pending = []
+                elif isinstance(event, RunErrorEvent):
                     pending = None
-                elif isinstance(event.outcome, RunFinishedSuccessOutcome):
-                    pending = list(event.outcome.pending_tool_call_ids or [])
+                    self._is_refused = len(self.messages) <= self._sent
+                elif isinstance(event, RunFinishedEvent):
+                    if isinstance(event.outcome, RunFinishedCancelledOutcome):
+                        pending = None
+                    elif isinstance(event.outcome, RunFinishedSuccessOutcome):
+                        pending = list(event.outcome.pending_tool_call_ids or [])
         return pending
+
+    @contextmanager
+    def _inspected(self) -> Iterator[Callable[[BaseEvent], None]]:
+        """Let the inspector see a run, and yield a function that takes each of its events."""
+        inspector = self.inspector
+        if inspector is None:
+            yield lambda _: None
+            return
+        with inspector.run(self.agent_name) as run:
+            has_texts: bool | None = None
+
+            def take(event: BaseEvent) -> None:
+                nonlocal has_texts
+                if has_texts is None:
+                    has_texts = bool(run.events or run.left_out)
+                if not has_texts:
+                    # An agent of the application, which reads no text
+                    inspector.add(run, text_of(event))
+                if isinstance(event, RunErrorEvent):
+                    run.error = event.message
+
+            yield take
+
+    def inspected_tools(self) -> list[InspectedTool]:
+        """List the tools of the interface, those the agent names, and those it has called.
+
+        Returns:
+            The tools, in this order.
+        """
+        calls = Counter(item.name for item in self.items if isinstance(item, ToolItem))
+        named = [
+            (definition, name in self._tools)
+            for name, tool in self._offered_tools().items()
+            for definition in [tool.definition()]
+        ]
+        named += [(entry, False) for entry in self._seats[self.agent_name].tools]
+        found: dict[str, InspectedTool] = {}
+        for entry, is_frontend in named:
+            found.setdefault(
+                entry.name,
+                InspectedTool(
+                    name=entry.name,
+                    description=entry.description or "",
+                    parameters=entry.parameters or {},
+                    is_frontend=is_frontend,
+                    calls=calls[entry.name],
+                ),
+            )
+        for name, count in calls.items():
+            found.setdefault(name, InspectedTool(name=name, calls=count))
+        return list(found.values())
 
     # Front-end tools and approvals
 
@@ -1422,11 +1581,13 @@ class ChatSession:
         try:
             result = await tool.run(parse_arguments(call.function.arguments))
             text = as_text(result)
+            if tool.name in self._drawing:
+                await self._hide_drawing_call(call.id)
         except Exception as error:  # noqa: BLE001
             # The agent can correct its arguments when it learns what was wrong
             _log.warning("the front-end tool %s failed", tool.name, exc_info=True)
             await self._refuse(call, f"{type(error).__name__}: {error}")
-            await self._report(error)
+            await self.report(error)
             return
         answer = ToolMessage(id=str(uuid4()), tool_call_id=call.id, content=text)
         self._run_state.add_tool_message(answer)
@@ -1663,6 +1824,45 @@ class ChatSession:
         await self._to_the_end(self._fill(chat, self.thread_id, newer[0]))
         return True
 
+    async def _waits_for_answer(
+        self, item: ApprovalItem, stops: int, thread_id: str
+    ) -> bool:
+        """Tell whether a question takes an answer, once its run has ended.
+
+        A channel shows the question before the run is saved, so the user can be faster. A
+        stop, another conversation or the end of the session since the click leaves the
+        answer out.
+
+        Args:
+            item: The question.
+            stops: `_stops` at the click.
+            thread_id: The conversation at the click.
+        """
+
+        def is_as_clicked() -> bool:
+            return (
+                not self._is_closed
+                and self._stops == stops
+                and self.thread_id == thread_id
+            )
+
+        while self.status == "running" and item.status == "open" and is_as_clicked():
+            await self._until_turned()
+        # The status is another one for a second click, which a slow channel lets through
+        return is_as_clicked() and item.status == "open" and self.status == "waiting"
+
+    async def _until_turned(self) -> None:
+        """Wait until a run starts, the status changes or the session closes.
+
+        Only the holder of `_answering` waits here.
+        """
+        self._turned.clear()
+        await self._turned.wait()
+
+    def _is_inside(self) -> bool:
+        """Tell whether the caller is a part of the run, which waits for it."""
+        return asyncio.current_task() in {self._task, *self._endings}
+
     async def _can_answer(self) -> bool:
         """Take the conversation for an answer to its questions, if they are still open."""
         self.status = "running"
@@ -1711,7 +1911,7 @@ class ChatSession:
                     self._is_unsaved = True
                     text = fill(self.labels.not_saved, reason=str(error))
                     await self._notify("error", text)
-                    await self._report(error)
+                    await self.report(error)
                 return
             self._is_unsaved = False
             self._revision += saved
@@ -1723,11 +1923,12 @@ class ChatSession:
         if first is not None:
             files = files_in(first.content)
             title = short_title(_text_of(first)) or (files[0].name if files else "")
+        content = write_chat(self._chat(is_running=is_running))
         return await asyncio.to_thread(
             store.save,
             self.user,
             self.thread_id,
-            write_chat(self._chat(is_running=is_running)),
+            replace_texts(content, self._hidden) if self._hidden else content,
             revision=self._revision,
             title=title or self.title,
             agent=self.agent_name,
@@ -1839,6 +2040,12 @@ class ChatSession:
             await self._build_approval(item)
             return
         if isinstance(item, ToolItem) and item.status != "done":
+            return
+        if isinstance(item, ActivityItem) and self._is_interface(item):
+            self._read_interface(item, item.data, is_saved=True)
+            return
+        if isinstance(item, ActivityItem) and self.is_page(item):
+            item.card = pages.card_of(item, self.labels)
             return
         try:
             item.card = self._draw(item)
@@ -2144,6 +2351,8 @@ class ChatSession:
             item.status = "done"
             await self._set_card(item)
         await self._change(item)
+        if self.a2ui is not None and item.status == "done":
+            await self._show_result_interface(item)
 
     async def _show_state(self) -> None:
         """Show each registered part of the state whose value changed.
@@ -2183,10 +2392,302 @@ class ChatSession:
             owner = await self._owner(message.subagent_run_id)
             item = ActivityItem(id=message_id, subagent=owner)
         item.name, item.data = message.activity_type, message.content
+        if self._is_interface(item):
+            self._read_interface(item, message.content)
+            await self._show_interface(item)
+            return
+        if self.is_page(item):
+            item.card = pages.card_of(item, self.labels)
+            await (self._add(item) if new else self._change(item))
+            return
         await self._set_card(item)
         if item.card is None:
             item.card = _activity_card(item)
         await (self._add(item) if new else self._change(item))
+
+    # Interfaces that the agent draws
+
+    def _is_interface(self, item: ActivityItem) -> bool:
+        """Tell whether the kit draws an activity, and not a function of the application."""
+        return (
+            self.a2ui is not None
+            and item.name == interfaces.ACTIVITY
+            and self.cards.find("activity", item.name) is None
+            and self.components.find("activity", item.name) is None
+        )
+
+    def _read_interface(
+        self, item: ActivityItem, content: Any, *, is_saved: bool = False
+    ) -> None:
+        """Build the interfaces of an item from the content of its activity."""
+        assert self.a2ui is not None
+        self._interfaces.pop(item.id, None)
+        operations = interfaces.operations_in(content)
+        if operations is None:
+            values = content if isinstance(content, dict) else {}
+            failed = values.get("status") in ("failed", "refused")
+            text = (
+                self.labels.interface_failed
+                if failed
+                else self.labels.interface_building
+            )
+            item.card = Card(
+                widgets=[Text(text=text, style="danger" if failed else "muted")]
+            )
+            return
+        shown = self._interfaces[item.id] = Interfaces(self.a2ui, self.labels)
+        self._change_interface(item, shown, operations, is_saved=is_saved)
+
+    def _change_interface(
+        self,
+        item: Item,
+        shown: Interfaces,
+        operations: list[dict[str, Any]],
+        *,
+        is_saved: bool = False,
+    ) -> str:
+        """Take changes of the agent, and draw the card of the item again.
+
+        Returns:
+            Why the interface is not shown, or an empty text.
+        """
+        try:
+            shown.apply(operations, is_saved=is_saved)
+            item.card = shown.draw()
+        except InterfaceError as error:
+            _log.warning("an interface of the agent is refused: %s", error)
+            self._interfaces.pop(item.id, None)
+            reason = fill(self.labels.interface_refused, reason=str(error))
+            item.data = {"status": "refused"}
+            item.card = Card(widgets=[Text(text=reason, style="danger")])
+            return str(error)
+        item.data = {interfaces.OPERATIONS: shown.operations()}
+        return ""
+
+    async def _show_interface(self, item: ActivityItem) -> None:
+        """Add an interface to the chat, change it, or take it away once it is empty."""
+        if item.id not in self._painted:
+            self._painted.append(item.id)
+        if item in self.items:
+            if item.card is not None:
+                await self._change(item)
+            else:
+                shown = self._interfaces.get(item.id)
+                await self._remove(item)
+                if shown is not None:
+                    self._interfaces[item.id] = shown
+        elif item.card is not None:
+            await self._add(item)
+
+    async def _end_drawing(self) -> None:
+        """Say of each interface that a run began and did not draw that it has failed."""
+        for item in self.items.copy():
+            if (
+                isinstance(item, ActivityItem)
+                and item.id in self._painted
+                and item.id not in self._interfaces
+                and self._is_interface(item)
+                and item.data.get("status") not in ("failed", "refused")
+            ):
+                item.data = {"status": "failed"}
+                self._read_interface(item, item.data)
+                await self._change(item)
+
+    async def _show_result_interface(self, tool: ToolItem) -> None:
+        """Draw the interface in the result of a tool, unless an activity drew it already."""
+        name = f"{interfaces.ACTIVITY}-{tool.id}"
+        if not self._is_interface(ActivityItem(id=name, name=interfaces.ACTIVITY)):
+            return
+        own = self._find(ActivityItem, name)
+        if interfaces.has_failed(tool.data):
+            item = own or self._new_interface(name, tool)
+            item.data = {"status": "failed"}
+            self._read_interface(item, item.data)
+            await self._show_interface(item)
+            return
+        operations = interfaces.operations_in(tool.data)
+        if operations is None and tool.name == interfaces.TOOL_NAME:
+            # The agent has the tool itself, and its result only says that it was called
+            operations = interfaces.drawn_by_call(tool.arguments)
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for operation in operations or []:
+            groups.setdefault(interfaces.surface_of(operation), []).append(operation)
+        new: list[dict[str, Any]] = []
+        for surface_id, operations in groups.items():
+            is_new = any("createSurface" in operation for operation in operations)
+            owner = self._interface_with(surface_id, in_this_turn=is_new)
+            if owner is not None:
+                self._change_interface(owner, self._interfaces[owner.id], operations)
+                await self._show_interface(owner)
+            elif is_new:
+                new += operations
+        if new:
+            await self._paint(own or self._new_interface(name, tool), new)
+
+    def _new_interface(self, wanted: str, tool: ToolItem | None = None) -> ActivityItem:
+        """Return an item for an interface that has no activity of the agent."""
+        return ActivityItem(
+            id=self._free_id(wanted),
+            name=interfaces.ACTIVITY,
+            subagent=tool.subagent if tool else "",
+        )
+
+    async def _paint(self, item: ActivityItem, operations: list[dict[str, Any]]) -> str:
+        """Draw new interfaces into an item, and return why they are not shown."""
+        assert self.a2ui is not None
+        shown = self._interfaces[item.id] = Interfaces(self.a2ui, self.labels)
+        reason = self._change_interface(item, shown, operations)
+        await self._show_interface(item)
+        return reason
+
+    def _interface_with(
+        self, surface_id: str, *, in_this_turn: bool
+    ) -> ActivityItem | None:
+        """Return the newest item that shows an interface with this id."""
+        for item in reversed(self.items):
+            shown = self._interfaces.get(item.id)
+            if (
+                isinstance(item, ActivityItem)
+                and shown is not None
+                and surface_id in shown
+                and (item.id in self._painted or not in_this_turn)
+            ):
+                return item
+        return None
+
+    def _drawing_tool(self) -> FrontendTool:
+        """Make the tool with which any agent can draw."""
+
+        async def render_a2ui(
+            surfaceId: str,
+            components: list[dict[str, Any]],
+            data: dict[str, Any] | None = None,
+        ) -> dict[str, str]:
+            operations = interfaces.new_surface(surfaceId, components, data or {})
+            owner = self._interface_with(surfaceId, in_this_turn=True)
+            item = owner or self._new_interface(f"{interfaces.ACTIVITY}-{uuid4()}")
+            reason = await self._paint(item, operations)
+            if reason:
+                # The agent hears of it and tries again
+                await self._remove(item)
+                raise InterfaceError(reason)
+            return {"status": "rendered"}
+
+        return FrontendTool(render_a2ui, description=interfaces.TOOL_DESCRIPTION)
+
+    async def _hide_drawing_call(self, call_id: str) -> None:
+        """Take away the line of a call whose whole result the chat shows below it."""
+        # An agent that restates its messages would bring the line back
+        self._hidden_calls.add(call_id)
+        item = self._find(ToolItem, call_id)
+        if item is not None:
+            await self._remove(item)
+
+    async def _use_interface(self, item: Item, interaction: Interaction) -> None:
+        """Take what the user typed and pressed in an interface of the agent."""
+        shown = self._interfaces[item.id]
+        try:
+            action = shown.act(interaction.widget_id, interaction.values)
+        except InterfaceError as error:
+            await self._notify(
+                "error", fill(self.labels.interface_refused, reason=str(error))
+            )
+            return
+        if action is not None and action.kept != action.content:
+            self._hidden[action.content] = action.kept
+        self._change_interface(item, shown, [])
+        await self._change(item)
+        if action is None:
+            await self._save_small_change()
+            return
+        # A second click may have come while a slow channel drew the change
+        self._check_idle()
+        await self._work(self._say(action.text, pressed=action))
+        await self._send_waiting()
+
+    # Pages of the agent
+
+    def is_page(self, item: Item) -> bool:
+        """Tell whether an item holds a page of the agent that the application allows.
+
+        Args:
+            item: The item.
+
+        Returns:
+            True for an MCP app or HTML, when `apps` is given and the application draws such
+            an activity with no function of its own. The card of the item then holds the text
+            for a channel that shows no pages.
+        """
+        return (
+            self.apps is not None
+            and isinstance(item, ActivityItem)
+            and item.name in (pages.APP, pages.HTML)
+            and self.cards.find("activity", item.name) is None
+            and self.components.find("activity", item.name) is None
+        )
+
+    async def open_page(self, item: Item) -> Page:
+        """Get the page of an item, for a frame that keeps it apart from everything else.
+
+        Args:
+            item: An item for which `is_page` is true.
+
+        Returns:
+            The page, with the servers that it may reach.
+
+        Raises:
+            PageError: There is no page, or it breaks a limit.
+            AgUiKitError: The agent cannot be reached.
+        """
+        if self.apps is None or not isinstance(item, ActivityItem):
+            raise PageError("the application shows no pages")
+        with self._inside():
+            return await pages.read_page(
+                item, self.apps, self.labels, self.agent, self.thread_id
+            )
+
+    async def call_page_tool(
+        self, item: Item, name: Any, arguments: Any
+    ) -> dict[str, Any]:
+        """Call a tool of the MCP server for an app that the chat shows.
+
+        Args:
+            item: The item of the app.
+            name: The tool, as the app named it.
+            arguments: The arguments, as the app gave them.
+
+        Returns:
+            The result, as MCP describes it.
+
+        Raises:
+            PageError: `allowed_tools` does not name the tool, or the server failed.
+            AgUiKitError: The agent cannot be reached.
+        """
+        if self.apps is None or not isinstance(item, ActivityItem):
+            raise PageError("the application shows no pages")
+        with self._inside():
+            return await pages.call_tool(
+                item, name, arguments, self.apps, self.agent, self.thread_id
+            )
+
+    def _page_tool(self) -> FrontendTool:
+        """Make the tool with which any agent can show HTML."""
+
+        async def show_html(title: str, html: str, text: str = "") -> dict[str, str]:
+            if len(html) > MAX_PAGE_SIZE or not html.strip():
+                raise PageError(
+                    f"html has {len(html)} characters. Write 1 to {MAX_PAGE_SIZE}"
+                )
+            item = ActivityItem(
+                id=self._free_id(f"{pages.HTML}-{uuid4()}"),
+                name=pages.HTML,
+                data={"title": title, "html": html, "text": text},
+            )
+            item.card = pages.card_of(item, self.labels)
+            await self._add(item)
+            return {"status": "shown"}
+
+        return FrontendTool(show_html, description=pages.TOOL_DESCRIPTION)
 
     async def _show_messages(self) -> None:
         """Bring the items in line with messages the agent restated as a whole."""
@@ -2231,6 +2732,7 @@ class ChatSession:
                         text=text,
                         subagent=await self._owner(subagent_id),
                         attachments=files_in(getattr(message, "content", None)),
+                        pressed=_is_pressed(message),
                     )
                 )
         for item in gone:
@@ -2288,7 +2790,7 @@ class ChatSession:
         await self._notify(
             "error", f"no card for the {item.kind} {item.name}: {reason}"
         )
-        await self._report(error)
+        await self.report(error)
 
     async def _set_call_status(
         self, call_id: str | None, status: Literal["running", "waiting", "denied"]
@@ -2323,6 +2825,7 @@ class ChatSession:
     async def _remove(self, item: Item) -> None:
         """Take an item away and tell the listeners."""
         self.items.remove(item)
+        self._interfaces.pop(item.id, None)
         self._subagents = {
             key: shown for key, shown in self._subagents.items() if shown is not item
         }
@@ -2398,14 +2901,19 @@ class ChatSession:
     async def _fail(self, error: AgentError | StreamError) -> None:
         """Say that a run broke, offer to start it again, and tell the application."""
         await self._notify("error", str(error), retry=True)
-        await self._report(error)
+        await self.report(error)
 
-    async def _report(self, error: Exception) -> None:
-        """Give an error to the application, whose own error must not end the run."""
+    async def report(self, error: Exception) -> None:
+        """Give an error to the `on_error` of the application, for example one of its own part.
+
+        Args:
+            error: The error. One that `on_error` raises itself goes to the log.
+        """
         if self._on_error is None:
             return
         try:
-            await _call(self._on_error, error)
+            with self._inside():
+                await _call(self._on_error, error)
         except Exception:  # noqa: BLE001
             _log.exception("the function for errors failed")
 
@@ -2419,6 +2927,7 @@ class ChatSession:
     async def _set_status(self, status: Status) -> None:
         """Change the status and work out the suggestions that go with it."""
         self.status = status
+        self._turned.set()
         self._stop_suggesting()
         self.suggestions = []
         if status == "idle" and not callable(self._suggest):
@@ -2452,7 +2961,7 @@ class ChatSession:
     async def _suggestions_failed(self, error: Exception) -> None:
         """Go on without suggestions, and tell the application why."""
         _log.error("the function for suggestions failed", exc_info=error)
-        await self._report(error)
+        await self.report(error)
 
     def _stop_suggesting(self) -> None:
         """Give up suggestions for an answer that is not the last one any more."""
@@ -2516,11 +3025,22 @@ def _arguments_or_empty(call: ToolCall) -> dict[str, Any]:
 
 
 def _text_of(message: UserMessage | AssistantMessage) -> str:
-    """Return the text of a message."""
+    """Return the text of a message, and what the button says for a pressed one."""
     if isinstance(message.content, str):
+        if isinstance(message, UserMessage):
+            return interfaces.shown_text(message.content) or message.content
         return message.content
     parts = message.content or []
     return "\n".join(part.text for part in parts if part.type == "text")
+
+
+def _is_pressed(message: Message | None) -> bool:
+    """Tell whether a message is about a pressed button of an interface."""
+    return (
+        isinstance(message, UserMessage)
+        and isinstance(message.content, str)
+        and interfaces.shown_text(message.content) is not None
+    )
 
 
 def _has_files(message: UserMessage | AssistantMessage) -> bool:
@@ -2540,7 +3060,8 @@ def _with_text(content: Any, text: str) -> Any:
 def _label_of(item: Item | None, widget_id: str) -> str | None:
     """Return the label of a button, which a click without a value sends."""
     for widget in item.card.actions() if item and item.card else []:
-        if widget.id == widget_id and isinstance(widget, Button):
+        # A list or a box always has a value to send, so its label is no answer
+        if widget.id == widget_id and not isinstance(widget, Box):
             return widget.label
     return None
 

@@ -96,7 +96,7 @@ class Channel(ABC):
     def decode_interaction(self, payload: Any) -> Interaction:
         """Read what the user did from an event of the channel's toolkit.
 
-        A button sends its value with the values of every select and input of its card. A
+        A button sends its value with the answers of every list and box of its card. A
         select in a card without a button sends its choice at once.
 
         Args:

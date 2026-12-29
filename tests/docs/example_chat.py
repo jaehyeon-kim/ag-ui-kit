@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from ag_ui_kit import ChatSession, HttpAgent, Interaction
+from ag_ui_kit import Button, ChatSession, HttpAgent, Interaction
 from ag_ui_kit.client.items import ApprovalItem, Item, ToolItem
 
 
@@ -43,7 +43,9 @@ async def answer(session: ChatSession, approve: bool) -> None:
     )
     label = "Approve" if approve else "Deny"
     assert item.card is not None
-    button = next(b for b in item.card.actions() if getattr(b, "label", "") == label)
+    button = next(
+        b for b in item.card.actions() if isinstance(b, Button) and b.label == label
+    )
     await session.interact(
         Interaction(item_id=item.id, widget_id=button.id, value=button.value, values={})
     )

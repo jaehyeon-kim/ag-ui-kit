@@ -35,6 +35,8 @@ The chat shows text, tool calls and approvals. Cards for results and state need 
 | Ctrl+P | [adds a file](attachments.md) to the message, when the chat takes files |
 | Ctrl+L | shows [the conversations](conversations.md), when the chat keeps them |
 | Ctrl+G | shows [the agents](several-agents.md) to choose from, when there are several |
+| Space, Enter | ticks a check box in a card |
+| F12 | opens [the inspector](inspector.md), when the chat has it |
 | Escape | stops the agent, cancels an open question, or goes back to the message box |
 | Ctrl+R | starts a failed run again |
 | Ctrl+T | changes between the dark and the light theme |
@@ -65,7 +67,7 @@ A slash at the start of the message box lists the [commands of your application]
 
 ## Draw a Textual Widget
 
-The terminal draws every card. For a chart, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
+The terminal draws every card. It shows the numbers of a chart as a table. To draw something else, such as a line of bars, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/terminal-channel/example.py:component"
 components = ComponentRegistry()

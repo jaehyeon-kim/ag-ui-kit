@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from nicegui import Client, ElementFilter, app, ui
+from nicegui import json as page_json
 from nicegui.testing import User, user_simulation
 
 from ag_ui_kit import (
@@ -40,7 +41,7 @@ from ag_ui_kit.client.scripted import (
     set_state,
     think,
 )
-from ag_ui_kit.models import list_widgets, widget_example
+from ag_ui_kit.models import LineChart, Series, list_widgets, widget_example
 from ag_ui_kit.web.theme import chart_theme
 
 HOSTILE = (
@@ -408,7 +409,14 @@ async def test_each_widget_is_drawn(name: str) -> None:
         "button": "Refund the order",
         "select": ui.select,
         "input": ui.textarea,
+        "number_input": "Number of parcels",
+        "date_input": "Day of the delivery",
+        "time_input": "Time of the pickup",
+        "password_input": "Code of the voucher",
         "table": "Orders past their date",
+        "bar_chart": "Wait for a packer",
+        "line_chart": "Orders by hour",
+        "pie_chart": "Reasons for a return",
     }
     card = Card.model_validate({"widgets": [payload]})
     async with _open(lambda: web.draw_card(card)) as user:
@@ -843,7 +851,7 @@ def test_every_entry_point_has_the_same_options() -> None:
         return {n: p.default for n, p in parameters.items() if n != "self"}
 
     expected = options(ChatSession.__init__)
-    look = {"theme": None, "brand": None, "parts": None}
+    look = {"theme": None, "brand": None, "voice": None, "parts": None}
     place = {"layout": "inline", "is_open": False}
     assert options(web.chat) == {**expected, **look, **place}
     own = {"theme": None, "parts": None}
@@ -852,3 +860,42 @@ def test_every_entry_point_has_the_same_options() -> None:
     # A page has many users, so it takes a function that names one
     server = {"host": "127.0.0.1", "port": 8080, "show": True, "user": None}
     assert options(web.run) == {**expected, **look, **server}
+
+
+async def test_a_refused_tick_goes_back() -> None:
+    """The boxes show what the agent knows, and the tick can be made again later."""
+    options = [Option(label="Late", value="late"), Option(label="Lost", value="lost")]
+    pick = Select(id="why", label="Why", options=options, multiple=True)
+    cards = ComponentRegistry()
+    cards.tool("ask")(lambda result: Card(widgets=[pick]))
+    asked = [call_tool("ask", result=1), ask_approval("wipe", {"id": 1})]
+    agent = ScriptedAgent([asked, say("Kept."), say("Here.")])
+    async with _chat(agent, cards=cards) as user:
+        _send(user, "Go")
+        await user.should_see("Wipe?")
+        late, _ = _elements(user, ui.checkbox)
+        late.set_value(True)
+        assert late.value is False
+        user.find("Deny").click()
+        await user.should_see("Kept.")
+        late.set_value(True)
+        await user.should_see("Here.")
+        assert late.value is True
+
+
+@pytest.mark.parametrize(
+    "widget",
+    [
+        LineChart(labels=["a"], series=[Series(name="A", values=[2**70])]),
+        Table(columns=["a", "b"], rows=[["x", 2**70]]),
+        Table(columns=["a", "b"], rows=[["x", -(10**400)]]),
+    ],
+    ids=["chart", "table", "very large"],
+)
+async def test_a_very_large_number_reaches_the_browser(widget: Any) -> None:
+    """JSON for the page has no whole number of more than 64 bits."""
+    async with _open(lambda: web.draw_card(Card(widgets=[widget]))) as user:
+        with user:
+            elements = list(ElementFilter())
+        for element in elements:
+            page_json.dumps(element.props)

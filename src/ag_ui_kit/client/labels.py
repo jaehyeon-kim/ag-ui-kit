@@ -66,6 +66,25 @@ class Labels:
     file_unsupported: str = "The agent does not take files such as {name}."
     files_unsupported: str = "The agent takes no files."
 
+    # Speech, on the web
+    record: str = "Speak a message"
+    stop_recording: str = "Finish speaking"
+    microphone_asked: str = "Waiting for the microphone. Your browser may ask for it."
+    listening: str = (
+        "Listening. Press the button again to finish, or Escape to discard."
+    )
+    transcribing: str = "Turning your words into text"
+    speech_empty: str = "No words were heard."
+    speech_failed: str = (
+        "Your words could not be turned into text. Try again, or write."
+    )
+    microphone_refused: str = "The browser does not let this page use the microphone."
+    microphone_missing: str = "No microphone was found."
+    microphone_insecure: str = "The microphone needs a page over https."
+    read_aloud: str = "Read aloud"
+    stop_reading: str = "Stop reading"
+    no_voice: str = "This device has no voice for the language of the answer."
+
     # What the chat does now
     working: str = "The agent is working."
     press_to_stop: str = "Press {key} to stop it."
@@ -121,6 +140,33 @@ class Labels:
     no_rows: str = "No rows"
     """Stands in an empty table."""
 
+    # The inspector
+    inspector: str = "Inspector"
+    """The name of the panel, and of the button that opens it."""
+    close_inspector: str = "Close the inspector"
+    inspector_events: str = "Events"
+    inspector_tools: str = "Tools"
+    inspector_state: str = "State"
+    inspector_runs: str = "Inspector run"
+    """The name of the list of runs, for a screen reader."""
+    inspector_run: str = "Run {number}"
+    """The name of one run in it."""
+    inspector_save: str = "Save the events"
+    inspector_saved: str = "Saved as {file}"
+    """Where the terminal has written the events."""
+    inspector_not_saved: str = "The events were not saved: {reason}"
+    inspector_failed: str = "The run failed: {error}"
+    inspector_stopped: str = "The run was stopped."
+    inspector_left_out: str = (
+        "{count} more events are not kept, because the run is long."
+    )
+    inspector_not_shown: str = "{count} more lines are only in the saved file."
+    inspector_no_events: str = "No events yet. Send a message."
+    inspector_no_tools: str = "The agent has named and called no tool."
+    inspector_no_state: str = "The agent and the interface share no state."
+    inspector_frontend: str = "runs in the interface"
+    inspector_calls: str = "calls: {count}"
+
     # A sub-agent
     subagent: str = "Sub-agent"
     """Stands in place of a name that the agent did not give."""
@@ -154,6 +200,27 @@ class Labels:
     value_missing: str = "{field} is missing"
     value_no_number: str = "{field} takes a number, not {value}"
     value_no_json: str = "{field} takes JSON such as {example}, not {value}"
+    value_invalid: str = "{field} is not valid"
+
+    # An interface that the agent draws
+    interface_building: str = "Drawing"
+    """Stands in the place of an interface until it is there."""
+    interface_failed: str = "The agent could not draw its interface."
+    interface_refused: str = "This interface of the agent is not shown: {reason}."
+
+    # A page of the agent
+    page: str = "Page"
+    """The title of a page that has none."""
+    page_note: str = "Made by the agent"
+    """Stands beside the title, so that nobody takes the page for a part of the chat."""
+    page_loading: str = "Loading the page"
+    page_failed: str = "This page cannot be shown: {reason}."
+    page_closed: str = "The page was closed, because it tried to leave its frame or sent too many messages."
+    page_open_link: str = "The page wants to open this address:"
+    page_send: str = "The page wants to send this message for you:"
+    page_more: str = "There is more. Scroll to read all of it."
+    open_link: str = "Open"
+    page_not_shown: str = "A page that only the web chat shows."
 
     # The conversations that the chat keeps
     conversations: str = "Conversations"

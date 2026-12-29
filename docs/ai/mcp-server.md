@@ -30,7 +30,7 @@ Another tool needs the command `ag-ui-kit` with the argument `mcp`, over standar
 
 | Tool | Parameters | What it returns | Command |
 |---|---|---|---|
-| `list_widgets` | none | the twelve widgets, each with its fields, types, defaults and allowed values | `ag-ui-kit widgets` |
+| `list_widgets` | none | the widgets, each with its fields, types, defaults and allowed values | `ag-ui-kit widgets` |
 | `show_example` | `name`, such as `table` | one widget as JSON and as the Python code that builds it | `ag-ui-kit widgets table` |
 | `validate_card` | `file`, a card in JSON | whether the card is valid, and the path of each mistake | `ag-ui-kit validate` |
 | `check_stream` | `file`, a saved answer of an agent | the count of the events, how the run ended, and each broken rule | `ag-ui-kit check` |

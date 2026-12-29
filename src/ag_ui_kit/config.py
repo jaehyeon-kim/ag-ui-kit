@@ -52,5 +52,73 @@ CAPABILITIES_TIMEOUT = 5.0
 """Seconds an agent has to say what it supports. The first message waits for it, and a chat
 works without it."""
 
+MAX_RECORDING_SECONDS = 600
+"""Seconds that an application may let a user speak at once."""
+
+MAX_RECORDING_SIZE = 20 * 1024 * 1024
+"""Bytes of one recording. Ten minutes have 2.4 MB as the chat asks for them, and more in a
+browser that chooses the quality itself."""
+
+MAX_SURFACES = 20
+"""Interfaces that an agent may draw in one place of the chat."""
+
+MAX_COMPONENTS = 1000
+"""Components that one interface of an agent may have. A long form has fewer than 100."""
+
+MAX_SURFACE_SIZE = 1024 * 1024
+"""Characters of JSON that describe the interfaces of one place, with all later changes."""
+
+MAX_SURFACE_DEPTH = 50
+"""Components inside each other, and the steps of a path into the data. It is the default of
+the A2UI specification for components."""
+
+MAX_EXPRESSION_DEPTH = 20
+"""Functions inside each other in one value of an interface. The specification allows 100,
+and Python would then come near its own limit."""
+
+MAX_DRAWN_PARTS = 500
+"""Texts, fields, buttons and rows that one place of the chat draws. A template repeats a
+component for each entry of a list, so a short description could fill the page."""
+
+MAX_SURFACE_WORK = 500_000
+"""Characters that the values of an interface may give in one drawing. A value of 1 MB that
+a thousand components name would otherwise fill the memory."""
+
+MAX_PATTERN_LENGTH = 256
+"""Signs of a pattern for a field of an interface, as the A2UI specification says."""
+
+MAX_PATTERN_VALUE = 4096
+"""Signs of a text that is checked with a pattern, as the A2UI specification says."""
+
+MAX_PATTERN_STEPS = 200_000
+"""Steps of all such checks in one click or in one drawing together, which take less than a
+tenth of a second. A step is a position in the text that a part of a pattern handles."""
+
+MAX_PAGE_SIZE = 4 * 1024 * 1024
+"""Characters of one page of an agent. An MCP app holds its scripts, and one with a library for
+maps has 2 to 3 MB."""
+
+MAX_PAGE_TEXT = 4000
+"""Characters of the text beside a page, and of a message that a page writes for the user."""
+
+MAX_PAGE_HEIGHT = 800
+"""Pixels that a page may take in the chat. A taller one scrolls inside its frame."""
+
+MAX_PAGE_CALLS = 4
+"""Calls of a tool that one page may have open at once."""
+
+PAGE_TIMEOUT = 60.0
+"""Seconds to wait for the MCP server of a page, for example until it has called a tool."""
+
+MAX_INSPECTED_RUNS = 20
+"""Runs that the inspector of a chat keeps."""
+
+MAX_INSPECTED_SIZE = 10 * 1024 * 1024
+"""Bytes in memory of all events that the inspector keeps."""
+
+MAX_INSPECTED_TEXT = 100_000
+"""Characters of one event, or of the state, that the inspector shows. The saved file has
+the whole event."""
+
 DEFAULT_TITLE = "Chat"
 """Title of a chat whose agent and options name none."""

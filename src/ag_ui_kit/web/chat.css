@@ -467,6 +467,158 @@
     }
   }
 
+  /* The inspector: over the right side, or beside the chat where there is room for both */
+  .agk-inspector {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(480px, 100%);
+    border-left: 1px solid var(--agk-border);
+    background: var(--agk-page);
+    color: var(--agk-text);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-inspector.hidden {
+    display: none;
+  }
+  /* Either nothing or the width of the panel, from the width of what is around the chat */
+  .agk-inspecting {
+    padding-right: clamp(0px, (100% - 960px) * 999, 480px);
+  }
+  .agk-frame > .agk-inspecting {
+    padding-right: clamp(0px, (100% - 1232px) * 999, 480px);
+  }
+  .agk-inspector-head {
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px 4px 16px;
+  }
+  .agk-inspector-head > .agk-agents {
+    flex: 0 1 230px;
+    margin: 0 auto 0 8px;
+  }
+  .agk-inspector-tabs {
+    flex: none;
+    border-bottom: 1px solid var(--agk-border);
+    color: var(--agk-muted);
+  }
+  .agk-inspector-tabs .q-tabs__content {
+    justify-content: flex-start;
+    padding: 0 8px;
+  }
+  .agk-inspector-tabs .q-tab {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  .agk-inspector-tabs .q-tab--active {
+    color: var(--agk-accent);
+  }
+  .agk-inspector-tabs .q-tab:focus-visible {
+    outline: 2px solid var(--agk-accent);
+    outline-offset: -2px;
+  }
+  .agk-inspector-panels {
+    flex: 1 1 0;
+    min-height: 0;
+    background: transparent;
+    color: inherit;
+  }
+  .agk-inspector-panels .q-tab-panel {
+    padding: 0;
+  }
+  .agk-inspector-list,
+  .agk-inspector-list > * {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+  }
+  .agk-inspector-line {
+    border-bottom: 1px solid var(--agk-border);
+  }
+  .agk-inspector-line > summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 7px 16px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .agk-inspector-line > summary::-webkit-details-marker {
+    display: none;
+  }
+  .agk-inspector-line > summary:hover,
+  .agk-inspector-line[open] > summary {
+    background: var(--agk-quiet);
+  }
+  .agk-inspector-line > summary:focus-visible,
+  .agk-inspector-code:focus-visible {
+    outline: 2px solid var(--agk-accent);
+    outline-offset: -2px;
+  }
+  .agk-inspector-flat > summary {
+    cursor: default;
+  }
+  .agk-inspector-number,
+  .agk-inspector-time,
+  .agk-inspector-count {
+    flex: none;
+    color: var(--agk-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .agk-inspector-number {
+    min-width: 20px;
+    text-align: right;
+  }
+  .agk-inspector-count:empty {
+    display: none;
+  }
+  .agk-inspector-count {
+    order: 1;
+  }
+  .agk-inspector-time {
+    order: 2;
+  }
+  .agk-inspector-type {
+    flex: none;
+    max-width: 65%;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+  .agk-inspector-about {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--agk-muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agk-inspector-code {
+    padding: 10px 16px 12px;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .agk-inspector-none {
+    padding: 12px 16px;
+    color: var(--agk-muted);
+    overflow-wrap: anywhere;
+  }
+  .agk-inspector .agk-text-danger {
+    color: var(--agk-danger);
+  }
+
   /* The empty chat: a greeting above the message box, both in the middle */
   .agk-welcome,
   .agk-empty .agk-place {
@@ -639,6 +791,34 @@
   }
   .agk-file-problem:empty {
     display: none;
+  }
+  .agk-voice-line {
+    color: var(--agk-muted);
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .agk-voice-line:empty {
+    position: absolute;
+  }
+  .agk-voice-line.agk-voice-problem {
+    color: var(--agk-danger);
+  }
+  .agk-voice-listening::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--agk-danger);
+    animation: agk-pulse 1.4s infinite ease-in-out;
+  }
+  .agk-mic.agk-mic-listening {
+    color: var(--agk-danger);
+  }
+  .agk-mic-working .q-icon {
+    animation: agk-turn 1.2s infinite linear;
   }
   .agk-refused {
     opacity: 0.55;
@@ -1148,6 +1328,24 @@
   .agk-control-wide {
     width: 100%;
   }
+  .agk-chart {
+    width: 100%;
+    height: 240px;
+  }
+  .agk-boxes {
+    gap: 6px;
+  }
+  .agk-check {
+    color: var(--agk-text);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .agk-check .q-checkbox__inner {
+    color: var(--agk-control);
+  }
+  .agk-check .q-checkbox__inner--truthy {
+    color: var(--agk-accent);
+  }
   .agk-label {
     font-size: 13px;
     font-weight: 500;
@@ -1251,7 +1449,8 @@
   .agk-composer:has(.agk-attach) {
     padding-left: 5px;
   }
-  .agk-attach {
+  .agk-attach,
+  .agk-mic {
     flex: none;
     width: 32px;
     height: 32px;
@@ -1362,6 +1561,89 @@
   }
   .agk-working span:nth-child(3) {
     animation-delay: 0.3s;
+  }
+
+  /* A page of the agent, in a frame with an edge that is always there */
+  .agk-app {
+    box-sizing: border-box;
+    gap: 0;
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--agk-border);
+    border-radius: var(--agk-corner);
+    background: var(--agk-surface);
+  }
+  .agk-app-title {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--agk-border);
+    background: var(--agk-quiet);
+  }
+  .agk-app-title .q-icon {
+    flex: none;
+    color: var(--agk-muted);
+    font-size: 18px;
+  }
+  .agk-app-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .agk-app-title .agk-small {
+    flex: none;
+  }
+  .agk-app-line {
+    padding: 12px 14px;
+    border-radius: 0;
+  }
+  .agk-app-place {
+    width: 100%;
+  }
+  .agk-app-place iframe {
+    display: block;
+    width: 100%;
+    height: 160px;
+    border: 0;
+    color-scheme: inherit;
+  }
+  .agk-app-place iframe:focus-visible {
+    outline: 2px solid var(--agk-accent);
+    outline-offset: -2px;
+  }
+  .agk-app-question {
+    gap: 6px;
+    width: 100%;
+    padding: 12px 14px;
+    border-top: 1px solid var(--agk-border);
+  }
+  .agk-app-words {
+    width: 100%;
+    max-height: 160px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+  .agk-app-more {
+    display: none;
+    font-weight: 600;
+  }
+  .agk-app-long .agk-app-more {
+    display: block;
+  }
+  /* The button waits until the user has had the time to read the question */
+  .agk-app-yes[aria-disabled="true"] {
+    opacity: 0.45 !important;
+    cursor: default !important;
+  }
+  .agk-app-buttons {
+    gap: 8px;
+    margin-top: 4px;
   }
 
   /* Lines about the chat itself */
@@ -1542,6 +1824,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .agk-working span,
+    .agk-voice-listening::before,
+    .agk-mic-working .q-icon,
     .agk-thinks .agk-call-icon,
     :is(.agk-call-running > .q-expansion-item__container > .q-item, .agk-group-line.agk-call-running)
     .agk-call-icon {

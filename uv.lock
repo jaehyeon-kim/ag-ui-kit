@@ -89,7 +89,7 @@ wheels = [
 
 [[package]]
 name = "ag-ui-kit"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "ag-ui-protocol", marker = "python_full_version >= '3.11.5' or (extra == 'group-9-ag-ui-kit-google-adk' and extra == 'group-9-ag-ui-kit-langgraph') or (extra == 'group-9-ag-ui-kit-google-adk' and extra == 'group-9-ag-ui-kit-openai-agents') or (extra == 'group-9-ag-ui-kit-google-adk' and extra == 'group-9-ag-ui-kit-strands') or (extra == 'group-9-ag-ui-kit-langgraph' and extra == 'group-9-ag-ui-kit-openai-agents') or (extra == 'group-9-ag-ui-kit-langgraph' and extra == 'group-9-ag-ui-kit-strands') or (extra == 'group-9-ag-ui-kit-openai-agents' and extra == 'group-9-ag-ui-kit-strands')" },

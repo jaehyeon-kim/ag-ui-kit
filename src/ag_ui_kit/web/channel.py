@@ -17,6 +17,7 @@ from nicegui.events import ValueChangeEventArguments
 from ag_ui_kit.channels import Channel, ChannelCapabilities, Interaction
 from ag_ui_kit.client.interrupts import in_order
 from ag_ui_kit.client.items import (
+    ActivityItem,
     ApprovalItem,
     Item,
     MessageItem,
@@ -29,7 +30,7 @@ from ag_ui_kit.client.items import (
 from ag_ui_kit.client.labels import Labels
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
-from ag_ui_kit.models import Button, Card, Select
+from ag_ui_kit.models import Box, Button, Card
 from ag_ui_kit.web.cards import draw_card
 from ag_ui_kit.web.elements import ON_ENTER, focus, icon_button, switch
 from ag_ui_kit.web.files import draw_files
@@ -65,7 +66,7 @@ class _Action:
     """What the user did on a card, before it is read as an interaction."""
 
     item_id: str
-    widget: Button | Select
+    widget: Button | Box
     value: Any
     values: dict[str, Any]
 
@@ -131,6 +132,7 @@ class WebChannel(Channel):
         on_retry: Callable[[], Any] | None = None,
         tool_groups: Callable[[], list[ToolGroup]] | None = None,
         on_edit: Callable[[MessageItem, str], Any] | None = None,
+        draw_page: Callable[[ActivityItem], bool] | None = None,
     ) -> None:
         """Prepare the channel. `start` draws it.
 
@@ -144,6 +146,8 @@ class WebChannel(Channel):
             on_retry: Called when the user wants a broken run to start again.
             tool_groups: Returns the tool calls that are shown as one line.
             on_edit: Called with a message of the user and its new text.
+            draw_page: Draws a page of the agent, and returns False for another activity.
+                Without it, a card shows the text beside the page.
         """
         self._components = components or ComponentRegistry()
         self._on_interaction = on_interaction
@@ -153,6 +157,7 @@ class WebChannel(Channel):
         self._on_retry = on_retry
         self._tool_groups = tool_groups
         self._on_edit = on_edit
+        self._draw_page = draw_page
         # By the id of a tool call, and by that of the first call of a group
         self._tools: dict[str, _View] = {}
         self._groups: dict[str, _Group] = {}
@@ -331,8 +336,9 @@ class WebChannel(Channel):
     def _draw(self, view: _View, item: Item) -> None:
         """Draw an item into its view."""
         native = self._components.find(item.kind, item.name) is not None
+        is_whole = native or isinstance(item, ActivityItem)
         # The session changes an item in place, so what is compared has to be a copy
-        look = copy.deepcopy((_line(item), item.card, item.data if native else None))
+        look = copy.deepcopy((_line(item), item.card, item.data if is_whole else None))
         if view.drawn == look:
             return
         view.drawn = look
@@ -345,7 +351,7 @@ class WebChannel(Channel):
                 _draw_message(view, item, self._labels)
                 self._show_actions(view, item)
                 is_of_user = item.role == "user" and not item.subagent
-                if is_of_user and self._on_edit is not None:
+                if is_of_user and not item.pressed and self._on_edit is not None:
                     with ui.row().classes("agk-message-actions"):
                         icon_button(
                             "sym_r_edit",
@@ -361,6 +367,12 @@ class WebChannel(Channel):
                 return
             if isinstance(item, ToolItem):
                 _draw_tool(item, self._labels)
+            if (
+                isinstance(item, ActivityItem)
+                and self._draw_page is not None
+                and self._draw_page(item)
+            ):
+                return
             if native and self._draw_component(item):
                 if isinstance(item, ApprovalItem):
                     self._draw_card(item, item.controls)
@@ -575,7 +587,7 @@ class WebChannel(Channel):
     def _draw_card(self, item: Item, card: Card) -> None:
         """Draw a card whose clicks reach the session."""
 
-        def act(widget: Button | Select, value: Any, values: dict[str, Any]) -> Any:
+        def act(widget: Button | Box, value: Any, values: dict[str, Any]) -> Any:
             if self._on_interaction is None:
                 return None
             action = _Action(item.id, widget, value, values)

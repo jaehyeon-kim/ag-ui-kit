@@ -12,7 +12,7 @@ cd ag-ui-kit
 uv sync --all-extras
 ```
 
-A plain `uv sync` removes the extras, and the tests of the channels then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`. No test needs Docker, a browser, a model or the network. `tests/docs/test_frameworks.py` installs each agent framework in an environment of its own, so its first run downloads packages.
+A plain `uv sync` removes the extras, and the tests of the channels then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`. No test needs Docker, a browser, a model or the network. `tests/unit/test_web_scripts.py` runs the scripts of the web page in [Node](https://nodejs.org/), and is skipped without it. `tests/docs/test_frameworks.py` installs each agent framework in an environment of its own, so its first run downloads packages.
 
 ## Tests
 
@@ -66,7 +66,7 @@ A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a f
 
 ## Pull Requests
 
-Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. The check `checks-passed` of `pull-request.yml` needs all of them. A push to `main` runs them again in `pipeline.yml`, which then deploys the docs, and a release runs them on its tag. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
+Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. The check `checks-passed` of `pull-request.yml` needs all of them. A pull request merges only when it is up to date with `main`, so the merged code is the code that was checked. The merge starts `pipeline.yml`, which runs the unit, terminal and conformance tests on one version of Python and the strict docs build, and then deploys the docs. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
 
 ## Releases
 
@@ -86,7 +86,7 @@ The maintainer releases. These steps are written down so that each release is th
    gh release create v0.1.0 --title v0.1.0 --notes-file /tmp/notes.md
    ```
 
-   `publish.yml` runs on the published release. It checks that the tag, the version, the plugin manifests and the Changelog agree and that the tag is on `main`, runs every check on the tag, tests the built wheel, and uploads it. When it stops before the upload, delete the release and the tag, correct the mistake on `main`, and start again from this step.
+   `publish.yml` runs on the published release. It checks that the tag, the version, the plugin manifests and the Changelog agree and that the tag is on `main`. Then it builds the package, tries the built wheel alone and with each extra, and uploads it. It does not run `checks.yml` again. When it stops before the upload, delete the release and the tag, correct the mistake on `main`, and start again from this step.
 6. Install the new version from PyPI in an empty environment, and open a chat with it:
 
    ```bash

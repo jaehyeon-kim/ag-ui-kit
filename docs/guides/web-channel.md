@@ -11,6 +11,10 @@
 | `conversations` | `None` | the file that keeps the conversations, as [Conversations](conversations.md) shows |
 | `user` | `None` | a function that names the user, who then sees only their own conversations |
 | `attachments` | `None` | the files that a message may have, as [Attachments](attachments.md) shows |
+| `a2ui` | `None` | interfaces that the agent draws, as [Interfaces Made by the Agent](agent-interfaces.md) shows |
+| `apps` | `None` | pages that the agent brings along, as [Pages of the Agent](agent-pages.md) shows |
+| `inspector` | `False` | a panel with the events of the agent, as [Inspector](inspector.md) shows |
+| `voice` | `None` | a microphone, and answers read aloud, as [Speak and Listen](#speak-and-listen) shows |
 | `commands` | `()` | commands after a slash, as [Commands and Suggestions](#commands-and-suggestions) shows |
 | `theme` | `None` | colours, fonts and corners |
 | `brand` | `None` | logo, icon of the browser tab and pictures of the speakers |
@@ -37,7 +41,7 @@ The page has no login. Put it behind one before other computers can open it, bec
 
 ## Draw a Component
 
-A card has twelve widgets, and none is a chart. In the web channel, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
+A card has [`BarChart`, `LineChart` and `PieChart`](../widgets.md#barchart). The web channel draws them, and the terminal shows their numbers as a table. For a chart with options of its own, or anything else that no widget shows, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python title="docs/snippets/web-channel/example.py:component"
 components = ComponentRegistry()
@@ -227,6 +231,36 @@ The user can write meanwhile. When the next message is sent first, the function 
 
 ![The user types a slash and picks the command that asks for the late orders, adds the name of a shop and sends it. A suggestion appears a moment after the answer](../assets/moving/commands-web.gif)
 
+## Speak and Listen
+
+`voice` adds a microphone to the message box, and a button under each answer that reads it aloud. Both are off until you ask for them:
+
+```python title="docs/snippets/web-channel/voice.py:voice" hl_lines="8 11"
+async def transcribe(recording):
+    """Turn speech into text. Here every recording says the same."""
+    print(recording.file_name, len(recording.data), "bytes")
+    await asyncio.sleep(1)  # the call of a speech model with recording.data
+    return "Which orders are late?"
+
+
+voice = web.Voice(transcribe=transcribe, read_aloud=True)
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(agent, title="Shop Assistant", voice=voice)
+```
+
+![The user presses the microphone, the chat says that it listens, and the spoken words appear in the message box. The user sends them](../assets/moving/voice-web.gif)
+
+The words stand in the message box, where the user corrects them before sending. The microphone works with the keyboard: Enter starts and finishes, and Escape discards. A recording ends by itself after `max_seconds`, which is 120, and also when the chat is closed.
+
+Where the sound and the text go:
+
+- **A recording** goes to the server of your application, and from there only to `transcribe`. The kit does not keep it. When `transcribe` calls a service, tell your users which one.
+- **An answer** is read by a voice of the user's own device. Some browsers also offer voices that send the text to the servers of their maker, and the kit does not use those. When the device has no voice for the language, the chat says so.
+- **The speech recognition of the browser** is not used, because some browsers send the sound to the servers of their maker for it.
+
+`language`, such as `"de-DE"`, is the language of the answers. Without it, the voice speaks the language of the browser. Browsers give the microphone only to a page over https, or on `localhost`.
+
 ## Runnable Example
 
 [`docs/snippets/web-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/example.py) holds the page. Run it and press the suggestion to see the chart above:
@@ -235,4 +269,4 @@ The user can write meanwhile. When the next message is sent first, the function 
 uv run --all-extras python docs/snippets/web-channel/example.py
 ```
 
-[`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/answers.py) holds the chat with the buttons and the German texts. [`docs/snippets/web-channel/commands.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/commands.py) holds the one with the commands.
+[`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/answers.py) holds the chat with the buttons and the German texts. [`docs/snippets/web-channel/commands.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/commands.py) holds the one with the commands, and [`docs/snippets/web-channel/voice.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/voice.py) the one with the microphone.

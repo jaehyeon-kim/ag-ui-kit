@@ -51,10 +51,11 @@ def orders(rows: list[dict[str, Any]]) -> Card:
 ## What It Does
 
 - **Chat:** text appears as the agent writes it, and suggestions are sent with one click.
-- **Tool results as cards:** a function turns a result into a card of [twelve widgets](widgets.md), so the numbers come from the tool and not from text that a model wrote.
+- **Tool results as cards:** a function turns a result into a card of [widgets](widgets.md), such as a table, a chart or a form, so the numbers come from the tool and not from text that a model wrote.
 - **Shared state:** a card follows the agent's state and changes in place.
 - **Approvals:** the agent waits until the user presses Approve or Deny.
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs.
+- **Interfaces of the agent:** the chat draws [forms, tables and charts](guides/agent-interfaces.md) that the agent describes with A2UI, and shows [pages of MCP servers](guides/agent-pages.md) in a frame without access to the chat.
 - **Conversations and files:** the chat keeps [conversations](guides/conversations.md), takes [photos and documents](guides/attachments.md), and lets the user choose between [several agents](guides/several-agents.md).
 - **Checks:** `ag-ui-kit check` finds the event that breaks a rule of AG-UI, and scripted agents test an interface without a model.
 

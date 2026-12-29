@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <title>Track a parcel</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      color: var(--color-text-primary);
+      font: 15px/1.5 var(--font-sans, sans-serif);
+    }
+    ol {
+      display: flex;
+      margin: 0 0 16px;
+      padding: 0;
+      list-style: none;
+    }
+    li {
+      flex: 1;
+      padding-top: 8px;
+      border-top: 4px solid var(--color-border-primary, #ddd);
+      color: var(--color-text-secondary);
+    }
+    li.done {
+      border-color: var(--color-text-info, blue);
+      color: inherit;
+    }
+    p {
+      margin: 0 0 12px;
+    }
+    button {
+      padding: 6px 14px;
+      border: 1px solid var(--color-border-secondary, #888);
+      border-radius: var(--border-radius-md, 8px);
+      background: none;
+      color: inherit;
+      font: inherit;
+    }
+  </style>
+  <p id="place" role="status">Waiting for the parcel</p>
+  <ol id="steps"></ol>
+  <button id="refresh">Refresh</button>
+  <button id="saturday">Deliver on Saturday</button>
+  <script>
+    // MCP Apps speaks JSON-RPC: a message with an id is a request, and one without is a notice
+    const open = new Map();
+    let last = 0;
+    const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+    const ask = (method, params) =>
+      new Promise((resolve, reject) => {
+        const id = (last += 1);
+        open.set(id, { resolve, reject });
+        send({ id, method, params });
+      });
+
+    let order;
+    const show = ({ step, place }) => {
+      document.getElementById("place").textContent = place;
+      const names = ["Packed", "On its way", "In your city", "Delivered"];
+      const items = names.map((name, number) => {
+        const item = document.createElement("li");
+        item.textContent = name;
+        item.className = number < step ? "done" : "";
+        return item;
+      });
+      document.getElementById("steps").replaceChildren(...items);
+    };
+    const wear = ({ theme, styles }) => {
+      const { style } = document.documentElement;
+      if (theme) style.colorScheme = theme;
+      for (const [name, value] of Object.entries(styles?.variables ?? {})) {
+        style.setProperty(name, value);
+      }
+    };
+
+    addEventListener("message", ({ source, data }) => {
+      if (source !== parent) return;
+      if (open.has(data.id)) {
+        const { resolve, reject } = open.get(data.id);
+        open.delete(data.id);
+        return data.error ? reject(data.error) : resolve(data.result);
+      }
+      if (data.method === "ui/notifications/tool-input") order = data.params.arguments.order;
+      if (data.method === "ui/notifications/tool-result") show(data.params.structuredContent);
+      if (data.method === "ui/notifications/host-context-changed") wear(data.params);
+    });
+
+    document.getElementById("refresh").addEventListener("click", async () => {
+      const result = await ask("tools/call", { name: "track_parcel", arguments: { order } });
+      show(result.structuredContent);
+    });
+    document.getElementById("saturday").addEventListener("click", () => {
+      const text = `Deliver order ${order} on Saturday.`;
+      ask("ui/message", { role: "user", content: [{ type: "text", text }] }).catch(() => {});
+    });
+
+    const root = document.documentElement;
+    new ResizeObserver(() => {
+      const { width, height } = root.getBoundingClientRect();
+      send({ method: "ui/notifications/size-changed", params: { width, height } });
+    }).observe(root);
+
+    ask("ui/initialize", {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "track", version: "1.0.0" },
+      appCapabilities: {},
+    }).then((host) => {
+      wear(host.hostContext);
+      send({ method: "ui/notifications/initialized" });
+    });
+  </script>
+</html>

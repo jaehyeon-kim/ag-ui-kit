@@ -148,6 +148,21 @@ BoxLine:focus { background: $primary 30%; text-style: bold; }
     color: $foreground;
     text-style: bold;
 }
+/* The inspector: the runs and the tabs, the lines, and below them the JSON of one line */
+.inspector > Select { width: 60; max-width: 100%; margin: 1 0 0 4; }
+.inspector SelectCurrent { background: $panel; padding: 0 1; }
+.inspector > Tabs { margin: 1 0 0 3; }
+.inspector > .over-note { padding: 1 4 0 4; color: $text-warning; }
+.inspector > .details {
+    width: 100%;
+    height: 1fr;
+    padding: 0 4;
+    border-top: solid $border-blurred 60%;
+    scrollbar-size-vertical: 1;
+}
+.inspector > .details:focus { border-top: solid $border; }
+.inspector > OptionList > .option-list--option-highlighted { text-style: none; }
+
 #change { height: auto; padding: 0 4; }
 #change > * { margin-bottom: 1; }
 #change Input { background: $panel; padding: 0 1; }

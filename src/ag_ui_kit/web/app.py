@@ -6,6 +6,7 @@ import inspect
 import ipaddress
 import json
 import logging
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from functools import partial
@@ -15,7 +16,9 @@ from nicegui import app, background_tasks, core, ui
 
 from ag_ui_kit.channels import Delivery, Interaction
 from ag_ui_kit.client import (
+    A2UI,
     Agent,
+    Apps,
     Attachment,
     AttachmentError,
     Attachments,
@@ -27,7 +30,7 @@ from ag_ui_kit.client import (
     NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
-from ag_ui_kit.client.items import MessageItem, WaitingMessage
+from ag_ui_kit.client.items import ActivityItem, MessageItem, WaitingMessage
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.session import (
     ActionHandler,
@@ -49,7 +52,10 @@ from ag_ui_kit.web.elements import (
 )
 from ag_ui_kit.web.files import Files
 from ag_ui_kit.web.history import History
+from ag_ui_kit.web.inspector import InspectorPanel
+from ag_ui_kit.web.pages import PageView
 from ag_ui_kit.web.theme import Theme, load_styles
+from ag_ui_kit.web.voice import Voice, VoiceControl
 from ag_ui_kit.web.waiting import Waiting
 
 _log = logging.getLogger("ag_ui_kit.web")
@@ -86,8 +92,12 @@ def run(
     user: Callable[[], Any] | None = None,
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
+    a2ui: A2UI | None = None,
+    apps: Apps | None = None,
+    inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
+    voice: Voice | None = None,
     parts: Parts | None = None,
     host: str = "127.0.0.1",
     port: int = 8080,
@@ -136,8 +146,15 @@ def run(
         attachments: Which files the user may send, by a button, by dropping or by pasting.
             Without it, none.
         commands: What the user can start with a slash in the message box.
+        a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
+            cannot.
+        apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
+            them apart. Without it, their text.
+        inspector: Whether to show a button that opens the events, the tools and the
+            state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
+        voice: Lets the user speak a message, or hear an answer. Without it, neither.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
             `title`, `welcome` or `footer`.
         host: Address to listen on. The default is reached from this computer only.
@@ -168,6 +185,9 @@ def run(
         "on_error": on_error,
         "attachments": attachments,
         "commands": tuple(commands),
+        "a2ui": a2ui,
+        "apps": apps,
+        "inspector": inspector,
     }
 
     look, signs = theme or Theme(), brand or Brand()
@@ -196,7 +216,7 @@ def run(
         ui.query(".nicegui-content").classes("p-0")
         with ui.element("div").classes(f"{look.classes()} agk-page") as place:
             place.style.update(look.variables())
-            _Chat(session, look, signs, parts or {}, names_page=title is None)
+            _Chat(session, look, signs, parts or {}, voice, names_page=title is None)
 
     ui.run(
         page,
@@ -230,8 +250,12 @@ def chat(
     user: str = "",
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
+    a2ui: A2UI | None = None,
+    apps: Apps | None = None,
+    inspector: bool = False,
     theme: Theme | None = None,
     brand: Brand | None = None,
+    voice: Voice | None = None,
     parts: Parts | None = None,
     layout: Layout = "inline",
     is_open: bool = False,
@@ -279,8 +303,15 @@ def chat(
         attachments: Which files the user may send, by a button, by dropping or by pasting.
             Without it, none.
         commands: What the user can start with a slash in the message box.
+        a2ui: Lets the agent draw interfaces such as forms and tables. Without it, it
+            cannot.
+        apps: Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps
+            them apart. Without it, their text.
+        inspector: Whether to show a button that opens the events, the tools and the
+            state of the agent. Leave it out where others use the chat.
         theme: Colours, fonts and corners of the chat.
         brand: Logo and pictures of the speakers.
+        voice: Lets the user speak a message, or hear an answer. Without it, neither.
         parts: Functions of the session that draw a part of the chat with NiceGUI elements:
             `title`, `welcome` or `footer`.
         layout: `inline` for the current place, `sidebar` for a panel at the side of the
@@ -318,10 +349,13 @@ def chat(
         user=user,
         attachments=attachments,
         commands=commands,
+        a2ui=a2ui,
+        apps=apps,
+        inspector=inspector,
     )
     if layout not in ("inline", "sidebar", "popup"):
         raise ValueError(f"layout is {layout!r}. Use inline, sidebar or popup")
-    looks = (theme or Theme(), brand or Brand(), parts or {})
+    looks = (theme or Theme(), brand or Brand(), parts or {}, voice)
     if layout == "inline":
         _Chat(session, *looks)
     else:
@@ -339,6 +373,7 @@ class _Chat:
         theme: Theme,
         brand: Brand,
         parts: Parts,
+        voice: Voice | None = None,
         *,
         on_close: Callable[[], None] | None = None,
         names_page: bool = False,
@@ -361,6 +396,7 @@ class _Chat:
             on_retry=lambda: self._do(session.retry()),
             tool_groups=session.tool_groups,
             on_edit=lambda item, text: self._do(session.edit(item.id, text)),
+            draw_page=self._draw_page,
         )
         self._delivery = Delivery(session, channel)
         self._title: ui.label | None = None
@@ -369,6 +405,8 @@ class _Chat:
         self._history: History | None = None
         self._files: Files | None = None
         self._command_list: CommandList | None = None
+        self._voice: VoiceControl | None = None
+        self._refusals: Counter[str] = Counter()
         load_styles(theme)
         with (
             self._draw_frame(theme),
@@ -382,6 +420,10 @@ class _Chat:
                 self._draw_part("title", self._draw_title)
                 if len(session.agent_names) > 1:
                     self._draw_agents()
+                panel = None
+                if session.inspector is not None:
+                    panel = InspectorPanel(session, session.inspector)
+                    panel.draw_opener()
                 if on_close is not None:
                     icon_button("sym_r_close", self._labels.close_chat, on_close)
             with ui.column().classes("agk-welcome"):
@@ -399,10 +441,14 @@ class _Chat:
                     on_change=lambda key: self._do(self._change_waiting(key)),
                     on_remove=lambda key: self._do(self._remove_waiting(key)),
                 )
+                if voice is not None:
+                    self._voice = VoiceControl(session, voice, on_text=self._add_words)
                 self._draw_message_box()
                 if "footer" in parts:
                     with ui.column().classes("agk-footer agk-small"):
                         self._draw_part("footer", lambda: None)
+            if panel is not None:
+                panel.draw(self._root)
         # NiceGUI finds the page of a `ui.notify` by the element that a task works in
         session._inside = lambda: self._root
         client = ui.context.client
@@ -471,6 +517,8 @@ class _Chat:
         copy = icon_button("sym_r_content_copy", labels.copy)
         texts = json.dumps([item.text, labels.copied])
         copy.on("click", js_handler=f"(event) => agk.press(event, ...{texts})")
+        if self._voice is not None:
+            self._voice.draw_reader()
         if session.on_rating is not None:
             ratings: tuple[tuple[Literal["up", "down"], str, str], ...] = (
                 ("up", "sym_r_thumb_up", labels.good_answer),
@@ -502,6 +550,13 @@ class _Chat:
             button.classes("agk-button agk-button-quiet agk-message-action")
             button.props("no-caps unelevated")
 
+    def _draw_page(self, item: ActivityItem) -> bool:
+        """Draw an activity as a page of the agent, if it is one."""
+        if not self._session.is_page(item):
+            return False
+        PageView(self._session, item, self._refusals)
+        return True
+
     def _rate(self, message_id: str, rating: Literal["up", "down"] | None) -> None:
         """Keep a rating, or take it back."""
         self._do(self._session.rate(message_id, rating))
@@ -527,6 +582,8 @@ class _Chat:
             )
             self._box.props["aria-label"] = self._labels.message
             self._box.on_value_change(self._show_buttons)
+            if self._voice is not None:
+                self._voice.draw_button()
             look = "agk-button-primary agk-send"
             self._send_button = icon_button(
                 "sym_r_arrow_upward", self._labels.send, self._send, look
@@ -646,6 +703,12 @@ class _Chat:
         if self._files is not None and (files or problem):
             self._files.put(files, problem)
 
+    def _add_words(self, text: str) -> None:
+        """Put what the user said behind what the box holds, to be read before it is sent."""
+        before = (self._box.value or "").rstrip()
+        self._box.value = f"{before} {text}" if before else text
+        self.focus()
+
     async def _change_waiting(self, message_id: str) -> None:
         """Move a message that waits back into the box, so that it is not sent meanwhile."""
         self._put_into_box(await self._session.take_back(message_id))
@@ -700,6 +763,7 @@ class _Panel:
         theme: Theme,
         brand: Brand,
         parts: Parts,
+        voice: Voice | None = None,
         *,
         layout: Layout,
         is_open: bool,
@@ -722,7 +786,12 @@ class _Panel:
             self._panel.on("keydown.escape", lambda: self._show(False))
             with self._panel:
                 self._chat = _Chat(
-                    session, theme, brand, parts, on_close=lambda: self._show(False)
+                    session,
+                    theme,
+                    brand,
+                    parts,
+                    voice,
+                    on_close=lambda: self._show(False),
                 )
         self._button.set_visibility(not is_open)
         self._panel.set_visibility(is_open)

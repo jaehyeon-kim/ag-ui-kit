@@ -20,6 +20,14 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.Attachment
 
+::: ag_ui_kit.A2UI
+
+::: ag_ui_kit.Apps
+
+::: ag_ui_kit.AppRequest
+
+::: ag_ui_kit.Page
+
 ::: ag_ui_kit.Command
 
 ::: ag_ui_kit.Labels
@@ -31,6 +39,14 @@ A conversation with an agent, without a user interface.
 ::: ag_ui_kit.FrontendTool
 
 ::: ag_ui_kit.check_stream
+
+::: ag_ui_kit.client.inspector.Inspector
+
+::: ag_ui_kit.client.inspector.InspectedRun
+
+::: ag_ui_kit.client.inspector.InspectedEvent
+
+::: ag_ui_kit.client.inspector.InspectedTool
 
 ## Items
 
@@ -68,7 +84,15 @@ What `session.items` holds, and what the functions for an answer take.
 
 ::: ag_ui_kit.Actions
 
+::: ag_ui_kit.BarChart
+    options:
+      inherited_members: true
+
 ::: ag_ui_kit.Button
+
+::: ag_ui_kit.DateInput
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Divider
 
@@ -81,18 +105,44 @@ What `session.items` holds, and what the functions for an answer take.
 ::: ag_ui_kit.Image
 
 ::: ag_ui_kit.Input
+    options:
+      inherited_members: true
+
+::: ag_ui_kit.LineChart
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Markdown
+
+::: ag_ui_kit.NumberInput
+    options:
+      inherited_members: true
+
+::: ag_ui_kit.PasswordInput
+    options:
+      inherited_members: true
+
+::: ag_ui_kit.PieChart
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Section
 
 ::: ag_ui_kit.Select
+    options:
+      inherited_members: true
 
 ::: ag_ui_kit.Option
+
+::: ag_ui_kit.Series
 
 ::: ag_ui_kit.Table
 
 ::: ag_ui_kit.Text
+
+::: ag_ui_kit.TimeInput
+    options:
+      inherited_members: true
 
 ## Channels
 
@@ -119,6 +169,10 @@ Needs the extra `web`.
 ::: ag_ui_kit.web.Colors
 
 ::: ag_ui_kit.web.Brand
+
+::: ag_ui_kit.web.Voice
+
+::: ag_ui_kit.web.Recording
 
 ::: ag_ui_kit.web.WebChannel
 
@@ -179,5 +233,7 @@ The steps of a `ScriptedAgent`, for tests.
 ::: ag_ui_kit.NotSentError
 
 ::: ag_ui_kit.AttachmentError
+
+::: ag_ui_kit.PageError
 
 ::: ag_ui_kit.MissingExtraError

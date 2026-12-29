@@ -234,6 +234,8 @@ def chart_theme() -> dict[str, Any]:
         "splitLine": line,
         "nameTextStyle": text,
     }
+    # ECharts cannot lighten a CSS variable, and would hide the part below the pointer
+    still = {"emphasis": {"disabled": True}}
     return {
         "color": ["var(--agk-accent)", "#0d9488", "#c2740c", "#8b5cf6", "#db2777"],
         "textStyle": text,
@@ -243,9 +245,16 @@ def chart_theme() -> dict[str, Any]:
             "padding": 0,
             "textStyle": {**text, "color": "var(--agk-text)", "fontSize": 14},
         },
-        "legend": {"textStyle": text},
+        "legend": {"textStyle": text, "itemGap": 24},
         "grid": {"left": 4, "right": 4, "top": 16, "bottom": 0, "containLabel": True},
-        "bar": {"barMaxWidth": 48, "itemStyle": {"borderRadius": [4, 4, 0, 0]}},
+        "bar": {
+            "barMaxWidth": 48,
+            "itemStyle": {"borderRadius": [4, 4, 0, 0]},
+            **still,
+        },
+        "line": {"symbol": "circle", "symbolSize": 6, **still},
+        # Without its own colour, ECharts draws a white line around each label
+        "pie": {"label": {**text, "textBorderWidth": 0}, **still},
         "categoryAxis": axis,
         "valueAxis": {**axis, "axisLine": {"show": False}},
         "timeAxis": axis,

@@ -97,6 +97,9 @@ class MessageItem(Item):
     """What the user thinks of the answer."""
     attachments: tuple[Attachment, ...] = ()
     """The files that the user sent with it."""
+    pressed: bool = False
+    """Whether the user pressed a button of an interface in place of writing. `text` is then
+    what the button says, and the message cannot be changed."""
 
 
 @dataclass(kw_only=True)
@@ -230,4 +233,5 @@ class Interaction:
     value: Any = None
     """The value of the button, or what was picked or typed."""
     values: dict[str, Any] = field(default_factory=dict)
-    """The values of every select and input of the same card, by id."""
+    """The answer of every list and box of the same card, by id. A number is a number, and an
+    empty number, date or time is None."""

@@ -63,7 +63,7 @@ An **item** is one entry of the chat. A `ChatSession` creates the items and chan
 | tool | the tool call events | the name and the status of the call, and the card of its result |
 | sub-agent | the sub-agent events | a line with its name, which opens to [its work](guides/several-agents.md#show-the-work-of-sub-agents) |
 | state | a state snapshot or patch | the card registered for that part of the state |
-| activity | an activity event | a card with what the agent reports |
+| activity | an activity event | a card with what the agent reports, an [interface](guides/agent-interfaces.md) that the agent describes, or its [page](guides/agent-pages.md) |
 | approval | an interrupt, or a front-end tool that needs one | a card with Approve and Deny, or a form |
 | notice | an error, or a run that was stopped | one line of text |
 

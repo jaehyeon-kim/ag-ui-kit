@@ -34,6 +34,7 @@ from ag_ui_kit.client.tools import as_text
 from ag_ui_kit.models import Card, Fields
 from ag_ui_kit.terminal.box import EditBox, MessageBox, file_lines
 from ag_ui_kit.terminal.cards import (
+    CardBoxes,
     CardButton,
     CardSelect,
     SafeMarkdown,
@@ -239,10 +240,29 @@ class ItemView(VerticalGroup):
         self._drawn = look
         self.set_class(getattr(item, "status", "") == "open", "-open")
         self.set_class(getattr(item, "level", "") == "error", "-error")
-        widgets = self._widgets()
+        widgets, focused = self._widgets(), self._focused_control()
         async with self.batch():
             await self.remove_children()
             await self.mount_all(widgets)
+        if focused is not None:
+            self._focus_again(*focused)
+
+    def _focused_control(self) -> tuple[str, int | None] | None:
+        """Tell which control of the card has the focus, and which of its lines."""
+        control = self.screen.focused if self.is_attached else None
+        if control is None or self not in control.ancestors:
+            return None
+        line = control.highlighted if isinstance(control, CardBoxes) else None
+        return _control_id(control), line
+
+    def _focus_again(self, name: str, line: int | None) -> None:
+        """Go to the same control of the card that took the place of another one."""
+        for control in self.query("CardButton, .card-field"):
+            if name and _control_id(control) == name:
+                if isinstance(control, CardBoxes):
+                    control.highlighted = line
+                control.focus(scroll_visible=False)
+                return
 
     async def add_text(self, delta: str) -> None:
         """
@@ -794,24 +814,29 @@ class TerminalChannel(Channel):
             self.view.remove_class("-started")
 
     def decode_interaction(
-        self, payload: Button.Pressed | Select.Changed
+        self, payload: Button.Pressed | Select.Changed | CardBoxes.Changed
     ) -> Interaction:
         """
-        Turn a click on a card's button, or a choice in its list, into an interaction.
+        Turn a click on a card's button, or a choice in its list or its check boxes,
+        into an interaction.
 
         Args:
-            payload (Button.Pressed | Select.Changed): Textual's message for it.
+            payload (Button.Pressed | Select.Changed | CardBoxes.Changed): Textual's
+                message for it, or the one of the check boxes.
 
         Returns:
             Interaction: The item, the button or the list with its value, and the values
-                of the card's selects and inputs.
+                of the card's lists and boxes.
         """
-        widget: CardButton | CardSelect
+        widget: CardButton | CardSelect | CardBoxes
         value: Any
         if isinstance(payload, Select.Changed):
             assert isinstance(payload.select, CardSelect)
             widget = payload.select
             widget_id, value = widget.name or "", payload.value
+        elif isinstance(payload, CardBoxes.Changed):
+            widget = payload.boxes
+            widget_id, value = widget.name or "", widget.chosen
         else:
             assert isinstance(payload.button, CardButton)
             widget = payload.button
@@ -833,6 +858,13 @@ class TerminalChannel(Channel):
             suggestions (Sequence[str]): The messages to offer.
         """
         self.view.post_message(Conversation.StatusChanged(status, suggestions))
+
+
+def _control_id(control: Widget) -> str:
+    """The id that the card gives a button, a list or a box."""
+    if isinstance(control, CardButton):
+        return control.widget_id
+    return control.name or ""
 
 
 def _look(item: Item) -> tuple[Any, ...]:

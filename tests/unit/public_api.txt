@@ -1,12 +1,15 @@
 # Written by scripts/public_api.py. Do not edit by hand.
+ag_ui_kit.A2UI(*, tool: bool = False, picture_hosts: Sequence[str] = ()) -> None
 ag_ui_kit.Actions: model
 ag_ui_kit.Actions.type: Literal['actions'] = 'actions'
-ag_ui_kit.Actions.items: list[Button | Select | Input]
+ag_ui_kit.Actions.items: list[Button | Select | Input | NumberInput | DateInput | TimeInput | PasswordInput]
 ag_ui_kit.AgUiKitError: class
 ag_ui_kit.Agent(*args, **kwargs)
 ag_ui_kit.Agent.run(run_input: RunAgentInput) -> AsyncIterator[BaseEvent]
 ag_ui_kit.Agent.get_capabilities() -> AgentCapabilities | None
 ag_ui_kit.AgentError: class
+ag_ui_kit.AppRequest(*, method: str, params: dict[str, Any], server_id: str = '', server_hash: str = '') -> None
+ag_ui_kit.Apps(*, tool: bool = False, allowed_servers: Iterable[str] = (), allowed_tools: Iterable[str] = (), request: Callable[[AppRequest], Any] | None = None) -> None
 ag_ui_kit.Attachment(*, name: str, media_type: str, data: bytes) -> None
 ag_ui_kit.Attachment.size: property
 ag_ui_kit.Attachment.is_picture: property
@@ -14,6 +17,14 @@ ag_ui_kit.AttachmentError: class
 ag_ui_kit.Attachments(*, types: Sequence[str] = ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/*'), max_size: int = 5242880, max_count: int = 5) -> None
 ag_ui_kit.Attachments.refusal(name: str, media_type: str, size: int, *, count: int = 1, inputs: MultimodalInputCapabilities | None = None, labels: Labels | None = None) -> str
 ag_ui_kit.Attachments.are_taken(inputs: MultimodalInputCapabilities | None) -> bool
+ag_ui_kit.BarChart: model
+ag_ui_kit.BarChart.title: str | None = None
+ag_ui_kit.BarChart.unit: str | None = None
+ag_ui_kit.BarChart.text: str | None = None
+ag_ui_kit.BarChart.labels: list[str]
+ag_ui_kit.BarChart.series: list[Series]
+ag_ui_kit.BarChart.type: Literal['bar_chart'] = 'bar_chart'
+ag_ui_kit.BarChart.from_records(records: Iterable[Mapping[str, Any]], *, labels: str, series: Mapping[str, str], title: str | None = None, unit: str | None = None, text: str | None = None) -> Self
 ag_ui_kit.Button: model
 ag_ui_kit.Button.type: Literal['button'] = 'button'
 ag_ui_kit.Button.id: str
@@ -21,8 +32,8 @@ ag_ui_kit.Button.label: str
 ag_ui_kit.Button.style: Literal['default', 'primary', 'danger'] = 'default'
 ag_ui_kit.Button.value: JsonValue = None
 ag_ui_kit.Card: model
-ag_ui_kit.Card.widgets: list[Text | Markdown | Header | Section | Fields | Image | Divider | Actions | Button | Select | Input | Table]
-ag_ui_kit.Card.actions() -> list[Button | Select | Input]
+ag_ui_kit.Card.widgets: list[Text | Markdown | Header | Section | Fields | Image | Divider | Actions | Button | Select | Input | NumberInput | DateInput | TimeInput | PasswordInput | Table | BarChart | LineChart | PieChart]
+ag_ui_kit.Card.actions() -> list[Button | Box]
 ag_ui_kit.Channel: class
 ag_ui_kit.Channel.start() -> None
 ag_ui_kit.Channel.stop() -> None
@@ -35,7 +46,7 @@ ag_ui_kit.Channel.decode_interaction(payload: Any) -> Interaction
 ag_ui_kit.Channel.set_status(status: Status, suggestions: list[str]) -> None
 ag_ui_kit.ChannelCapabilities(*, streams: bool = True, edits: bool = True) -> None
 ag_ui_kit.ChatBusyError: class
-ag_ui_kit.ChatSession(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = ()) -> None
+ag_ui_kit.ChatSession(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False) -> None
 ag_ui_kit.ChatSession.agent: property
 ag_ui_kit.ChatSession.title: property
 ag_ui_kit.ChatSession.state: property
@@ -71,6 +82,11 @@ ag_ui_kit.ChatSession.open(conversation_id: str) -> None
 ag_ui_kit.ChatSession.rename(conversation_id: str, title: str) -> None
 ag_ui_kit.ChatSession.delete(conversation_id: str) -> None
 ag_ui_kit.ChatSession.close() -> None
+ag_ui_kit.ChatSession.inspected_tools() -> list[InspectedTool]
+ag_ui_kit.ChatSession.is_page(item: Item) -> bool
+ag_ui_kit.ChatSession.open_page(item: Item) -> Page
+ag_ui_kit.ChatSession.call_page_tool(item: Item, name: Any, arguments: Any) -> dict[str, Any]
+ag_ui_kit.ChatSession.report(error: Exception) -> None
 ag_ui_kit.Command(name: str, description: str, run: Callable[[str, Any], Any]) -> None
 ag_ui_kit.ComponentRegistry() -> None
 ag_ui_kit.ComponentRegistry.tool(name: str) -> Callable[[FunctionT], FunctionT]
@@ -91,6 +107,13 @@ ag_ui_kit.ConversationStore.save(user: str, conversation_id: str, content: str, 
 ag_ui_kit.ConversationStore.hold(user: str, conversation_id: str, holder: object) -> bool
 ag_ui_kit.ConversationStore.is_held(user: str, conversation_id: str) -> bool
 ag_ui_kit.ConversationStore.release(holder: object) -> None
+ag_ui_kit.DateInput: model
+ag_ui_kit.DateInput.id: str
+ag_ui_kit.DateInput.label: str
+ag_ui_kit.DateInput.type: Literal['date_input'] = 'date_input'
+ag_ui_kit.DateInput.value: str | None = None
+ag_ui_kit.DateInput.time: bool = False
+ag_ui_kit.DateInput.answer(given: Any) -> JsonValue
 ag_ui_kit.Divider: model
 ag_ui_kit.Divider.type: Literal['divider'] = 'divider'
 ag_ui_kit.Field: model
@@ -117,27 +140,57 @@ ag_ui_kit.Image.url: str
 ag_ui_kit.Image.alt: str
 ag_ui_kit.Image.caption: str | None = None
 ag_ui_kit.Input: model
-ag_ui_kit.Input.type: Literal['input'] = 'input'
 ag_ui_kit.Input.id: str
 ag_ui_kit.Input.label: str
+ag_ui_kit.Input.type: Literal['input'] = 'input'
 ag_ui_kit.Input.value: str = ''
 ag_ui_kit.Input.placeholder: str = ''
 ag_ui_kit.Input.multiline: bool = False
+ag_ui_kit.Input.answer(given: Any) -> JsonValue
 ag_ui_kit.Interaction(*, item_id: str, widget_id: str, value: Any = None, values: dict[str, Any] = <factory>) -> None
-ag_ui_kit.Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', commands: str = 'Commands', command_failed: str = '/{name} failed', attach: str = 'Add files', attachments: str = 'Files', remove_file: str = 'Remove {name}', file_type: str = '{name} is not a type of file that this chat takes.', file_size: str = '{name} is larger than {limit}, the limit.', file_count: str = 'A message takes up to {count} files.', file_empty: str = '{name} is empty.', file_damaged: str = '{name} is damaged, or its name has the wrong ending.', file_unreadable: str = '{name} cannot be read.', file_unsupported: str = 'The agent does not take files such as {name}.', files_unsupported: str = 'The agent takes no files.', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', subagent: str = 'Sub-agent', subagent_running: str = '{name}: working', subagent_waiting: str = '{name}: waiting for you', subagent_done: str = '{name}: done', subagent_failed: str = '{name}: failed', agent: str = 'Agent', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', value_no_json: str = '{field} takes JSON such as {example}, not {value}', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', press_to_quit: str = 'Press {key} to quit.', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
+ag_ui_kit.Labels(*, welcome: str = 'How can I help?', hint: str = '', placeholder: str = 'Write a message', message: str = 'Message', send: str = 'Send', stop: str = 'Stop', commands: str = 'Commands', command_failed: str = '/{name} failed', attach: str = 'Add files', attachments: str = 'Files', remove_file: str = 'Remove {name}', file_type: str = '{name} is not a type of file that this chat takes.', file_size: str = '{name} is larger than {limit}, the limit.', file_count: str = 'A message takes up to {count} files.', file_empty: str = '{name} is empty.', file_damaged: str = '{name} is damaged, or its name has the wrong ending.', file_unreadable: str = '{name} cannot be read.', file_unsupported: str = 'The agent does not take files such as {name}.', files_unsupported: str = 'The agent takes no files.', record: str = 'Speak a message', stop_recording: str = 'Finish speaking', microphone_asked: str = 'Waiting for the microphone. Your browser may ask for it.', listening: str = 'Listening. Press the button again to finish, or Escape to discard.', transcribing: str = 'Turning your words into text', speech_empty: str = 'No words were heard.', speech_failed: str = 'Your words could not be turned into text. Try again, or write.', microphone_refused: str = 'The browser does not let this page use the microphone.', microphone_missing: str = 'No microphone was found.', microphone_insecure: str = 'The microphone needs a page over https.', read_aloud: str = 'Read aloud', stop_reading: str = 'Stop reading', no_voice: str = 'This device has no voice for the language of the answer.', working: str = 'The agent is working.', press_to_stop: str = 'Press {key} to stop it.', waiting: str = 'Answer the question above, or press {key} to cancel it.', busy_running: str = 'The agent is still answering. Wait or stop it first.', busy_waiting: str = 'The agent waits for an answer. Give it first.', stopped: str = 'Stopped', agent_stopped: str = 'The agent stopped the run', run_ended: str = 'The run ended before the result.', try_again: str = 'Try again', copy: str = 'Copy', copied: str = 'Copied', copy_code: str = 'Copy the code', regenerate: str = 'Answer again', edit: str = 'Edit', edit_note: str = 'The messages below this one are removed.', waiting_messages: str = 'Sent when the agent is done', remove: str = 'Remove', good_answer: str = 'Good answer', bad_answer: str = 'Bad answer', newest_message: str = 'Go to the newest message', answers: str = 'Answers', back: str = 'Back', thinking: str = 'Thinking', thought: str = 'Thought for {seconds} seconds', thought_briefly: str = 'Thought for a moment', tools: Mapping[str, str] = <factory>, tool_running: str = 'running', tool_waiting: str = 'waiting for you', tool_done: str = 'done', tool_denied: str = 'denied', tool_failed: str = 'failed', tools_used: str = 'Used {count} tools', tools_failed: str = '{count} failed', tool_function: str = 'Function', tool_arguments: str = 'Arguments', tool_result: str = 'Result', no_rows: str = 'No rows', inspector: str = 'Inspector', close_inspector: str = 'Close the inspector', inspector_events: str = 'Events', inspector_tools: str = 'Tools', inspector_state: str = 'State', inspector_runs: str = 'Inspector run', inspector_run: str = 'Run {number}', inspector_save: str = 'Save the events', inspector_saved: str = 'Saved as {file}', inspector_not_saved: str = 'The events were not saved: {reason}', inspector_failed: str = 'The run failed: {error}', inspector_stopped: str = 'The run was stopped.', inspector_left_out: str = '{count} more events are not kept, because the run is long.', inspector_not_shown: str = '{count} more lines are only in the saved file.', inspector_no_events: str = 'No events yet. Send a message.', inspector_no_tools: str = 'The agent has named and called no tool.', inspector_no_state: str = 'The agent and the interface share no state.', inspector_frontend: str = 'runs in the interface', inspector_calls: str = 'calls: {count}', subagent: str = 'Sub-agent', subagent_running: str = '{name}: working', subagent_waiting: str = '{name}: waiting for you', subagent_done: str = '{name}: done', subagent_failed: str = '{name}: failed', agent: str = 'Agent', question: str = '{tool}?', agent_asks: str = 'The agent asks', approve: str = 'Approve', deny: str = 'Deny', submit: str = 'Send', cancel: str = 'Cancel', approved: str = 'Approved', denied: str = 'Denied', answered: str = 'Sent', cancelled: str = 'Cancelled', expired: str = 'Expired', yes: str = 'Yes', no: str = 'No', choose: str = 'Choose', value_missing: str = '{field} is missing', value_no_number: str = '{field} takes a number, not {value}', value_no_json: str = '{field} takes JSON such as {example}, not {value}', value_invalid: str = '{field} is not valid', interface_building: str = 'Drawing', interface_failed: str = 'The agent could not draw its interface.', interface_refused: str = 'This interface of the agent is not shown: {reason}.', page: str = 'Page', page_note: str = 'Made by the agent', page_loading: str = 'Loading the page', page_failed: str = 'This page cannot be shown: {reason}.', page_closed: str = 'The page was closed, because it tried to leave its frame or sent too many messages.', page_open_link: str = 'The page wants to open this address:', page_send: str = 'The page wants to send this message for you:', page_more: str = 'There is more. Scroll to read all of it.', open_link: str = 'Open', page_not_shown: str = 'A page that only the web chat shows.', conversations: str = 'Conversations', new_conversation: str = 'New conversation', close_conversations: str = 'Close the list', no_conversations: str = 'No conversations yet', more_conversations: str = 'Show more', rename: str = 'Rename', delete: str = 'Delete', delete_question: str = 'Delete “{title}”?', save: str = 'Save', not_saved: str = 'This conversation is not saved: {reason}', busy_elsewhere: str = 'This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy: str = 'This conversation was changed in another window. Yours goes on as a copy.', open_chat: str = 'Open the chat', close_chat: str = 'Close the chat', quit: str = 'Quit', press_to_quit: str = 'Press {key} to quit.', switch_theme: str = 'Light or dark', image: str = 'Image') -> None
 ag_ui_kit.Labels.tool(name: str) -> str
 ag_ui_kit.Labels.reasoning(item: ReasoningItem) -> str
 ag_ui_kit.Labels.tool_group(group: ToolGroup) -> str
 ag_ui_kit.Labels.subagent_line(item: SubagentItem) -> str
 ag_ui_kit.Labels.tool_status: property
+ag_ui_kit.LineChart: model
+ag_ui_kit.LineChart.title: str | None = None
+ag_ui_kit.LineChart.unit: str | None = None
+ag_ui_kit.LineChart.text: str | None = None
+ag_ui_kit.LineChart.labels: list[str]
+ag_ui_kit.LineChart.series: list[Series]
+ag_ui_kit.LineChart.type: Literal['line_chart'] = 'line_chart'
+ag_ui_kit.LineChart.from_records(records: Iterable[Mapping[str, Any]], *, labels: str, series: Mapping[str, str], title: str | None = None, unit: str | None = None, text: str | None = None) -> Self
 ag_ui_kit.Markdown: model
 ag_ui_kit.Markdown.type: Literal['markdown'] = 'markdown'
 ag_ui_kit.Markdown.text: str
 ag_ui_kit.MissingExtraError(user: str, extra: str) -> None
 ag_ui_kit.NotSentError: class
+ag_ui_kit.NumberInput: model
+ag_ui_kit.NumberInput.id: str
+ag_ui_kit.NumberInput.label: str
+ag_ui_kit.NumberInput.type: Literal['number_input'] = 'number_input'
+ag_ui_kit.NumberInput.value: int | float | None = None
+ag_ui_kit.NumberInput.answer(given: Any) -> JsonValue
 ag_ui_kit.Option: model
 ag_ui_kit.Option.label: str
 ag_ui_kit.Option.value: str
+ag_ui_kit.Page(*, title: str, html: str, is_app: bool = False, connects_to: tuple[str, ...] = (), loads_from: tuple[str, ...] = (), arguments: dict[str, Any] = <factory>, result: dict[str, Any] = <factory>) -> None
+ag_ui_kit.PageError: class
+ag_ui_kit.PasswordInput: model
+ag_ui_kit.PasswordInput.id: str
+ag_ui_kit.PasswordInput.label: str
+ag_ui_kit.PasswordInput.type: Literal['password_input'] = 'password_input'
+ag_ui_kit.PasswordInput.placeholder: str = ''
+ag_ui_kit.PasswordInput.answer(given: Any) -> JsonValue
+ag_ui_kit.PieChart: model
+ag_ui_kit.PieChart.title: str | None = None
+ag_ui_kit.PieChart.unit: str | None = None
+ag_ui_kit.PieChart.text: str | None = None
+ag_ui_kit.PieChart.type: Literal['pie_chart'] = 'pie_chart'
+ag_ui_kit.PieChart.labels: list[str]
+ag_ui_kit.PieChart.values: list[int | float | None]
 ag_ui_kit.ScriptedAgent(runs: Iterable[Run], *, capabilities: AgentCapabilities | None = None, delay: float = 0.0, repeat: bool = False) -> None
 ag_ui_kit.ScriptedAgent.run(run_input: RunAgentInput) -> AsyncIterator[BaseEvent]
 ag_ui_kit.ScriptedAgent.get_capabilities() -> AgentCapabilities | None
@@ -147,11 +200,16 @@ ag_ui_kit.Section.type: Literal['section'] = 'section'
 ag_ui_kit.Section.title: str
 ag_ui_kit.Section.text: str = ''
 ag_ui_kit.Select: model
-ag_ui_kit.Select.type: Literal['select'] = 'select'
 ag_ui_kit.Select.id: str
 ag_ui_kit.Select.label: str
+ag_ui_kit.Select.type: Literal['select'] = 'select'
 ag_ui_kit.Select.options: list[Option]
-ag_ui_kit.Select.value: str | None = None
+ag_ui_kit.Select.value: str | list[str] | None = None
+ag_ui_kit.Select.multiple: bool = False
+ag_ui_kit.Select.answer(given: Any) -> JsonValue
+ag_ui_kit.Series: model
+ag_ui_kit.Series.name: str
+ag_ui_kit.Series.values: list[int | float | None]
 ag_ui_kit.StoreError: class
 ag_ui_kit.StreamError: class
 ag_ui_kit.Table: model
@@ -166,12 +224,21 @@ ag_ui_kit.Text: model
 ag_ui_kit.Text.type: Literal['text'] = 'text'
 ag_ui_kit.Text.text: str
 ag_ui_kit.Text.style: Literal['normal', 'muted', 'success', 'warning', 'danger'] = 'normal'
+ag_ui_kit.TimeInput: model
+ag_ui_kit.TimeInput.id: str
+ag_ui_kit.TimeInput.label: str
+ag_ui_kit.TimeInput.type: Literal['time_input'] = 'time_input'
+ag_ui_kit.TimeInput.value: str | None = None
+ag_ui_kit.TimeInput.answer(given: Any) -> JsonValue
 ag_ui_kit.check_stream(text: str) -> StreamCheck
 ag_ui_kit.frontend_tool(function: Callable[..., Any] | None = None, *, name: str | None = None, description: str | None = None, approval: bool = False) -> FrontendTool | Callable[[Callable[..., Any]], FrontendTool]
 ag_ui_kit.validate_card(data: Any) -> CardCheck
+ag_ui_kit.client.A2UI = ag_ui_kit.A2UI
 ag_ui_kit.client.AgUiKitError = ag_ui_kit.AgUiKitError
 ag_ui_kit.client.Agent = ag_ui_kit.Agent
 ag_ui_kit.client.AgentError = ag_ui_kit.AgentError
+ag_ui_kit.client.AppRequest = ag_ui_kit.AppRequest
+ag_ui_kit.client.Apps = ag_ui_kit.Apps
 ag_ui_kit.client.Attachment = ag_ui_kit.Attachment
 ag_ui_kit.client.AttachmentError = ag_ui_kit.AttachmentError
 ag_ui_kit.client.Attachments = ag_ui_kit.Attachments
@@ -187,6 +254,8 @@ ag_ui_kit.client.Interaction = ag_ui_kit.Interaction
 ag_ui_kit.client.Labels = ag_ui_kit.Labels
 ag_ui_kit.client.MissingExtraError = ag_ui_kit.MissingExtraError
 ag_ui_kit.client.NotSentError = ag_ui_kit.NotSentError
+ag_ui_kit.client.Page = ag_ui_kit.Page
+ag_ui_kit.client.PageError = ag_ui_kit.PageError
 ag_ui_kit.client.ScriptedAgent = ag_ui_kit.ScriptedAgent
 ag_ui_kit.client.StoreError = ag_ui_kit.StoreError
 ag_ui_kit.client.StreamError = ag_ui_kit.StreamError
@@ -197,7 +266,7 @@ ag_ui_kit.client.items.ApprovalItem(*, id: str, name: str = '', card: Card | Non
 ag_ui_kit.client.items.Attachment = ag_ui_kit.Attachment
 ag_ui_kit.client.items.Interaction = ag_ui_kit.Interaction
 ag_ui_kit.client.items.Item(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '') -> None
-ag_ui_kit.client.items.MessageItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', role: str = 'assistant', text: str = '', done: bool = True, rating: Literal['up', 'down'] | None = None, attachments: tuple[Attachment, ...] = ()) -> None
+ag_ui_kit.client.items.MessageItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', role: str = 'assistant', text: str = '', done: bool = True, rating: Literal['up', 'down'] | None = None, attachments: tuple[Attachment, ...] = (), pressed: bool = False) -> None
 ag_ui_kit.client.items.NoticeItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', level: Literal['info', 'error'] = 'info', text: str = '', retry: bool = False) -> None
 ag_ui_kit.client.items.ReasoningItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '', text: str = '', done: bool = False, seconds: float = 0.0) -> None
 ag_ui_kit.client.items.StateItem(*, id: str, name: str = '', card: Card | None = None, data: Any = None, subagent: str = '') -> None
@@ -237,11 +306,14 @@ ag_ui_kit.web.Brand.variables() -> dict[str, str]
 ag_ui_kit.web.Brand.classes() -> str
 ag_ui_kit.web.Colors(*, primary: str | None = None, page: str | None = None, surface: str | None = None, quiet: str | None = None, text: str | None = None, muted: str | None = None, border: str | None = None, control: str | None = None, success: str | None = None, warning: str | None = None, danger: str | None = None) -> None
 ag_ui_kit.web.Colors.given() -> dict[str, str]
+ag_ui_kit.web.Recording(*, data: bytes, media_type: str) -> None
+ag_ui_kit.web.Recording.file_name: property
 ag_ui_kit.web.Theme(*, light: Colors = <factory>, dark: Colors = <factory>, mode: Literal['light', 'dark', 'system'] = 'system', font: str | None = None, mono_font: str | None = None, radius: int | None = None, css: str | Path | None = None) -> None
 ag_ui_kit.web.Theme.colors(mode: _Mode) -> dict[str, str]
 ag_ui_kit.web.Theme.variables() -> dict[str, str]
 ag_ui_kit.web.Theme.classes() -> str
-ag_ui_kit.web.WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None, labels: Labels | None = None, draw_actions: Callable[[MessageItem], None] | None = None, on_retry: Callable[[], Any] | None = None, tool_groups: Callable[[], list[ToolGroup]] | None = None, on_edit: Callable[[MessageItem, str], Any] | None = None) -> None
+ag_ui_kit.web.Voice(*, transcribe: Transcribe | None = None, read_aloud: bool = False, language: str = '', max_seconds: int = 120) -> None
+ag_ui_kit.web.WebChannel(components: ComponentRegistry | None = None, *, on_interaction: Callable[[Interaction], Any] | None = None, on_status: Callable[[Status, list[str]], None] | None = None, labels: Labels | None = None, draw_actions: Callable[[MessageItem], None] | None = None, on_retry: Callable[[], Any] | None = None, tool_groups: Callable[[], list[ToolGroup]] | None = None, on_edit: Callable[[MessageItem, str], Any] | None = None, draw_page: Callable[[ActivityItem], bool] | None = None) -> None
 ag_ui_kit.web.WebChannel.start() -> None
 ag_ui_kit.web.WebChannel.stop() -> None
 ag_ui_kit.web.WebChannel.render(card: Card) -> ui.card
@@ -251,10 +323,10 @@ ag_ui_kit.web.WebChannel.stream(ref: _View, item: MessageItem | ReasoningItem, d
 ag_ui_kit.web.WebChannel.delete(ref: _View) -> None
 ag_ui_kit.web.WebChannel.decode_interaction(payload: _Action) -> Interaction
 ag_ui_kit.web.WebChannel.set_status(status: Status, suggestions: list[str]) -> None
-ag_ui_kit.web.chat(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
+ag_ui_kit.web.chat(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False, theme: Theme | None = None, brand: Brand | None = None, voice: Voice | None = None, parts: Parts | None = None, layout: Layout = 'inline', is_open: bool = False) -> ChatSession
 ag_ui_kit.web.draw_card(card: models.Card, on_action: OnAction | None = None, *, no_rows: str = 'No rows') -> ui.card
-ag_ui_kit.web.run(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: Callable[[], Any] | None = None, attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | None = None, brand: Brand | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
-ag_ui_kit.terminal.ChatApp(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
+ag_ui_kit.web.run(agent: str | Agent | Agents, *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Suggestions = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, ActionHandler] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, MessageHandler] | None = None, on_rating: MessageHandler | None = None, on_error: ErrorHandler | None = None, conversations: ConversationStore | None = None, user: Callable[[], Any] | None = None, attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False, theme: Theme | None = None, brand: Brand | None = None, voice: Voice | None = None, parts: Parts | None = None, host: str = '127.0.0.1', port: int = 8080, show: bool = True) -> None
+ag_ui_kit.terminal.ChatApp(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 ag_ui_kit.terminal.ChatApp.compose() -> Iterable[Widget]
 ag_ui_kit.terminal.ChatApp.on_mount() -> None
 ag_ui_kit.terminal.ChatApp.on_unmount() -> None
@@ -271,6 +343,7 @@ ag_ui_kit.terminal.ChatApp.action_to_own_message() -> None
 ag_ui_kit.terminal.ChatApp.action_add_files() -> None
 ag_ui_kit.terminal.ChatApp.action_show_conversations() -> None
 ag_ui_kit.terminal.ChatApp.action_show_agents() -> None
+ag_ui_kit.terminal.ChatApp.action_show_inspector() -> None
 ag_ui_kit.terminal.ChatApp.action_to_message() -> None
 ag_ui_kit.terminal.ChatApp.action_stop_run() -> None
 ag_ui_kit.terminal.ChatApp.action_switch_theme() -> None
@@ -282,10 +355,10 @@ ag_ui_kit.terminal.TerminalChannel.post(item: Item) -> ItemView
 ag_ui_kit.terminal.TerminalChannel.update(ref: ItemView, item: Item) -> None
 ag_ui_kit.terminal.TerminalChannel.stream(ref: ItemView, item: MessageItem | ReasoningItem, delta: str) -> None
 ag_ui_kit.terminal.TerminalChannel.delete(ref: ItemView) -> None
-ag_ui_kit.terminal.TerminalChannel.decode_interaction(payload: Pressed | Changed) -> Interaction
+ag_ui_kit.terminal.TerminalChannel.decode_interaction(payload: Pressed | Changed | Changed) -> Interaction
 ag_ui_kit.terminal.TerminalChannel.set_status(status: Literal['idle', 'running', 'waiting'], suggestions: Sequence[str]) -> None
 ag_ui_kit.terminal.draw_card(card: Card, labels: Labels | None = None) -> Widget
-ag_ui_kit.terminal.run(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
+ag_ui_kit.terminal.run(agent: str | Agent | Mapping[str, str | Agent], *, title: str | None = None, cards: ComponentRegistry | None = None, components: ComponentRegistry | None = None, tools: Iterable[FrontendTool] = (), suggestions: Sequence[str] | Callable[[ChatSession], Any] = (), context: Mapping[str, Any] | None = None, actions: Mapping[str, Callable[[Interaction, ChatSession], Any]] | None = None, state: Any = None, headers: Mapping[str, str] | None = None, labels: Labels | None = None, message_actions: Mapping[str, Callable[[MessageItem, ChatSession], Any]] | None = None, on_rating: Callable[[MessageItem, ChatSession], Any] | None = None, on_error: Callable[[Exception], Any] | None = None, conversations: ConversationStore | None = None, user: str = '', attachments: Attachments | None = None, commands: Iterable[Command] = (), a2ui: A2UI | None = None, apps: Apps | None = None, inspector: bool = False, theme: Theme | Sequence[Theme] | None = None, parts: Mapping[Literal['title', 'welcome', 'footer'], Callable[[ChatSession], Widget]] | None = None) -> None
 ag-ui-kit
 ag-ui-kit --version: option, optional
 ag-ui-kit run

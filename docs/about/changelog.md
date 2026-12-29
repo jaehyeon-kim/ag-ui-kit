@@ -2,6 +2,17 @@
 
 Each release has one section, with the newest first.
 
+## Version 0.3.0
+
+- **Interfaces made by the agent:** the agent describes a form, a table or a chart with A2UI, and the chat draws it with its own widgets. See [Interfaces Made by the Agent](../guides/agent-interfaces.md).
+- **Pages of the agent:** the web chat shows MCP Apps, and HTML that the agent writes, in a frame without access to the chat. The terminal shows their text. See [Pages of the Agent](../guides/agent-pages.md).
+- **Inspector:** a panel, or F12 in the terminal, shows the events, the tools and the state while you build an agent, and saves the events for `ag-ui-kit check`. See [Inspector](../guides/inspector.md).
+- **Speech:** on the web, the user speaks a message and hears an answer. See [Speak and Listen](../guides/web-channel.md#speak-and-listen).
+- **Charts:** `BarChart`, `LineChart` and `PieChart` draw numbers in a card. The terminal shows the numbers as a table. See [Widgets](../widgets.md#barchart).
+- **Boxes:** `NumberInput`, `DateInput`, `TimeInput` and `PasswordInput` take an answer of their type. A saved conversation does not hold the password. A `Select` with `multiple` takes several options. See [Widgets](../widgets.md#select).
+- **Approvals:** an answer given as soon as the question appears is taken, and so is a press on Stop. Before, both could be lost while the chat was still saving the conversation.
+- **Very large numbers:** a table on the web no longer fails on a whole number of more than 64 bits.
+
 ## Version 0.2.0
 
 - **Conversations:** both channels keep their conversations in a file and list them, apart for each user. See [Conversations](../guides/conversations.md).

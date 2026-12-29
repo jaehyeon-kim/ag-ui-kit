@@ -145,10 +145,26 @@ class Typed:
 
 
 @dataclass(frozen=True)
+class Filled:
+    """A text that the user types into a box of a card."""
+
+    label: str
+    text: str
+
+
+@dataclass(frozen=True)
 class Dropped:
     """A file that the user drops on the message box."""
 
     file: Path
+
+
+@dataclass(frozen=True)
+class Inside:
+    """A point in the page of an agent, whose frame lets no script look for a button."""
+
+    x: int
+    y: int
 
 
 @dataclass(frozen=True)
@@ -158,10 +174,12 @@ class WebScene:
     chat: Callable[[], tuple[Any, dict[str, Any]]]
     # A text is the button to press. After `during`, the next step does not wait for the
     # answer.
-    presses: tuple[str | Typed | Dropped, ...]
+    presses: tuple[str | Typed | Filled | Dropped | Inside, ...]
     height: int
     width: int = WIDTH
     during: str = ""
+    before: str = "1"
+    """JavaScript that prepares the page."""
 
 
 _ANSWER = """Three orders are late:
@@ -256,6 +274,52 @@ def _several_agents(delay: float) -> Callable[[], tuple[Any, dict[str, Any]]]:
         return module.agents, module.options
 
     return chat
+
+
+def _agent_interfaces() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    module = example("agent-interfaces")
+    options = {
+        "title": "Shop Assistant",
+        "suggestions": ["I want to return order 1042."],
+        "a2ui": module.interfaces,
+    }
+    return module.agent, options
+
+
+def _agent_pages() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    module = example("agent-pages")
+    options = {
+        "title": "Shop Assistant",
+        "suggestions": ["Where is order 1042?"],
+        "apps": module.apps,
+    }
+    return module.agent, options
+
+
+# Chrome without a window has no microphone, so a tone takes its place
+_TONE = """navigator.mediaDevices.getUserMedia = async () => {
+    const context = new AudioContext();
+    const target = context.createMediaStreamDestination();
+    const tone = context.createOscillator();
+    tone.connect(target);
+    tone.start();
+    return target.stream;
+}; 1"""
+
+
+def _inspector() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    options = {
+        "title": "Shop Assistant",
+        "suggestions": ["Which orders are late?", "Cancel order 1042."],
+        "inspector": True,
+    }
+    return example("inspector").agent, options
 
 
 def _snippet(topic: str, name: str, *options: str) -> Callable[[], Any]:
@@ -359,6 +423,32 @@ WEB = {
         ),
         540,
     ),
+    "agent-interfaces": WebScene(
+        _agent_interfaces,
+        (
+            "I want to return order 1042.",
+            Filled("What happened?", "The box is wet"),
+            "Send the return",
+        ),
+        760,
+    ),
+    "agent-pages": WebScene(
+        _agent_pages,
+        ("Where is order 1042?", Inside(50, 118), Inside(180, 118), "Send"),
+        620,
+    ),
+    "inspector": WebScene(
+        _inspector,
+        ("Which orders are late?", "Inspector", "Cancel order 1042."),
+        560,
+        width=1100,
+    ),
+    "voice": WebScene(
+        _snippet("web-channel", "voice", "voice=voice"),
+        ("Speak a message", "Finish speaking", "Send"),
+        480,
+        before=_TONE,
+    ),
     "commands": WebScene(
         _snippet("web-channel", "commands", "commands=commands", "suggestions=suggest"),
         (Typed("/"), Typed("Main Street"), "Where are the parcels?"),
@@ -418,22 +508,32 @@ _FIND = """
         && b.getClientRects().length);
 """
 # A ring grows on the button, so that the reader sees what is pressed
-_POINT = f"""(() => {{ {_FIND}
+_RING = """const mark = (x, y) => {
+      const ring = document.createElement("div");
+      ring.id = "pressed";
+      ring.style.cssText = `position:fixed;z-index:9999;width:28px;height:28px;
+        border-radius:50%%;background:#f59e0b66;border:2px solid #b45309;
+        box-shadow:0 0 0 2px #fff;pointer-events:none;left:${x - 14}px;top:${y - 14}px`;
+      document.body.append(ring);
+    };"""
+_POINT = f"""(() => {{ {_FIND} {_RING}
     if (!button) return false;
     const box = button.getBoundingClientRect();
-    const ring = document.createElement("div");
-    ring.id = "pressed";
-    ring.style.cssText = `position:fixed;z-index:9999;width:28px;height:28px;
-      border-radius:50%%;background:#f59e0b66;border:2px solid #b45309;
-      box-shadow:0 0 0 2px #fff;
-      left:${{box.x + Math.min(box.width / 2, 120) - 14}}px;
-      top:${{box.y + box.height / 2 - 14}}px`;
-    document.body.append(ring);
+    mark(box.x + Math.min(box.width / 2, 120), box.y + box.height / 2);
     return [box.x + box.width / 2, box.y + box.height / 2];
 }})()"""
 _PRESS = f"""(() => {{ {_FIND}
     document.getElementById("pressed").remove();
     button.click();
+}})()"""
+# A point in the last page of an agent
+_INSIDE = f"""(() => {{ {_RING}
+    const frame = [...document.querySelectorAll(".agk-app iframe")].at(-1);
+    if (!frame) return false;
+    const box = frame.getBoundingClientRect();
+    const place = [box.x + %d, box.y + %d];
+    mark(...place);
+    return place;
 }})()"""
 # The box of a message that is being changed, or the message box
 _FOCUS = """(() => {
@@ -459,6 +559,7 @@ _STYLE = """(() => {
 _RESTS = """(() => {
     const names = [...document.querySelectorAll(".agk-chat button")]
       .filter((b) => b.getClientRects().length).map((b) => b.ariaLabel || b.innerText.trim());
+    if (document.querySelector(".agk-mic[aria-busy=true]")) return false;
     return !names.includes("Stop") || names.includes("Approve");
 })()"""
 
@@ -559,8 +660,11 @@ async def browser(width: int, height: int) -> AsyncIterator[Browser]:
                 chrome,
                 "--headless",
                 "--disable-gpu",
+                "--autoplay-policy=no-user-gesture-required",
                 "--no-first-run",
                 "--hide-scrollbars",
+                # A frame in a process of its own does not follow the override below
+                f"--force-device-scale-factor={SCALE}",
                 f"--remote-debugging-port={_CHROME_PORT}",
                 f"--user-data-dir={profile}",
                 "about:blank",
@@ -630,6 +734,17 @@ async def _type(page: Browser, text: str) -> None:
     await page.call("Input.dispatchKeyEvent", type="keyUp", **enter)
 
 
+async def _fill(page: Browser, label: str, text: str) -> None:
+    """Type a text into a box of a card."""
+    script = f"""document.getElementById([...document.querySelectorAll(
+        ".agk-card label")].find((l) => l.innerText === {json.dumps(label)})?.htmlFor)"""
+    await page.until(f"Boolean({script})")
+    await page.run(f"{script}.focus()")
+    for letter in text:
+        await page.call("Input.insertText", text=letter)
+        await asyncio.sleep(0.05)
+
+
 async def _drop(page: Browser, file: Path) -> None:
     """Hold a file over the message box, and let it go."""
     data = base64.b64encode(file.read_bytes()).decode()
@@ -637,6 +752,20 @@ async def _drop(page: Browser, file: Path) -> None:
         event = [kind, file.name, mimetypes.guess_type(file)[0], data]
         await page.run(_DROP % json.dumps(event))
         await asyncio.sleep(pause)
+
+
+async def _click(page: Browser, point: Inside) -> None:
+    """Show a ring on a point in the page of an agent, and click there."""
+    place = await page.run(_INSIDE % (point.x, point.y))
+    if not place:
+        raise RuntimeError("the chat shows no page of the agent")
+    x, y = place
+    await asyncio.sleep(0.6)
+    await page.run("document.getElementById('pressed').remove()")
+    for kind in ("mousePressed", "mouseReleased"):
+        await page.call(
+            "Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1
+        )
 
 
 async def record_web(subject: str) -> list[Frame]:
@@ -659,6 +788,7 @@ async def record_web(subject: str) -> list[Frame]:
         async with browser(scene.width, scene.height) as page:
             await page.call("Page.navigate", url=address)
             await page.until(_STYLE)
+            await page.run(scene.before)
             await asyncio.sleep(1)
             frames: list[Frame] = []
             ended = asyncio.Event()
@@ -675,8 +805,12 @@ async def record_web(subject: str) -> list[Frame]:
                 await asyncio.sleep(1.3 if is_done else 0)
                 if isinstance(step, Typed):
                     await _type(page, step.text)
+                elif isinstance(step, Filled):
+                    await _fill(page, step.label, step.text)
                 elif isinstance(step, Dropped):
                     await _drop(page, step.file)
+                elif isinstance(step, Inside):
+                    await _click(page, step)
                 else:
                     await _press(page, step)
                 await asyncio.sleep(0.5)
@@ -770,6 +904,31 @@ TERMINAL = {
         _snippet("web-channel", "commands", "commands=commands", "suggestions=suggest"),
         (Typed("/"), Typed("Main Street"), "Where are the parcels?"),
         20,
+    ),
+    "agent-interfaces": TerminalScene(
+        _agent_interfaces,
+        (
+            "I want to return order 1042.",
+            Key("shift+tab"),
+            Key("shift+tab", 0.4),
+            Key("shift+tab", 0.4),
+            Typed("The lid is cracked."),
+            "Send the return",
+        ),
+        32,
+    ),
+    "agent-pages": TerminalScene(_agent_pages, ("Where is order 1042?",), 20),
+    "inspector": TerminalScene(
+        _inspector,
+        (
+            "Which orders are late?",
+            Key("f12"),
+            Key("escape", 0.9),
+            "Cancel order 1042.",
+            Key("f12"),
+            Key("end", 0.8),
+        ),
+        28,
     ),
     "front-end-tool": TerminalScene(
         _guide("front-end-tools"), ("Print the label of order 1042.", "Approve"), 24
