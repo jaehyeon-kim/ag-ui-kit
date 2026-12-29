@@ -49,10 +49,11 @@ def orders(rows: list[dict[str, Any]]) -> Card:
 ## What It Does
 
 - **Chat:** text appears as the agent writes it, and suggestions are sent with one click.
-- **Tool results as cards:** a function turns a result into a card of [twelve widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/index.md), so the numbers come from the tool and not from text that a model wrote.
+- **Tool results as cards:** a function turns a result into a card of [widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/index.md), such as a table, a chart or a form, so the numbers come from the tool and not from text that a model wrote.
 - **Shared state:** a card follows the agent's state and changes in place.
 - **Approvals:** the agent waits until the user presses Approve or Deny.
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs.
+- **Interfaces of the agent:** the chat draws [forms, tables and charts](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md) that the agent describes with A2UI, and shows [pages of MCP servers](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/index.md) in a frame without access to the chat.
 - **Conversations and files:** the chat keeps [conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md), takes [photos and documents](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md), and lets the user choose between [several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/index.md).
 - **Checks:** `ag-ui-kit check` finds the event that breaks a rule of AG-UI, and scripted agents test an interface without a model.
 
@@ -187,7 +188,7 @@ For a chat without any code of yours, `ag-ui-kit run http://127.0.0.1:8000` open
 
 ## Code on These Pages
 
-Every file on this site is in the repository, under [`docs/snippets`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/docs/snippets) or [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/examples), and a test runs it. The title of a code block names its file. A name after a colon is a section of that file. To run the files of the guides, clone the repository and install its environment:
+Every file on this site is in the repository, under [`docs/snippets`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/docs/snippets) or [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/examples), and a test runs it. The title of a code block names its file. A name after a colon is a section of that file. To run the files of the guides, clone the repository and install its environment:
 
 ```bash
 git clone https://github.com/jaehyeon-kim/ag-ui-kit
@@ -256,16 +257,16 @@ Several events make one item. The four events of a tool call, for example, chang
 
 An **item** is one entry of the chat. A `ChatSession` creates the items and changes them in place:
 
-| Item      | It comes from                                    | What the channel draws                                                                                                                   |
-| --------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| message   | the text events                                  | the text as it arrives, with Markdown formatting                                                                                         |
-| reasoning | the reasoning events                             | one line, which opens to what the agent thought                                                                                          |
-| tool      | the tool call events                             | the name and the status of the call, and the card of its result                                                                          |
-| sub-agent | the sub-agent events                             | a line with its name, which opens to [its work](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/#show-the-work-of-sub-agents) |
-| state     | a state snapshot or patch                        | the card registered for that part of the state                                                                                           |
-| activity  | an activity event                                | a card with what the agent reports                                                                                                       |
-| approval  | an interrupt, or a front-end tool that needs one | a card with Approve and Deny, or a form                                                                                                  |
-| notice    | an error, or a run that was stopped              | one line of text                                                                                                                         |
+| Item      | It comes from                                    | What the channel draws                                                                                                                                                                                                              |
+| --------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| message   | the text events                                  | the text as it arrives, with Markdown formatting                                                                                                                                                                                    |
+| reasoning | the reasoning events                             | one line, which opens to what the agent thought                                                                                                                                                                                     |
+| tool      | the tool call events                             | the name and the status of the call, and the card of its result                                                                                                                                                                     |
+| sub-agent | the sub-agent events                             | a line with its name, which opens to [its work](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/#show-the-work-of-sub-agents)                                                                                            |
+| state     | a state snapshot or patch                        | the card registered for that part of the state                                                                                                                                                                                      |
+| activity  | an activity event                                | a card with what the agent reports, an [interface](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md) that the agent describes, or its [page](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/index.md) |
+| approval  | an interrupt, or a front-end tool that needs one | a card with Approve and Deny, or a form                                                                                                                                                                                             |
+| notice    | an error, or a run that was stopped              | one line of text                                                                                                                                                                                                                    |
 
 An event of a type that ag-ui-kit does not know is left out, and the run goes on.
 
@@ -305,20 +306,23 @@ An event that breaks a rule of AG-UI stops the run, and the chat shows a sentenc
 
 Each guide does one task on the Shop Assistant, an agent that lists the orders of a shop and cancels one after approval. Read them in this order, because each builds on the ones before it.
 
-| Guide                                                                                       | What it shows                                                             |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/connect-an-agent/index.md)   | a chat with an agent that asks for a token, and the endpoint of the agent |
-| [Cards and Widgets](https://jaehyeon.me/ag-ui-kit/latest/guides/cards-and-widgets/index.md) | a tool's result as a table, with a button                                 |
-| [Shared State](https://jaehyeon.me/ag-ui-kit/latest/guides/shared-state/index.md)           | a table that changes as the agent works                                   |
-| [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/index.md)                 | a question that the user answers before the agent acts                    |
-| [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/index.md)     | a Python function of the interface that the agent calls                   |
-| [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md)         | a list of earlier conversations, kept in a file for each user             |
-| [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/index.md)       | a choice of agents, and the work of sub-agents under their names          |
-| [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md)             | photos and PDF files with a message, within limits                        |
-| [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/index.md)             | the chat inside a NiceGUI page, with a chart                              |
-| [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/index.md)       | the colours, the logo and the parts of your application in the web chat   |
-| [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/index.md)   | the chat in a Textual app, with a chart, and `ag-ui-kit run`              |
-| [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/index.md) | tests without a model, and the event that breaks a rule                   |
+| Guide                                                                                                 | What it shows                                                             |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/connect-an-agent/index.md)             | a chat with an agent that asks for a token, and the endpoint of the agent |
+| [Cards and Widgets](https://jaehyeon.me/ag-ui-kit/latest/guides/cards-and-widgets/index.md)           | a tool's result as a table, with a button                                 |
+| [Shared State](https://jaehyeon.me/ag-ui-kit/latest/guides/shared-state/index.md)                     | a table that changes as the agent works                                   |
+| [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/index.md)                           | a question that the user answers before the agent acts                    |
+| [Interfaces Made by the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md) | a form that the agent describes and the user sends                        |
+| [Pages of the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/index.md)                | the page of an MCP server, in a frame of its own                          |
+| [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/index.md)               | a Python function of the interface that the agent calls                   |
+| [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md)                   | a list of earlier conversations, kept in a file for each user             |
+| [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/index.md)                 | a choice of agents, and the work of sub-agents under their names          |
+| [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md)                       | photos and PDF files with a message, within limits                        |
+| [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/index.md)                       | the chat inside a NiceGUI page, with a chart                              |
+| [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/index.md)                 | the colours, the logo and the parts of your application in the web chat   |
+| [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/index.md)             | the chat in a Textual app, with a chart, and `ag-ui-kit run`              |
+| [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/index.md)                           | a panel with the events, the tools and the state of the agent             |
+| [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/index.md)           | tests without a model, and the event that breaks a rule                   |
 
 The `example.py` of a guide is one complete file. It needs no model and no key, because a script plays the model's or the agent's part.
 
@@ -535,7 +539,7 @@ A test of ag-ui-kit runs an agent of each framework, with a scripted model. In a
 | Strands           | No set-up                                      | `state_from_result`     | `interrupt_on_call=True`                        |
 | OpenAI Agents SDK | No set-up                                      | `shared_state()`        | `needs_approval=True`                           |
 
-LangGraph, CrewAI and Google ADK send the question of an approval only with `emit_interrupt_outcome=True`. A CrewAI flow also sends the result of each tool, with `copilotkit_emit_tool_result`. Reasoning appears when the model sends it. The [agents of the test](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/tests/docs/frameworks) use every feature of the table. [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/#show-the-work-of-sub-agents) lists the set-up for sub-agents.
+LangGraph, CrewAI and Google ADK send the question of an approval only with `emit_interrupt_outcome=True`. A CrewAI flow also sends the result of each tool, with `copilotkit_emit_tool_result`. Reasoning appears when the model sends it. The [agents of the test](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/tests/docs/frameworks) use every feature of the table. [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/#show-the-work-of-sub-agents) lists the set-up for sub-agents.
 
 The [AG-UI documentation](https://docs.ag-ui.com/integrations) lists more frameworks. `ag-ui-kit check` tests whether an agent's answer follows the rules of AG-UI. [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/#find-the-event-that-breaks-a-rule) shows how.
 
@@ -558,7 +562,7 @@ The chat then has the name that the agent gives as its title.
 
 ## Runnable Example
 
-[`docs/snippets/connect-an-agent/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/connect-an-agent/example.py) holds the agent and the chat. Start the agent, then open the chat in a second terminal:
+[`docs/snippets/connect-an-agent/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/connect-an-agent/example.py) holds the agent and the chat. Start the agent, then open the chat in a second terminal:
 
 ```bash
 uv run --all-extras python docs/snippets/connect-an-agent/example.py agent
@@ -632,7 +636,7 @@ def orders(result):
     )
 ```
 
-`Table.from_records` turns a list of dictionaries into a table. `columns` picks the keys to show and names each column. The numbers come from the tool, so a model cannot change them.
+`Table.from_records` turns a list of dictionaries into a table. `columns` picks the keys to show and names each column. `BarChart.from_records` and `LineChart.from_records` draw the same list as a chart. `labels` is the key that names the points. `series` picks the keys with numbers. The numbers come from the tool, so a model cannot change them.
 
 Pass the registry to the chat as `cards`. In a web page:
 
@@ -696,11 +700,11 @@ async def save_note(interaction, session):
 actions = {"save-note": save_note}
 ```
 
-`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. A `Select` in a card without a button sends its choice at once.
+`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. The answer of a `NumberInput` is a number, and an empty number, date or time is `None`. A `Select` in a card without a button sends its choice at once.
 
 ## Check a Card
 
-`ag-ui-kit widgets` lists the twelve widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/index.md) shows them all.
+`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/index.md) shows them all.
 
 A card can also be written as JSON. This one has a mistake:
 
@@ -723,7 +727,7 @@ docs/snippets/cards-and-widgets/card.json: widgets.1: row 0 has 1 values for 2 c
 
 ## Runnable Example
 
-[`docs/snippets/cards-and-widgets/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/cards-and-widgets/example.py) holds the whole guide in one file. Give it the channel to open:
+[`docs/snippets/cards-and-widgets/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/cards-and-widgets/example.py) holds the whole guide in one file. Give it the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/cards-and-widgets/example.py web
@@ -878,7 +882,7 @@ Later, `session.set_state(value)` replaces the state, and the agent receives it 
 
 ## Runnable Example
 
-[`docs/snippets/shared-state/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/shared-state/example.py) holds the whole guide in one file. Give it the channel to open:
+[`docs/snippets/shared-state/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/shared-state/example.py) holds the whole guide in one file. Give it the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/shared-state/example.py web
@@ -1045,7 +1049,7 @@ agent = ScriptedAgent(
 
 ## Runnable Example
 
-[`docs/snippets/approvals/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/approvals/example.py) holds the whole guide in one file. Give it the channel to open:
+[`docs/snippets/approvals/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/approvals/example.py) holds the whole guide in one file. Give it the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/approvals/example.py web
@@ -1053,6 +1057,297 @@ uv run --all-extras python docs/snippets/approvals/example.py terminal
 ```
 
 Press the suggestion, then Approve, to see the two cards above.
+
+# Interfaces Made by the Agent
+
+This guide shows a form that the agent makes while it talks with a customer. [Cards and Widgets](https://jaehyeon.me/ag-ui-kit/latest/guides/cards-and-widgets/index.md) is for the cards that your application makes.
+
+## Let the Agent Draw
+
+An agent describes an interface with [A2UI](https://a2ui.org/), a format in JSON. The chat draws nothing of it until you pass `A2UI`:
+
+```python
+interfaces = A2UI()
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(
+        agent,
+        title="Shop Assistant",
+        suggestions=["I want to return order 1042."],
+        a2ui=interfaces,
+    )
+```
+
+`terminal.run` takes `a2ui` as well.
+
+The chat uses its own widgets, so the form has the colours of your [`Theme`](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/index.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`. A chart is a table of its numbers. A text that is no date turns red, and the button sends no date.
+
+## Where an Interface Comes From
+
+The chat draws the interface of any of these agents:
+
+| The agent                                                 | What it needs                                             |
+| --------------------------------------------------------- | --------------------------------------------------------- |
+| returns A2UI from a tool, under the key `a2ui_operations` | nothing more                                              |
+| uses the A2UI middleware or toolkit of AG-UI              | nothing more                                              |
+| knows nothing of A2UI                                     | `A2UI(tool=True)`, which offers it the tool `render_a2ui` |
+
+The first one gives you the most control, because your code writes the form and the model only chooses when to show it:
+
+```python
+agent = Agent(
+    FunctionModel(stream_function=answer),
+    instructions="You help customers. Show the return form when one asks for it.",
+)
+
+
+@agent.tool_plain
+def return_form():
+    """Show the form for the return of an order."""
+    return FORM
+```
+
+With `tool=True`, the model writes the whole interface. The description of the tool is part of each request, and a small model makes mistakes in it. The chat returns a mistake to the agent, which can then try again.
+
+## Describe a Form
+
+`FORM` holds a flat list of components. The one with the id `root` stands at the top, and `{"@path": "/note"}` connects an input to the data:
+
+```python
+COMPONENTS = [
+    {
+        "id": "root",
+        "component": "Column",
+        "children": ["title", "reason", "date", "note", "send"],
+    },
+    {"id": "title", "component": "Text", "text": "Return order 1042", "variant": "h2"},
+    {
+        "id": "reason",
+        "component": "ChoicePicker",
+        "label": "Why do you return it?",
+        "options": REASONS,
+        "value": {"@path": "/reason"},
+    },
+    {
+        "id": "date",
+        "component": "DateTimeInput",
+        "label": "Pick-up day",
+        "enableDate": True,
+        "value": {"@path": "/date"},
+    },
+    {
+        "id": "note",
+        "component": "TextField",
+        "label": "What happened?",
+        "value": {"@path": "/note"},
+        "@checks": [
+            {
+                "condition": {
+                    "@call": "required",
+                    "args": {"value": {"@path": "/note"}},
+                },
+                "message": "Write a few words.",
+            }
+        ],
+    },
+    {
+        "id": "send",
+        "component": "Button",
+        "variant": "primary",
+        "child": "send-text",
+        "action": {
+            "event": {
+                "name": "return_order",
+                "context": {
+                    "reason": {"@path": "/reason"},
+                    "date": {"@path": "/date"},
+                    "note": {"@path": "/note"},
+                },
+            }
+        },
+    },
+    {"id": "send-text", "component": "Text", "text": "Send the return"},
+]
+
+surface = {"surfaceId": "return-1042"}
+FORM = {
+    "a2ui_operations": [
+        {"version": "1.0", "createSurface": surface},
+        {
+            "version": "1.0",
+            "updateComponents": {**surface, "components": COMPONENTS},
+        },
+        {
+            "version": "1.0",
+            "updateDataModel": {
+                **surface,
+                "value": {"reason": ["damaged"], "date": "2026-12-30", "note": ""},
+            },
+        },
+    ]
+}
+```
+
+The chat reads A2UI 1.0 and 0.9, which writes `path`, `call` and `checks` without the sign `@`. It draws every component of the [basic catalog](https://a2ui.org/specification/v1.0-a2ui/). Some look different from a page made for A2UI:
+
+| Component                                                       | What the chat shows                                                                                         |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `Tabs`, `Modal`                                                 | the whole content, below its title                                                                          |
+| `TextField`                                                     | an `Input`, a `NumberInput` or a `PasswordInput`, by its `variant`                                          |
+| `DateTimeInput`                                                 | a `DateInput` or a `TimeInput`                                                                              |
+| `CheckBox`, `ChoicePicker`                                      | a `Select`                                                                                                  |
+| `Slider`                                                        | a `NumberInput`                                                                                             |
+| `Video`, `AudioPlayer`                                          | a link                                                                                                      |
+| `Icon`                                                          | the words for a screen reader, if it has any                                                                |
+| `Table`, `BarChart`, `LineChart`, `PieChart` of another catalog | the [widget](https://jaehyeon.me/ag-ui-kit/latest/widgets/index.md) of that name, from its `rows` or `data` |
+| any other component                                             | its title, its values and its button                                                                        |
+
+## What the Agent Gets
+
+A pressed button sends the values that its `context` names. The chat first runs the `@checks` of those inputs, and shows the message of a check that fails. The agent gets a message of the user with the name of the button and the values:
+
+```python
+def booked(run_input):
+    """Read the pressed button from the user's last message."""
+    _, _, text = run_input.messages[-1].content.partition("A2UI user action:\n")
+    context = json.loads(text)["context"]
+    return say(f"Thank you. We collect order 1042 on **{context['date']}**.")
+```
+
+A number is sent as a number, and an empty number, date or time as `null`. The values come from the user, so check them again in the agent before you act on them. The names of these buttons never reach the `actions` of your application.
+
+## What an Interface May Do
+
+The text of an interface can come from a document or a web page that the model read. The chat treats it as untrusted:
+
+- **No code:** every text is shown as text, and a link opens only `http` and `https` addresses.
+- **Pictures:** a picture from a server is a link, because its address can carry data out of the chat. `A2UI(picture_hosts=["images.example.com"])` loads those of a server that you trust.
+- **Size:** an interface with more than 1,000 components, 50 levels or 1 MB is refused, and the chat says why.
+- **Passwords:** a password that the user types goes to the agent with the button, as every value does. Ask for none that matters outside your application. The saved [conversation](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md) and the [inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/index.md) hold the message without it, and its box is empty after the click. If the agent repeats it in a text of its own, that text is kept.
+
+## Runnable Example
+
+[`example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/agent-interfaces/example.py) in `docs/snippets/agent-interfaces` holds the chat with a scripted agent. [`agent.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/agent-interfaces/agent.py) is the same agent with Pydantic AI, and `form.py` is the form of both:
+
+```bash
+uv run --all-extras python docs/snippets/agent-interfaces/example.py
+```
+
+# Pages of the Agent
+
+This guide shows the page of an MCP server inside the chat, where a customer follows a parcel. [Interfaces Made by the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md) is for forms and tables that the chat draws with its own widgets.
+
+## Show a Page
+
+A tool of an MCP server can bring a page along, as [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) describes it. The chat opens none until you pass `Apps`:
+
+```python
+async def ask(request):
+    """Pass a request of the chat on to the MCP server."""
+    async with Client(server) as client:
+        if request.method == "tools/call":
+            return await client.call_tool(**request.params)
+        return await client.read_resource(**request.params)
+
+
+apps = Apps(request=ask, allowed_tools=["track_parcel"])
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(
+        agent,
+        title="Shop Assistant",
+        suggestions=["Where is order 1042?"],
+        apps=apps,
+    )
+```
+
+`terminal.run` takes `apps` as well. A terminal cannot show a page, so it shows the title and the text of the page. It never opens the page in a browser, where nothing would keep it apart.
+
+`request` fetches the page, and calls the tools for the button Refresh. It gets an `AppRequest` with the `method`, the `params` and the `server_id`, so that one function can serve several servers. `Client` comes from the package `mcp`.
+
+## Where a Page Comes From
+
+| The agent                                                                                                                      | What it needs                                           |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| names the page of an MCP server                                                                                                | `Apps(request=...)`                                     |
+| uses the [middleware for MCP Apps](https://github.com/ag-ui-protocol/ag-ui/tree/main/middlewares/mcp-apps-middleware) of AG-UI | `Apps()`, because the agent passes the requests on      |
+| sends an activity of the type `html`, with `title`, `html` and `text`                                                          | `Apps()`                                                |
+| does none of these                                                                                                             | `Apps(tool=True)`, which offers it the tool `show_html` |
+
+The middleware is written in TypeScript. In Python, the tool of the agent names the page itself, in an activity of the type `mcp-apps`:
+
+```python
+@agent.tool_plain
+async def track_parcel(order: int):
+    """Show where the parcel of an order is."""
+    arguments = {"order": order}
+    async with Client(server) as client:
+        result = await client.call_tool("track_parcel", arguments)
+    page = ActivitySnapshotEvent(
+        message_id=str(uuid4()),
+        activity_type="mcp-apps",
+        content={
+            "resourceUri": PAGE,
+            "serverId": "parcels",
+            "toolInput": arguments,
+            "result": result.model_dump(mode="json", by_alias=True, exclude_none=True),
+        },
+    )
+    return ToolReturn(result.structured_content, metadata=[page])
+```
+
+The server gives the tool and the page the same address:
+
+```python
+@server.tool(meta={"ui": {"resourceUri": PAGE}})
+def track_parcel(order: int) -> dict[str, int | str]:
+    """Say where the parcel of an order is."""
+    asked.append(order)
+    step = min(len(asked) + 1, len(PLACES))
+    return {"step": step, "place": PLACES[step - 1]}
+
+
+@server.resource(PAGE, mime_type="text/html;profile=mcp-app")
+def page() -> str:
+    """The page that shows a parcel."""
+    return Path(__file__).with_name("track.html").read_text(encoding="utf-8")
+```
+
+With `tool=True`, the model writes the whole page. The description of the tool is part of each request. HTML of the agent gets the colours and the fonts of the chat, in the light and the dark mode.
+
+## What a Page May Do
+
+A page is code that nobody has checked. Each one runs in a frame of its own, without access to the chat, its cookies or its storage. It gets more only where you or the user agree:
+
+| The page wants to                       | What happens                                                        |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| load from a server or send to one       | blocked, except for `allowed_servers`                               |
+| call a tool of its MCP server           | refused, except for `allowed_tools`, and at most four calls at once |
+| send a message for the user             | the chat shows the text, and the user presses Send or Cancel        |
+| open a link                             | the chat shows the address, and the user presses Open or Cancel     |
+| go to another address                   | blocked                                                             |
+| send more than 200 messages in a second | the chat closes the page                                            |
+
+Send and Open work only after the question has stood still for one second, so that a page cannot put a button below a click that the user has already begun. The agent gets the text as the user sees it: signs that nobody sees are removed, and empty lines too. After three refusals, a page can ask nothing more in this chat, also when the user loads it again. An MCP app reaches only the servers that it names itself and that you allow, as in `Apps(allowed_servers=["https://tiles.example.com"])`. `https://*.example.com` allows every server below that name.
+
+Every server in the list can receive what the page knows, such as the result of the tool. A tool in `allowed_tools` runs without a question, so name only tools that read.
+
+## Limits
+
+- **Browsers:** Chrome 152 and later refuse every connection to a server that you do not allow. Other browsers do not know that rule ([`Connection-Allowlist`](https://developer.chrome.com/blog/connection-allowlist-announcement)), and a hostile page may still send data out there over WebRTC or by a link that loads ahead. Show only pages of servers that you trust when your users have other browsers.
+- **Storage:** a page keeps nothing. An app that needs cookies, `localStorage`, a camera, a microphone or a frame of another site does not work.
+- **MCP Apps:** a page stays inside the chat, without a full screen. It cannot read other resources of its server, and cannot change what the model knows without a message. The chat does not tell a page before it removes it (`ui/resource-teardown`), so an app must not wait for that notice.
+- **Writing:** a page that calls `document.write` after it has loaded is closed, because the chat cannot tell this from another address. Change the elements of the page instead.
+- **Size:** a page has at most 4 million characters. A page higher than 800 pixels scrolls.
+- **Terminal:** give each page a text that is enough by itself, because the terminal shows nothing else of it.
+
+## Runnable Example
+
+[`example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/agent-pages/example.py) in `docs/snippets/agent-pages` holds the chat with a scripted agent. [`agent.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/agent-pages/agent.py) is the same agent with Pydantic AI, `server.py` is the MCP server of both, and `docs/snippets/agent-pages/track.html` is the page:
+
+```bash
+uv run --all-extras python docs/snippets/agent-pages/example.py
+```
 
 # Front-End Tools
 
@@ -1131,7 +1426,7 @@ It runs in the Python process of the interface:
 
 ## Runnable Example
 
-[`docs/snippets/front-end-tools/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/front-end-tools/example.py) holds the whole guide in one file. Give it the channel to open:
+[`docs/snippets/front-end-tools/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/front-end-tools/example.py) holds the whole guide in one file. Give it the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/front-end-tools/example.py web
@@ -1216,14 +1511,14 @@ A conversation can end with a question, such as whether to [cancel an order](htt
 
 ## Runnable Example
 
-[`docs/snippets/conversations/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/conversations/example.py) holds the first chat. Ask something, stop the program and start it again to find the conversation in the list:
+[`docs/snippets/conversations/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/conversations/example.py) holds the first chat. Ask something, stop the program and start it again to find the conversation in the list:
 
 ```bash
 uv run --all-extras python docs/snippets/conversations/example.py web
 uv run --all-extras python docs/snippets/conversations/example.py terminal
 ```
 
-[`docs/snippets/conversations/users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/conversations/users.py) holds the chat with users.
+[`docs/snippets/conversations/users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/conversations/users.py) holds the chat with users.
 
 # Several Agents
 
@@ -1319,7 +1614,7 @@ In `session.items`, a sub-agent is an item of the kind `subagent`. The items of 
 
 ## Runnable Example
 
-[`docs/snippets/several-agents/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/several-agents/example.py) holds both agents and the chat, and needs no other program:
+[`docs/snippets/several-agents/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/several-agents/example.py) holds both agents and the chat, and needs no other program:
 
 ```bash
 uv run --all-extras python docs/snippets/several-agents/example.py web
@@ -1377,7 +1672,7 @@ An agent can say in its capabilities what it takes, under `multimodal.input`. Wi
 
 ## Runnable Example
 
-[`docs/snippets/attachments/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/attachments/example.py) holds the chat with a scripted agent, and [`parcel.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/attachments/parcel.png) is a picture to try it with:
+[`docs/snippets/attachments/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/attachments/example.py) holds the chat with a scripted agent, and [`parcel.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/attachments/parcel.png) is a picture to try it with:
 
 ```bash
 uv run --all-extras python docs/snippets/attachments/example.py web
@@ -1392,22 +1687,26 @@ uv run --all-extras python docs/snippets/attachments/example.py terminal
 
 `web.run` serves a page with the chat and opens it in the browser, as [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/#open-it-in-the-browser) shows. Beside the agent, its cards and its tools, it takes these options:
 
-| Option            | Default       | What it does                                                                                                                        |
-| ----------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `conversations`   | `None`        | the file that keeps the conversations, as [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md) shows |
-| `user`            | `None`        | a function that names the user, who then sees only their own conversations                                                          |
-| `attachments`     | `None`        | the files that a message may have, as [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md) shows         |
-| `commands`        | `()`          | commands after a slash, as [Commands and Suggestions](#commands-and-suggestions) shows                                              |
-| `theme`           | `None`        | colours, fonts and corners                                                                                                          |
-| `brand`           | `None`        | logo, icon of the browser tab and pictures of the speakers                                                                          |
-| `parts`           | `None`        | functions that draw the title bar, the welcome or a footer                                                                          |
-| `labels`          | `None`        | the texts of the chat, as [Answers and Texts](#answers-and-texts) shows                                                             |
-| `message_actions` | `None`        | buttons of your own under each answer                                                                                               |
-| `on_rating`       | `None`        | a function that takes the rating of an answer                                                                                       |
-| `on_error`        | `None`        | a function that takes each error                                                                                                    |
-| `host`            | `"127.0.0.1"` | the address the page listens on; `"0.0.0.0"` lets other computers open it                                                           |
-| `port`            | `8080`        | the port of the page                                                                                                                |
-| `show`            | `True`        | opens the page in the browser                                                                                                       |
+| Option            | Default       | What it does                                                                                                                                    |
+| ----------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversations`   | `None`        | the file that keeps the conversations, as [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md) shows             |
+| `user`            | `None`        | a function that names the user, who then sees only their own conversations                                                                      |
+| `attachments`     | `None`        | the files that a message may have, as [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md) shows                     |
+| `a2ui`            | `None`        | interfaces that the agent draws, as [Interfaces Made by the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md) shows |
+| `apps`            | `None`        | pages that the agent brings along, as [Pages of the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/index.md) shows              |
+| `inspector`       | `False`       | a panel with the events of the agent, as [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/index.md) shows                      |
+| `voice`           | `None`        | a microphone, and answers read aloud, as [Speak and Listen](#speak-and-listen) shows                                                            |
+| `commands`        | `()`          | commands after a slash, as [Commands and Suggestions](#commands-and-suggestions) shows                                                          |
+| `theme`           | `None`        | colours, fonts and corners                                                                                                                      |
+| `brand`           | `None`        | logo, icon of the browser tab and pictures of the speakers                                                                                      |
+| `parts`           | `None`        | functions that draw the title bar, the welcome or a footer                                                                                      |
+| `labels`          | `None`        | the texts of the chat, as [Answers and Texts](#answers-and-texts) shows                                                                         |
+| `message_actions` | `None`        | buttons of your own under each answer                                                                                                           |
+| `on_rating`       | `None`        | a function that takes the rating of an answer                                                                                                   |
+| `on_error`        | `None`        | a function that takes each error                                                                                                                |
+| `host`            | `"127.0.0.1"` | the address the page listens on; `"0.0.0.0"` lets other computers open it                                                                       |
+| `port`            | `8080`        | the port of the page                                                                                                                            |
+| `show`            | `True`        | opens the page in the browser                                                                                                                   |
 
 [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/index.md) shows `theme`, `brand` and `parts`.
 
@@ -1415,7 +1714,7 @@ The page has no login. Put it behind one before other computers can open it, bec
 
 ## Draw a Component
 
-A card has twelve widgets, and none is a chart. In the web channel, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
+A card has [`BarChart`, `LineChart` and `PieChart`](https://jaehyeon.me/ag-ui-kit/latest/widgets/#barchart). The web channel draws them, and the terminal shows their numbers as a table. For a chart with options of its own, or anything else that no widget shows, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python
 components = ComponentRegistry()
@@ -1496,7 +1795,7 @@ def page():
         )
 ```
 
-NiceGUI signs the cookie that names the browser with the `storage_secret` of `ui.run`. On a real server, give it a secret of your own that stays the same after a restart, because whoever knows it can write the cookie of another user. [`users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/web-channel/users.py) reads it from the variable `STORAGE_SECRET`, and its default is only for a first try.
+NiceGUI signs the cookie that names the browser with the `storage_secret` of `ui.run`. On a real server, give it a secret of your own that stays the same after a restart, because whoever knows it can write the cookie of another user. [`users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/web-channel/users.py) reads it from the variable `STORAGE_SECRET`, and its default is only for a first try.
 
 All users share one Python process:
 
@@ -1599,15 +1898,43 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 The user can write meanwhile. When the next message is sent first, the function is cancelled. When it fails, the chat shows no suggestions, and `on_error` gets the error.
 
+## Speak and Listen
+
+`voice` adds a microphone to the message box, and a button under each answer that reads it aloud. Both are off until you ask for them:
+
+```python
+async def transcribe(recording):
+    """Turn speech into text. Here every recording says the same."""
+    print(recording.file_name, len(recording.data), "bytes")
+    await asyncio.sleep(1)  # the call of a speech model with recording.data
+    return "Which orders are late?"
+
+
+voice = web.Voice(transcribe=transcribe, read_aloud=True)
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run(agent, title="Shop Assistant", voice=voice)
+```
+
+The words stand in the message box, where the user corrects them before sending. The microphone works with the keyboard: Enter starts and finishes, and Escape discards. A recording ends by itself after `max_seconds`, which is 120, and also when the chat is closed.
+
+Where the sound and the text go:
+
+- **A recording** goes to the server of your application, and from there only to `transcribe`. The kit does not keep it. When `transcribe` calls a service, tell your users which one.
+- **An answer** is read by a voice of the user's own device. Some browsers also offer voices that send the text to the servers of their maker, and the kit does not use those. When the device has no voice for the language, the chat says so.
+- **The speech recognition of the browser** is not used, because some browsers send the sound to the servers of their maker for it.
+
+`language`, such as `"de-DE"`, is the language of the answers. Without it, the voice speaks the language of the browser. Browsers give the microphone only to a page over https, or on `localhost`.
+
 ## Runnable Example
 
-[`docs/snippets/web-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/web-channel/example.py) holds the page. Run it and press the suggestion to see the chart above:
+[`docs/snippets/web-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/web-channel/example.py) holds the page. Run it and press the suggestion to see the chart above:
 
 ```bash
 uv run --all-extras python docs/snippets/web-channel/example.py
 ```
 
-[`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/web-channel/answers.py) holds the chat with the buttons and the German texts. [`docs/snippets/web-channel/commands.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/web-channel/commands.py) holds the one with the commands.
+[`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/web-channel/answers.py) holds the chat with the buttons and the German texts. [`docs/snippets/web-channel/commands.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/web-channel/commands.py) holds the one with the commands, and [`docs/snippets/web-channel/voice.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/web-channel/voice.py) the one with the microphone.
 
 # Your Own Style
 
@@ -1695,7 +2022,7 @@ A function in `parts` draws a part with NiceGUI. It gets the session. `title` ta
 
 ## Runnable Example
 
-[`docs/snippets/your-own-style/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/your-own-style/example.py) holds the chat with the style of the shop. Its stylesheet is [`docs/snippets/your-own-style/shop.css`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/your-own-style/shop.css), and its logo [`docs/snippets/your-own-style/logo.svg`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/your-own-style/logo.svg). Run it to see the chat above:
+[`docs/snippets/your-own-style/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/your-own-style/example.py) holds the chat with the style of the shop. Its stylesheet is [`docs/snippets/your-own-style/shop.css`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/your-own-style/shop.css), and its logo [`docs/snippets/your-own-style/logo.svg`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/your-own-style/logo.svg). Run it to see the chat above:
 
 ```bash
 uv run --all-extras python docs/snippets/your-own-style/example.py
@@ -1730,6 +2057,8 @@ The chat shows text, tool calls and approvals. Cards for results and state need 
 | Ctrl+P             | [adds a file](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md) to the message, when the chat takes files      |
 | Ctrl+L             | shows [the conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md), when the chat keeps them        |
 | Ctrl+G             | shows [the agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/index.md) to choose from, when there are several |
+| Space, Enter       | ticks a check box in a card                                                                                                    |
+| F12                | opens [the inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/index.md), when the chat has it                    |
 | Escape             | stops the agent, cancels an open question, or goes back to the message box                                                     |
 | Ctrl+R             | starts a failed run again                                                                                                      |
 | Ctrl+T             | changes between the dark and the light theme                                                                                   |
@@ -1756,7 +2085,7 @@ A slash at the start of the message box lists the [commands of your application]
 
 ## Draw a Textual Widget
 
-The terminal draws every card. For a chart, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
+The terminal draws every card. It shows the numbers of a chart as a table. To draw something else, such as a line of bars, a function can return a Textual widget in place of a card. Register it in a second registry, and pass it as `components`:
 
 ```python
 components = ComponentRegistry()
@@ -1851,10 +2180,87 @@ if __name__ == "__main__":
 
 ## Runnable Example
 
-[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/terminal-channel/example.py) holds the chart, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/terminal-channel/own_style.py) the chat of the shop. [`docs/snippets/terminal-channel/own_app.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/terminal-channel/own_app.py) holds the app with a key of its own. Run the first one and press the suggestion to see the output above:
+[`docs/snippets/terminal-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/terminal-channel/example.py) holds the chart, and [`docs/snippets/terminal-channel/own_style.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/terminal-channel/own_style.py) the chat of the shop. [`docs/snippets/terminal-channel/own_app.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/terminal-channel/own_app.py) holds the app with a key of its own. Run the first one and press the suggestion to see the output above:
 
 ```bash
 uv run --all-extras python docs/snippets/terminal-channel/example.py
+```
+
+# Inspector
+
+The inspector shows what an agent sends while you build it: every event, its tools and the shared state. This guide finds the event that breaks an answer.
+
+## Open the Inspector
+
+It is off until you ask for it:
+
+```python
+web.run(
+    agent,
+    title="Shop Assistant",
+    suggestions=["Which orders are late?", "Cancel order 1042."],
+    inspector=True,
+)
+```
+
+A button in the title bar then opens a panel at the right side of the chat. `terminal.run` takes the same option, and F12 opens the inspector there. Escape closes both.
+
+| Tab    | What it shows                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Events | the events of one run, with their number and the seconds since its start; a click opens the JSON, and the terminal shows that of the chosen line |
+| Tools  | the front-end tools, the tools that the agent names in its capabilities, and those it has called                                                 |
+| State  | the shared state now                                                                                                                             |
+
+The pieces of one text stand in one line, with their number behind it. The list at the top chooses between the last 20 runs. An answer needs more than one run when the agent calls a front-end tool or asks for approval.
+
+The inspector shows everything that the agent sends, such as the results of its tools. Leave it out of a chat that others use.
+
+## Find the Broken Rule
+
+An event that breaks a rule of AG-UI ends the run, and it is the last one in the list. The button with the arrow saves the events of the shown run as a file, which `ag-ui-kit check` reads. In the terminal, the key S writes the file into the folder where the chat was started:
+
+```bash
+ag-ui-kit check events-20261229-143055-2.sse
+```
+
+The command names each broken rule and the number of its event, which is the number in the inspector. [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/index.md) shows what it prints.
+
+## Read the Events in Python
+
+A `ChatSession` with `inspector=True` keeps the same runs, for a test or for a log of your own:
+
+```python
+"""Saves the events of a run without an interface."""
+
+import asyncio
+from pathlib import Path
+
+from example import agent
+
+from ag_ui_kit import ChatSession
+
+
+async def main():
+    """Ask the agent, and write what it sent."""
+    session = ChatSession(agent, inspector=True)
+    await session.send("Which orders are late?")
+    run = session.inspector.runs[-1]
+    Path(run.file_name()).write_text(run.as_stream(), encoding="utf-8")
+    print(f"{len(run.events)} events, {run.end}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+It keeps up to 10 MB of events, and leaves out the oldest runs first.
+
+## Runnable Example
+
+[`docs/snippets/inspector/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/inspector/example.py) holds the chat with a scripted agent, whose second answer breaks a rule:
+
+```bash
+uv run --all-extras python docs/snippets/inspector/example.py
 ```
 
 # Test an Interface
@@ -1953,7 +2359,7 @@ curl --no-buffer http://127.0.0.1:8000/ \
 
 ## Runnable Example
 
-[`docs/snippets/test-an-interface/test_orders.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.2.0/docs/snippets/test-an-interface/test_orders.py) holds both tests. They need pytest with pytest-asyncio:
+[`docs/snippets/test-an-interface/test_orders.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.3.0/docs/snippets/test-an-interface/test_orders.py) holds both tests. They need pytest with pytest-asyncio:
 
 ```bash
 uv run --all-extras pytest docs/snippets/test-an-interface/test_orders.py -q
@@ -1977,7 +2383,7 @@ Four complete agents, built with [Pydantic AI](https://pydantic.dev/docs/ai/). E
 
 ## Files of an Example
 
-Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/examples):
+Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/examples):
 
 - `agent.py` holds the agent and its endpoint.
 - `cards.py` turns results and state into cards.
@@ -2191,7 +2597,7 @@ if __name__ == "__main__":
 
 ## Runnable Example
 
-The folder [`examples/shop_assistant`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/examples/shop_assistant) holds the complete example. Start the agent, then open the chat in a second terminal:
+The folder [`examples/shop_assistant`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/examples/shop_assistant) holds the complete example. Start the agent, then open the chat in a second terminal:
 
 ```bash
 uv run --all-extras python -m examples.shop_assistant.agent
@@ -2474,7 +2880,7 @@ def runs_table(rows: list[dict[str, Any]]) -> Table:
 
 ## Runnable Example
 
-The folder [`examples/simulation_agent`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/examples/simulation_agent) holds the complete example. Start the agent, then open the chat in a second terminal:
+The folder [`examples/simulation_agent`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/examples/simulation_agent) holds the complete example. Start the agent, then open the chat in a second terminal:
 
 ```bash
 uv run --all-extras python -m examples.simulation_agent.agent
@@ -2621,7 +3027,7 @@ def up(arguments: dict[str, Any]) -> Card:
 
 ## Runnable Example
 
-The folder [`examples/local_services_agent`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/examples/local_services_agent) holds the complete example. Start the agent, then open the chat in a second terminal:
+The folder [`examples/local_services_agent`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/examples/local_services_agent) holds the complete example. Start the agent, then open the chat in a second terminal:
 
 ```bash
 uv run --all-extras python -m examples.local_services_agent.agent
@@ -2926,7 +3332,7 @@ def simulation(report: dict[str, Any]) -> Card:
 
 ## Runnable Example
 
-The folder [`examples/shop_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/examples/shop_operations) holds the complete example. Start the agent, then open the chat in a second terminal:
+The folder [`examples/shop_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/examples/shop_operations) holds the complete example. Start the agent, then open the chat in a second terminal:
 
 ```bash
 uv run --all-extras python -m examples.shop_operations.agent
@@ -3115,7 +3521,7 @@ def orders(result):
 
 ## Files
 
-The folder is [`skills/ag-ui-kit`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.2.0/skills/ag-ui-kit) in the repository:
+The folder is [`skills/ag-ui-kit`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.3.0/skills/ag-ui-kit) in the repository:
 
 | File                        | What it holds                                                                                             |
 | --------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -3172,12 +3578,12 @@ Another tool needs the command `ag-ui-kit` with the argument `mcp`, over standar
 
 ## Tools
 
-| Tool            | Parameters                         | What it returns                                                              | Command                   |
-| --------------- | ---------------------------------- | ---------------------------------------------------------------------------- | ------------------------- |
-| `list_widgets`  | none                               | the twelve widgets, each with its fields, types, defaults and allowed values | `ag-ui-kit widgets`       |
-| `show_example`  | `name`, such as `table`            | one widget as JSON and as the Python code that builds it                     | `ag-ui-kit widgets table` |
-| `validate_card` | `file`, a card in JSON             | whether the card is valid, and the path of each mistake                      | `ag-ui-kit validate`      |
-| `check_stream`  | `file`, a saved answer of an agent | the count of the events, how the run ended, and each broken rule             | `ag-ui-kit check`         |
+| Tool            | Parameters                         | What it returns                                                       | Command                   |
+| --------------- | ---------------------------------- | --------------------------------------------------------------------- | ------------------------- |
+| `list_widgets`  | none                               | the widgets, each with its fields, types, defaults and allowed values | `ag-ui-kit widgets`       |
+| `show_example`  | `name`, such as `table`            | one widget as JSON and as the Python code that builds it              | `ag-ui-kit widgets table` |
+| `validate_card` | `file`, a card in JSON             | whether the card is valid, and the path of each mistake               | `ag-ui-kit validate`      |
+| `check_stream`  | `file`, a saved answer of an agent | the count of the events, how the run ended, and each broken rule      | `ag-ui-kit check`         |
 
 As installed above, all four only read. A tool and its command call the same function, so `--json` on the command prints what the tool returns.
 
@@ -3329,7 +3735,7 @@ Usage: ag-ui-kit widgets [OPTIONS] [[NAME]]
 
  Examples:
 
-   # List the twelve widgets
+   # List the widgets
 
    $ ag-ui-kit widgets
 
@@ -3645,11 +4051,11 @@ In a terminal:
 
 ## Actions
 
-Buttons, lists and boxes side by side. A click on a button carries the values of every list and box of the same card.
+Buttons, lists and boxes side by side. A click on a button carries the answers of every list and box of the same card.
 
-| Field   | Type                              | Default  | Description                               |
-| ------- | --------------------------------- | -------- | ----------------------------------------- |
-| `items` | `list[Button or Select or Input]` | required | The buttons, selects and inputs, in order |
+| Field   | Type                                                                                        | Default  | Description                            |
+| ------- | ------------------------------------------------------------------------------------------- | -------- | -------------------------------------- |
+| `items` | `list[Button or Select or Input or NumberInput or DateInput or TimeInput or PasswordInput]` | required | The buttons, lists and boxes, in order |
 
 ```python
 Actions(
@@ -3726,14 +4132,15 @@ In a terminal:
 
 ## Select
 
-A list from which the user picks one option.
+A list from which the user picks one option, or several.
 
-| Field     | Type           | Default  | Description                            |
-| --------- | -------------- | -------- | -------------------------------------- |
-| `id`      | `str`          | required | Name of the choice, unique in its card |
-| `label`   | `str`          | required | Label of the list                      |
-| `options` | `list[Option]` | required | The options, in order                  |
-| `value`   | `str or None`  | `None`   | Value of the option picked at first    |
+| Field      | Type                       | Default  | Description                                                                                                                             |
+| ---------- | -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`       | `str`                      | required | Name of the box, unique in its card                                                                                                     |
+| `label`    | `str`                      | required | Label of the box                                                                                                                        |
+| `options`  | `list[Option]`             | required | The options, in order                                                                                                                   |
+| `value`    | `str or list[str] or None` | `None`   | Value of the option picked at first, or a list of values with `multiple`                                                                |
+| `multiple` | `bool`                     | `False`  | Whether the user may pick several options, or none. They then stand below each other as check boxes, and the answer is a list of values |
 
 ```python
 Select(
@@ -3811,6 +4218,131 @@ In a web page:
 
 In a terminal:
 
+## NumberInput
+
+A box that takes a number.
+
+| Field   | Type                   | Default  | Description                         |
+| ------- | ---------------------- | -------- | ----------------------------------- |
+| `id`    | `str`                  | required | Name of the box, unique in its card |
+| `label` | `str`                  | required | Label of the box                    |
+| `value` | `int or float or None` | `None`   | Number in the box at first          |
+
+```python
+NumberInput(
+    id="parcels",
+    label="Number of parcels",
+    value=2,
+)
+```
+
+```json
+{
+  "type": "number_input",
+  "id": "parcels",
+  "label": "Number of parcels",
+  "value": 2
+}
+```
+
+In a web page:
+
+In a terminal:
+
+## DateInput
+
+A box that takes a date, or a date with its time.
+
+| Field   | Type          | Default  | Description                                                                   |
+| ------- | ------------- | -------- | ----------------------------------------------------------------------------- |
+| `id`    | `str`         | required | Name of the box, unique in its card                                           |
+| `label` | `str`         | required | Label of the box                                                              |
+| `value` | `str or None` | `None`   | Date in the box at first, such as 2026-12-30, or 2026-12-30T14:30 with `time` |
+| `time`  | `bool`        | `False`  | Whether the box takes the time of the day too                                 |
+
+```python
+DateInput(
+    id="delivery",
+    label="Day of the delivery",
+    value="2026-12-30",
+)
+```
+
+```json
+{
+  "type": "date_input",
+  "id": "delivery",
+  "label": "Day of the delivery",
+  "value": "2026-12-30"
+}
+```
+
+In a web page:
+
+In a terminal:
+
+## TimeInput
+
+A box that takes a time of the day.
+
+| Field   | Type          | Default  | Description                             |
+| ------- | ------------- | -------- | --------------------------------------- |
+| `id`    | `str`         | required | Name of the box, unique in its card     |
+| `label` | `str`         | required | Label of the box                        |
+| `value` | `str or None` | `None`   | Time in the box at first, such as 14:30 |
+
+```python
+TimeInput(
+    id="pickup",
+    label="Time of the pickup",
+    value="14:30",
+)
+```
+
+```json
+{
+  "type": "time_input",
+  "id": "pickup",
+  "label": "Time of the pickup",
+  "value": "14:30"
+}
+```
+
+In a web page:
+
+In a terminal:
+
+## PasswordInput
+
+A box whose text is hidden. The chat neither keeps the text nor shows it again. It has no `value`, because a password never stands in a card.
+
+| Field         | Type  | Default  | Description                            |
+| ------------- | ----- | -------- | -------------------------------------- |
+| `id`          | `str` | required | Name of the box, unique in its card    |
+| `label`       | `str` | required | Label of the box                       |
+| `placeholder` | `str` | `""`     | Grey text shown while the box is empty |
+
+```python
+PasswordInput(
+    id="code",
+    label="Code of the voucher",
+    placeholder="8 letters",
+)
+```
+
+```json
+{
+  "type": "password_input",
+  "id": "code",
+  "label": "Code of the voucher",
+  "placeholder": "8 letters"
+}
+```
+
+In a web page:
+
+In a terminal:
+
 ## Table
 
 Rows of values under named columns.
@@ -3857,6 +4389,174 @@ Table(
 In a web page:
 
 In a terminal:
+
+## BarChart
+
+Numbers as bars, to compare a few things with each other.
+
+| Field    | Type           | Default  | Description                                                                                           |
+| -------- | -------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `title`  | `str or None`  | `None`   | A line above the chart                                                                                |
+| `unit`   | `str or None`  | `None`   | Unit of the numbers, such as min                                                                      |
+| `text`   | `str or None`  | `None`   | What the chart shows, for a screen reader and for a channel that cannot draw it, such as the terminal |
+| `labels` | `list[str]`    | required | Names of the points, from left to right                                                               |
+| `series` | `list[Series]` | required | The rows of numbers, each with one value for each label                                               |
+
+```python
+BarChart(
+    title="Wait for a packer",
+    unit="min",
+    labels=["Mon", "Tue", "Wed", "Thu"],
+    series=[
+        Series(
+            name="This week",
+            values=[12, 18, None, 9],
+        ),
+        Series(
+            name="Last week",
+            values=[10, 11, 14, 12],
+        ),
+    ],
+)
+```
+
+```json
+{
+  "type": "bar_chart",
+  "title": "Wait for a packer",
+  "unit": "min",
+  "labels": [
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu"
+  ],
+  "series": [
+    {
+      "name": "This week",
+      "values": [
+        12,
+        18,
+        null,
+        9
+      ]
+    },
+    {
+      "name": "Last week",
+      "values": [
+        10,
+        11,
+        14,
+        12
+      ]
+    }
+  ]
+}
+```
+
+In a web page:
+
+In a terminal:
+
+## LineChart
+
+Numbers as lines, to show how they change.
+
+| Field    | Type           | Default  | Description                                                                                           |
+| -------- | -------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `title`  | `str or None`  | `None`   | A line above the chart                                                                                |
+| `unit`   | `str or None`  | `None`   | Unit of the numbers, such as min                                                                      |
+| `text`   | `str or None`  | `None`   | What the chart shows, for a screen reader and for a channel that cannot draw it, such as the terminal |
+| `labels` | `list[str]`    | required | Names of the points, from left to right                                                               |
+| `series` | `list[Series]` | required | The rows of numbers, each with one value for each label                                               |
+
+```python
+LineChart(
+    title="Orders by hour",
+    text="The orders grow from 14 at nine to 35 at one.",
+    labels=["09:00", "10:00", "11:00", "12:00", "13:00"],
+    series=[
+        Series(
+            name="Orders",
+            values=[14, 22, 31, 27, 35],
+        ),
+    ],
+)
+```
+
+```json
+{
+  "type": "line_chart",
+  "title": "Orders by hour",
+  "labels": [
+    "09:00",
+    "10:00",
+    "11:00",
+    "12:00",
+    "13:00"
+  ],
+  "series": [
+    {
+      "name": "Orders",
+      "values": [
+        14,
+        22,
+        31,
+        27,
+        35
+      ]
+    }
+  ],
+  "text": "The orders grow from 14 at nine to 35 at one."
+}
+```
+
+In a web page:
+
+In a terminal:
+
+## PieChart
+
+The parts of a whole, each with its share.
+
+| Field    | Type                         | Default  | Description                                                                                           |
+| -------- | ---------------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `title`  | `str or None`                | `None`   | A line above the chart                                                                                |
+| `unit`   | `str or None`                | `None`   | Unit of the numbers, such as min                                                                      |
+| `text`   | `str or None`                | `None`   | What the chart shows, for a screen reader and for a channel that cannot draw it, such as the terminal |
+| `labels` | `list[str]`                  | required | Names of the parts, in order                                                                          |
+| `values` | `list[int or float or None]` | required | One number for each label. None leaves the part out                                                   |
+
+```python
+PieChart(
+    title="Reasons for a return",
+    unit="orders",
+    labels=["Damaged", "Too late", "Wrong size"],
+    values=[12, 7, 21],
+)
+```
+
+```json
+{
+  "type": "pie_chart",
+  "title": "Reasons for a return",
+  "unit": "orders",
+  "labels": [
+    "Damaged",
+    "Too late",
+    "Wrong size"
+  ],
+  "values": [
+    12,
+    7,
+    21
+  ]
+}
+```
+
+In a web page:
+
+In a terminal:
 # Python API
 
 # Python API
@@ -3867,7 +4567,7 @@ This page is built from the docstrings of ag-ui-kit. The [Guides](https://jaehye
 
 A conversation with an agent, without a user interface.
 
-## `ag_ui_kit.ChatSession(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=())`
+## `ag_ui_kit.ChatSession(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=(), a2ui=None, apps=None, inspector=False)`
 
 One conversation with an agent.
 
@@ -3886,32 +4586,39 @@ Prepare a conversation. Nothing is sent before the first message.
 
 Parameters:
 
-| Name              | Type                           | Description                                                                                                                | Default                                                                                                                                                                  |
-| ----------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `agent`           | \`str                          | Agent                                                                                                                      | Agents\`                                                                                                                                                                 |
-| `title`           | \`str                          | None\`                                                                                                                     | Title of the chat. Without it, the name of the chosen agent, or the name that a single agent's capabilities give.                                                        |
-| `cards`           | \`ComponentRegistry            | None\`                                                                                                                     | Functions that turn a result, a state or an activity into a card.                                                                                                        |
-| `components`      | \`ComponentRegistry            | None\`                                                                                                                     | Functions that draw with the toolkit of one channel instead.                                                                                                             |
-| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                                                                        | `()`                                                                                                                                                                     |
-| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run. The chat does not wait for an async one. | `()`                                                                                                                                                                     |
-| `context`         | \`Mapping[str, Any]            | None\`                                                                                                                     | What the agent should know, as a description and a value, or a function that returns the value at each run.                                                              |
-| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                                                                     | Functions of an interaction and the session, by the id of the button that starts them. A click without one sends the value or label of the button as the user's message. |
-| `state`           | `Any`                          | The shared state the conversation starts from.                                                                             | `None`                                                                                                                                                                   |
-| `headers`         | \`Mapping[str, str]            | None\`                                                                                                                     | Headers for every request to an address, such as an authorization. With several agents, each address gets them.                                                          |
-| `labels`          | \`Labels                       | None\`                                                                                                                     | The texts of the interface, for another language.                                                                                                                        |
-| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                                                                     | Functions of an answer and the session, by the label of the button that each answer shows for them.                                                                      |
-| `on_rating`       | \`MessageHandler               | None\`                                                                                                                     | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.                                                                   |
-| `on_error`        | \`ErrorHandler                 | None\`                                                                                                                     | Takes each error of a run, a front-end tool or a card, for example to report it.                                                                                         |
-| `conversations`   | \`ConversationStore            | None\`                                                                                                                     | Where to keep the conversation and the earlier ones. Without it, nothing is kept.                                                                                        |
-| `user`            | `str`                          | Whose conversations these are. A session sees no others.                                                                   | `''`                                                                                                                                                                     |
-| `attachments`     | \`Attachments                  | None\`                                                                                                                     | Which files the user may send. Without it, none.                                                                                                                         |
-| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                                                                   | `()`                                                                                                                                                                     |
+| Name              | Type                           | Description                                                                                                                         | Default                                                                                                                                                                  |
+| ----------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `agent`           | \`str                          | Agent                                                                                                                               | Agents\`                                                                                                                                                                 |
+| `title`           | \`str                          | None\`                                                                                                                              | Title of the chat. Without it, the name of the chosen agent, or the name that a single agent's capabilities give.                                                        |
+| `cards`           | \`ComponentRegistry            | None\`                                                                                                                              | Functions that turn a result, a state or an activity into a card.                                                                                                        |
+| `components`      | \`ComponentRegistry            | None\`                                                                                                                              | Functions that draw with the toolkit of one channel instead.                                                                                                             |
+| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                                                                                 | `()`                                                                                                                                                                     |
+| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run. The chat does not wait for an async one.          | `()`                                                                                                                                                                     |
+| `context`         | \`Mapping[str, Any]            | None\`                                                                                                                              | What the agent should know, as a description and a value, or a function that returns the value at each run.                                                              |
+| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                                                                              | Functions of an interaction and the session, by the id of the button that starts them. A click without one sends the value or label of the button as the user's message. |
+| `state`           | `Any`                          | The shared state the conversation starts from.                                                                                      | `None`                                                                                                                                                                   |
+| `headers`         | \`Mapping[str, str]            | None\`                                                                                                                              | Headers for every request to an address, such as an authorization. With several agents, each address gets them.                                                          |
+| `labels`          | \`Labels                       | None\`                                                                                                                              | The texts of the interface, for another language.                                                                                                                        |
+| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                                                                              | Functions of an answer and the session, by the label of the button that each answer shows for them.                                                                      |
+| `on_rating`       | \`MessageHandler               | None\`                                                                                                                              | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.                                                                   |
+| `on_error`        | \`ErrorHandler                 | None\`                                                                                                                              | Takes each error of a run, a front-end tool or a card, for example to report it.                                                                                         |
+| `conversations`   | \`ConversationStore            | None\`                                                                                                                              | Where to keep the conversation and the earlier ones. Without it, nothing is kept.                                                                                        |
+| `user`            | `str`                          | Whose conversations these are. A session sees no others.                                                                            | `''`                                                                                                                                                                     |
+| `attachments`     | \`Attachments                  | None\`                                                                                                                              | Which files the user may send. Without it, none.                                                                                                                         |
+| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                                                                            | `()`                                                                                                                                                                     |
+| `a2ui`            | \`A2UI                         | None\`                                                                                                                              | Lets the agent draw interfaces such as forms and tables. Without it, what the agent sends for them is shown as any other activity or result.                             |
+| `apps`            | \`Apps                         | None\`                                                                                                                              | Shows pages of the agent, which are MCP Apps or HTML. Without it, what the agent sends for them is shown as any other activity.                                          |
+| `inspector`       | `bool`                         | Whether to keep the events of the last runs, and to show them with the tools and the state. It is for the one who builds the agent. | `False`                                                                                                                                                                  |
 
 Raises:
 
 | Type         | Description                                                                                                                |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | `ValueError` | headers is given without an address, two tools or two commands have the same name, or agent is a mapping without an agent. |
+
+### `a2ui = a2ui`
+
+What the agent may draw, or None for nothing.
 
 ### `agent`
 
@@ -3925,6 +4632,10 @@ The name of the chosen agent, empty with a single agent.
 
 The names of the agents that the user chooses from, empty with a single agent.
 
+### `apps = apps`
+
+Which pages of the agent are shown, or None for none.
+
 ### `attachments = attachments`
 
 Which files the user may send, or None for no files.
@@ -3932,6 +4643,10 @@ Which files the user may send, or None for no files.
 ### `conversations = conversations`
 
 Where the conversation is kept, or None.
+
+### `inspector = Inspector() if inspector else None`
+
+The events of the last runs, or None when nobody asked for them.
 
 ### `items = []`
 
@@ -4038,6 +4753,31 @@ Raises:
 | Type              | Description                                            |
 | ----------------- | ------------------------------------------------------ |
 | `AttachmentError` | The file cannot be read or sent. The message says why. |
+
+### `call_page_tool(item, name, arguments)`
+
+Call a tool of the MCP server for an app that the chat shows.
+
+Parameters:
+
+| Name        | Type   | Description                          | Default    |
+| ----------- | ------ | ------------------------------------ | ---------- |
+| `item`      | `Item` | The item of the app.                 | *required* |
+| `name`      | `Any`  | The tool, as the app named it.       | *required* |
+| `arguments` | `Any`  | The arguments, as the app gave them. | *required* |
+
+Returns:
+
+| Type             | Description                      |
+| ---------------- | -------------------------------- |
+| `dict[str, Any]` | The result, as MCP describes it. |
+
+Raises:
+
+| Type           | Description                                                 |
+| -------------- | ----------------------------------------------------------- |
+| `PageError`    | allowed_tools does not name the tool, or the server failed. |
+| `AgUiKitError` | The agent cannot be reached.                                |
 
 ### `can_act_on(item)`
 
@@ -4197,9 +4937,21 @@ Returns:
 | `list[Command]` | The commands whose name begins with the text after a slash, all of them for the |
 | `list[Command]` | slash alone. None once a space follows the name, or for any other text.         |
 
+### `inspected_tools()`
+
+List the tools of the interface, those the agent names, and those it has called.
+
+Returns:
+
+| Type                  | Description               |
+| --------------------- | ------------------------- |
+| `list[InspectedTool]` | The tools, in this order. |
+
 ### `interact(interaction)`
 
 Take what the user did with a widget.
+
+An answer to a question whose run is still being saved waits for the end of the run.
 
 Parameters:
 
@@ -4212,6 +4964,24 @@ Raises:
 | Type            | Description                                                        |
 | --------------- | ------------------------------------------------------------------ |
 | `ChatBusyError` | A run is going, or an approval is open and this is not its answer. |
+
+### `is_page(item)`
+
+Tell whether an item holds a page of the agent that the application allows.
+
+Parameters:
+
+| Name   | Type   | Description | Default    |
+| ------ | ------ | ----------- | ---------- |
+| `item` | `Item` | The item.   | *required* |
+
+Returns:
+
+| Type   | Description                                                                       |
+| ------ | --------------------------------------------------------------------------------- |
+| `bool` | True for an MCP app or HTML, when apps is given and the application draws such    |
+| `bool` | an activity with no function of its own. The card of the item then holds the text |
+| `bool` | for a channel that shows no pages.                                                |
 
 ### `list_conversations(*, limit=None)`
 
@@ -4265,6 +5035,29 @@ Raises:
 | --------------- | --------------------------------------------------------------------------------------------- |
 | `ChatBusyError` | A run is going.                                                                               |
 | `StoreError`    | The user has no such conversation, it cannot be read, or its agent is not one of agent_names. |
+
+### `open_page(item)`
+
+Get the page of an item, for a frame that keeps it apart from everything else.
+
+Parameters:
+
+| Name   | Type   | Description                        | Default    |
+| ------ | ------ | ---------------------------------- | ---------- |
+| `item` | `Item` | An item for which is_page is true. | *required* |
+
+Returns:
+
+| Type   | Description                                   |
+| ------ | --------------------------------------------- |
+| `Page` | The page, with the servers that it may reach. |
+
+Raises:
+
+| Type           | Description                             |
+| -------------- | --------------------------------------- |
+| `PageError`    | There is no page, or it breaks a limit. |
+| `AgUiKitError` | The agent cannot be reached.            |
 
 ### `rate(message_id, rating)`
 
@@ -4329,6 +5122,16 @@ Raises:
 | ------------ | ----------------------------------------------------------------- |
 | `StoreError` | The user has no such conversation, or the file cannot be written. |
 | `ValueError` | The title is empty.                                               |
+
+### `report(error)`
+
+Give an error to the `on_error` of the application, for example one of its own part.
+
+Parameters:
+
+| Name    | Type        | Description                                                 | Default    |
+| ------- | ----------- | ----------------------------------------------------------- | ---------- |
+| `error` | `Exception` | The error. One that on_error raises itself goes to the log. | *required* |
 
 ### `retry()`
 
@@ -4897,6 +5700,100 @@ The name without a folder, or "file" when it has none.
 
 The size in bytes.
 
+## `ag_ui_kit.A2UI(*, tool=False, picture_hosts=())`
+
+Lets the agent draw interfaces in the chat, such as a form or a table.
+
+Example
+
+```python
+web.run("http://127.0.0.1:8000/", a2ui=A2UI())
+```
+
+### `picture_hosts = ()`
+
+The servers whose pictures are loaded, such as `images.example.com`. A picture from another server is a link, because its address can carry data out of the chat.
+
+### `tool = False`
+
+Whether to offer the agent the tool `render_a2ui`, with which an agent that knows nothing of A2UI can draw. Its description is part of every request.
+
+## `ag_ui_kit.Apps(*, tool=False, allowed_servers=(), allowed_tools=(), request=None)`
+
+Shows pages of the agent: MCP Apps, and HTML that it writes itself.
+
+On the web, each page has a frame of its own, without access to the chat, its cookies or its storage. It reaches no server that is not named here. The terminal shows the text.
+
+Example
+
+```python
+web.run("http://127.0.0.1:8000/", apps=Apps())
+```
+
+### `allowed_servers = ()`
+
+The servers that a page may load from and send to, such as `https://api.example.com` or `https://*.example.com`. An MCP app reaches those of them that it names itself.
+
+### `allowed_tools = ()`
+
+The tools of its MCP server that an app may call by itself, without asking the user.
+
+### `request = None`
+
+Asks the MCP server, and returns the result as MCP describes it. It may be async, and only then can it use the page with NiceGUI, because another function runs in a thread. Without it, the agent is asked, as AG-UI's middleware for MCP Apps expects it.
+
+### `tool = False`
+
+Whether the agent gets a tool with which it can show HTML that it writes.
+
+## `ag_ui_kit.AppRequest(*, method, params, server_id='', server_hash='')`
+
+What a chat asks the MCP server of an app for.
+
+### `method`
+
+`resources/read` for the page, or `tools/call`.
+
+### `params`
+
+The parameters of the method, as MCP describes them.
+
+### `server_hash = ''`
+
+What the agent recognises the server by, empty when it gave nothing.
+
+### `server_id = ''`
+
+The name of the server, empty when the agent gave none.
+
+## `ag_ui_kit.Page(*, title, html, is_app=False, connects_to=(), loads_from=(), arguments=dict(), result=dict())`
+
+A page of the agent, ready for a frame that keeps it apart.
+
+### `arguments = field(default_factory=dict)`
+
+The arguments of the tool call that the app belongs to.
+
+### `connects_to = ()`
+
+The servers that its scripts may ask.
+
+### `html = field(repr=False)`
+
+The page. It is code of somebody else, so it never becomes a part of the chat.
+
+### `is_app = False`
+
+Whether it speaks the protocol of MCP Apps.
+
+### `loads_from = ()`
+
+The servers that it may load pictures, scripts, styles and fonts from.
+
+### `result = field(default_factory=dict)`
+
+The result of that call, as MCP describes it.
+
 ## `ag_ui_kit.Command(name, description, run)`
 
 Something of the application that the user starts with `/name`.
@@ -4922,7 +5819,7 @@ What the user types after the slash.
 
 Gets the text after the name and the `ChatSession`, and may be async. A text that it returns is sent as the user's message.
 
-## `ag_ui_kit.Labels(*, welcome='How can I help?', hint='', placeholder='Write a message', message='Message', send='Send', stop='Stop', commands='Commands', command_failed='/{name} failed', attach='Add files', attachments='Files', remove_file='Remove {name}', file_type='{name} is not a type of file that this chat takes.', file_size='{name} is larger than {limit}, the limit.', file_count='A message takes up to {count} files.', file_empty='{name} is empty.', file_damaged='{name} is damaged, or its name has the wrong ending.', file_unreadable='{name} cannot be read.', file_unsupported='The agent does not take files such as {name}.', files_unsupported='The agent takes no files.', working='The agent is working.', press_to_stop='Press {key} to stop it.', waiting='Answer the question above, or press {key} to cancel it.', busy_running='The agent is still answering. Wait or stop it first.', busy_waiting='The agent waits for an answer. Give it first.', stopped='Stopped', agent_stopped='The agent stopped the run', run_ended='The run ended before the result.', try_again='Try again', copy='Copy', copied='Copied', copy_code='Copy the code', regenerate='Answer again', edit='Edit', edit_note='The messages below this one are removed.', waiting_messages='Sent when the agent is done', remove='Remove', good_answer='Good answer', bad_answer='Bad answer', newest_message='Go to the newest message', answers='Answers', back='Back', thinking='Thinking', thought='Thought for {seconds} seconds', thought_briefly='Thought for a moment', tools=dict(), tool_running='running', tool_waiting='waiting for you', tool_done='done', tool_denied='denied', tool_failed='failed', tools_used='Used {count} tools', tools_failed='{count} failed', tool_function='Function', tool_arguments='Arguments', tool_result='Result', no_rows='No rows', subagent='Sub-agent', subagent_running='{name}: working', subagent_waiting='{name}: waiting for you', subagent_done='{name}: done', subagent_failed='{name}: failed', agent='Agent', question='{tool}?', agent_asks='The agent asks', approve='Approve', deny='Deny', submit='Send', cancel='Cancel', approved='Approved', denied='Denied', answered='Sent', cancelled='Cancelled', expired='Expired', yes='Yes', no='No', choose='Choose', value_missing='{field} is missing', value_no_number='{field} takes a number, not {value}', value_no_json='{field} takes JSON such as {example}, not {value}', conversations='Conversations', new_conversation='New conversation', close_conversations='Close the list', no_conversations='No conversations yet', more_conversations='Show more', rename='Rename', delete='Delete', delete_question='Delete “{title}”?', save='Save', not_saved='This conversation is not saved: {reason}', busy_elsewhere='This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy='This conversation was changed in another window. Yours goes on as a copy.', open_chat='Open the chat', close_chat='Close the chat', quit='Quit', press_to_quit='Press {key} to quit.', switch_theme='Light or dark', image='Image')`
+## `ag_ui_kit.Labels(*, welcome='How can I help?', hint='', placeholder='Write a message', message='Message', send='Send', stop='Stop', commands='Commands', command_failed='/{name} failed', attach='Add files', attachments='Files', remove_file='Remove {name}', file_type='{name} is not a type of file that this chat takes.', file_size='{name} is larger than {limit}, the limit.', file_count='A message takes up to {count} files.', file_empty='{name} is empty.', file_damaged='{name} is damaged, or its name has the wrong ending.', file_unreadable='{name} cannot be read.', file_unsupported='The agent does not take files such as {name}.', files_unsupported='The agent takes no files.', record='Speak a message', stop_recording='Finish speaking', microphone_asked='Waiting for the microphone. Your browser may ask for it.', listening='Listening. Press the button again to finish, or Escape to discard.', transcribing='Turning your words into text', speech_empty='No words were heard.', speech_failed='Your words could not be turned into text. Try again, or write.', microphone_refused='The browser does not let this page use the microphone.', microphone_missing='No microphone was found.', microphone_insecure='The microphone needs a page over https.', read_aloud='Read aloud', stop_reading='Stop reading', no_voice='This device has no voice for the language of the answer.', working='The agent is working.', press_to_stop='Press {key} to stop it.', waiting='Answer the question above, or press {key} to cancel it.', busy_running='The agent is still answering. Wait or stop it first.', busy_waiting='The agent waits for an answer. Give it first.', stopped='Stopped', agent_stopped='The agent stopped the run', run_ended='The run ended before the result.', try_again='Try again', copy='Copy', copied='Copied', copy_code='Copy the code', regenerate='Answer again', edit='Edit', edit_note='The messages below this one are removed.', waiting_messages='Sent when the agent is done', remove='Remove', good_answer='Good answer', bad_answer='Bad answer', newest_message='Go to the newest message', answers='Answers', back='Back', thinking='Thinking', thought='Thought for {seconds} seconds', thought_briefly='Thought for a moment', tools=dict(), tool_running='running', tool_waiting='waiting for you', tool_done='done', tool_denied='denied', tool_failed='failed', tools_used='Used {count} tools', tools_failed='{count} failed', tool_function='Function', tool_arguments='Arguments', tool_result='Result', no_rows='No rows', inspector='Inspector', close_inspector='Close the inspector', inspector_events='Events', inspector_tools='Tools', inspector_state='State', inspector_runs='Inspector run', inspector_run='Run {number}', inspector_save='Save the events', inspector_saved='Saved as {file}', inspector_not_saved='The events were not saved: {reason}', inspector_failed='The run failed: {error}', inspector_stopped='The run was stopped.', inspector_left_out='{count} more events are not kept, because the run is long.', inspector_not_shown='{count} more lines are only in the saved file.', inspector_no_events='No events yet. Send a message.', inspector_no_tools='The agent has named and called no tool.', inspector_no_state='The agent and the interface share no state.', inspector_frontend='runs in the interface', inspector_calls='calls: {count}', subagent='Sub-agent', subagent_running='{name}: working', subagent_waiting='{name}: waiting for you', subagent_done='{name}: done', subagent_failed='{name}: failed', agent='Agent', question='{tool}?', agent_asks='The agent asks', approve='Approve', deny='Deny', submit='Send', cancel='Cancel', approved='Approved', denied='Denied', answered='Sent', cancelled='Cancelled', expired='Expired', yes='Yes', no='No', choose='Choose', value_missing='{field} is missing', value_no_number='{field} takes a number, not {value}', value_no_json='{field} takes JSON such as {example}, not {value}', value_invalid='{field} is not valid', interface_building='Drawing', interface_failed='The agent could not draw its interface.', interface_refused='This interface of the agent is not shown: {reason}.', page='Page', page_note='Made by the agent', page_loading='Loading the page', page_failed='This page cannot be shown: {reason}.', page_closed='The page was closed, because it tried to leave its frame or sent too many messages.', page_open_link='The page wants to open this address:', page_send='The page wants to send this message for you:', page_more='There is more. Scroll to read all of it.', open_link='Open', page_not_shown='A page that only the web chat shows.', conversations='Conversations', new_conversation='New conversation', close_conversations='Close the list', no_conversations='No conversations yet', more_conversations='Show more', rename='Rename', delete='Delete', delete_question='Delete “{title}”?', save='Save', not_saved='This conversation is not saved: {reason}', busy_elsewhere='This conversation goes on in another window. Open it again once the agent is done.', kept_as_copy='This conversation was changed in another window. Yours goes on as a copy.', open_chat='Open the chat', close_chat='Close the chat', quit='Quit', press_to_quit='Press {key} to quit.', switch_theme='Light or dark', image='Image')`
 
 Every text that a chat shows of its own, English unless you give another one.
 
@@ -4983,6 +5880,26 @@ A line below the greeting.
 
 Stands before the description of a picture, which a terminal cannot show.
 
+### `inspector = 'Inspector'`
+
+The name of the panel, and of the button that opens it.
+
+### `inspector_run = 'Run {number}'`
+
+The name of one run in it.
+
+### `inspector_runs = 'Inspector run'`
+
+The name of the list of runs, for a screen reader.
+
+### `inspector_saved = 'Saved as {file}'`
+
+Where the terminal has written the events.
+
+### `interface_building = 'Drawing'`
+
+Stands in the place of an interface until it is there.
+
 ### `message = 'Message'`
 
 The name of the message box, for a screen reader.
@@ -4990,6 +5907,14 @@ The name of the message box, for a screen reader.
 ### `no_rows = 'No rows'`
 
 Stands in an empty table.
+
+### `page = 'Page'`
+
+The title of a page that has none.
+
+### `page_note = 'Made by the agent'`
+
+Stands beside the title, so that nobody takes the page for a part of the chat.
 
 ### `press_to_quit = 'Press {key} to quit.'`
 
@@ -5353,6 +6278,170 @@ Raises:
 | ------------- | ------------------------------- |
 | `StreamError` | The text holds no event at all. |
 
+## `ag_ui_kit.client.inspector.Inspector()`
+
+The last runs of a chat, with every event as the agent sent it.
+
+A `ChatSession` with `inspector=True` has one as `session.inspector`.
+
+Example
+
+```python
+session = ChatSession("http://127.0.0.1:8000/", inspector=True)
+await session.send("Which orders are late?")
+run = session.inspector.runs[-1]
+Path(run.file_name()).write_text(run.as_stream(), encoding="utf-8")
+```
+
+Start without a run.
+
+### `hidden = {}`
+
+The messages with a password, each with what is kept in its place. An agent can send a message of the user back.
+
+### `runs = []`
+
+The runs, from the oldest to the newest. Old ones are left out.
+
+### `version = 0`
+
+Goes up with each change, so that a panel knows when to draw again.
+
+### `add(run, data)`
+
+Keep one event.
+
+Parameters:
+
+| Name   | Type           | Description                 | Default    |
+| ------ | -------------- | --------------------------- | ---------- |
+| `run`  | `InspectedRun` | The run that it belongs to. | *required* |
+| `data` | `str`          | Its JSON text.              | *required* |
+
+### `run(agent)`
+
+Keep the events that are read inside the block.
+
+Parameters:
+
+| Name    | Type  | Description            | Default    |
+| ------- | ----- | ---------------------- | ---------- |
+| `agent` | `str` | The name of the agent. | *required* |
+
+Yields:
+
+| Type           | Description |
+| -------------- | ----------- |
+| `InspectedRun` | The run.    |
+
+## `ag_ui_kit.client.inspector.InspectedRun(*, number, agent, started, events=list(), end='', error='', left_out=0, size=0)`
+
+The events of one run.
+
+### `agent`
+
+The name of the agent, empty when the chat has a single one.
+
+### `end = ''`
+
+How it ended, empty while it goes.
+
+### `error = ''`
+
+Why it failed.
+
+### `left_out = 0`
+
+How many events were not kept, because the run passed the limit on its size.
+
+### `number`
+
+Its place in the chat, from 1.
+
+### `size = 0`
+
+How many bytes the events take in memory.
+
+### `as_stream()`
+
+Write the events as Server-Sent Events, which `ag-ui-kit check` reads.
+
+Returns:
+
+| Type  | Description            |
+| ----- | ---------------------- |
+| `str` | The content of a file. |
+
+### `file_name()`
+
+Return a name for the file with the events.
+
+Returns:
+
+| Type  | Description                                     |
+| ----- | ----------------------------------------------- |
+| `str` | The name, such as events-20261229-143055-2.sse. |
+
+### `lines()`
+
+Put the pieces of one text that follow each other into one line.
+
+Returns:
+
+| Type                  | Description                            |
+| --------------------- | -------------------------------------- |
+| `list[InspectedLine]` | The lines, from the first to the last. |
+
+## `ag_ui_kit.client.inspector.InspectedEvent(*, number, seconds, type, about, text, piece_of='')`
+
+One event of an agent.
+
+### `about`
+
+What it is about, in a few words.
+
+### `number`
+
+Its place in the run, from 1. `ag-ui-kit check` counts in the same way.
+
+### `piece_of = ''`
+
+The id of the text that it adds a piece to, or an empty text.
+
+### `seconds`
+
+How long after the start of the run it came.
+
+### `text`
+
+The JSON as the agent sent it.
+
+### `type`
+
+Its type, or `?` when it cannot be read.
+
+## `ag_ui_kit.client.inspector.InspectedTool(*, name, description='', parameters=dict(), is_frontend=False, calls=0)`
+
+A tool that the agent has, or that it has called.
+
+### `calls = 0`
+
+How often the conversation shows a call of it.
+
+### `is_frontend = False`
+
+Whether it runs in the interface, and not in the agent.
+
+### `details()`
+
+Write the parameters as indented JSON Schema, to read them.
+
+Returns:
+
+| Type  | Description                                       |
+| ----- | ------------------------------------------------- |
+| `str` | The text, empty when the agent did not tell them. |
+
 ## Items
 
 What `session.items` holds, and what the functions for an answer take.
@@ -5385,7 +6474,7 @@ What a component registry finds the item by, such as the name of the tool.
 
 The id of the `SubagentItem` that it belongs to, empty for the agent itself.
 
-## `ag_ui_kit.client.items.MessageItem(*, id, name='', card=None, data=None, subagent='', role='assistant', text='', done=True, rating=None, attachments=())`
+## `ag_ui_kit.client.items.MessageItem(*, id, name='', card=None, data=None, subagent='', role='assistant', text='', done=True, rating=None, attachments=(), pressed=False)`
 
 Bases: `Item`
 
@@ -5398,6 +6487,10 @@ The files that the user sent with it.
 ### `done = True`
 
 Whether the text is complete.
+
+### `pressed = False`
+
+Whether the user pressed a button of an interface in place of writing. `text` is then what the button says, and the message cannot be changed.
 
 ### `rating = None`
 
@@ -5563,7 +6656,7 @@ Returns:
 
 | Type           | Description |
 | -------------- | ----------- |
-| \`list\[Button | Select      |
+| \`list\[Button | Box\]\`     |
 
 ## `ag_ui_kit.validate_card(data)`
 
@@ -5588,13 +6681,69 @@ Bases: `_Model`
 
 Buttons, lists and boxes side by side.
 
-A click on a button carries the values of every list and box of the same card.
+A click on a button carries the answers of every list and box of the same card.
+
+## `ag_ui_kit.BarChart`
+
+Bases: `SeriesChart`
+
+Numbers as bars, to compare a few things with each other.
+
+### `from_records(records, *, labels, series, title=None, unit=None, text=None)`
+
+Build the chart from a list of dictionaries, such as a tool's result.
+
+Parameters:
+
+| Name      | Type                          | Description                                                             | Default                                                                          |
+| --------- | ----------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `records` | `Iterable[Mapping[str, Any]]` | One dictionary for each label.                                          | *required*                                                                       |
+| `labels`  | `str`                         | The key that holds the label.                                           | *required*                                                                       |
+| `series`  | `Mapping[str, str]`           | The keys that hold the numbers, in order, with the name of each series. | *required*                                                                       |
+| `title`   | \`str                         | None\`                                                                  | A line above the chart.                                                          |
+| `unit`    | \`str                         | None\`                                                                  | Unit of the numbers.                                                             |
+| `text`    | \`str                         | None\`                                                                  | What the chart shows, for a screen reader and for a channel that cannot draw it. |
+
+Returns:
+
+| Type   | Description                                                   |
+| ------ | ------------------------------------------------------------- |
+| `Self` | The chart. A key that a record lacks, None and NaN are a gap. |
+
+Raises:
+
+| Type         | Description                          |
+| ------------ | ------------------------------------ |
+| `ValueError` | A value of a series is not a number. |
 
 ## `ag_ui_kit.Button`
 
 Bases: `_Model`
 
 A button that starts an action.
+
+## `ag_ui_kit.DateInput`
+
+Bases: `Box`
+
+A box that takes a date, or a date with its time.
+
+### `answer(given)`
+
+Return the date as ISO 8601 writes it.
+
+Parameters:
+
+| Name    | Type  | Description          | Default    |
+| ------- | ----- | -------------------- | ---------- |
+| `given` | `Any` | The text in the box. | *required* |
+
+Returns:
+
+| Type        | Description                                                                    |
+| ----------- | ------------------------------------------------------------------------------ |
+| `JsonValue` | The date, such as 2026-12-30, or 2026-12-30T14:30 with time. None for an empty |
+| `JsonValue` | box and for a text that is no date.                                            |
 
 ## `ag_ui_kit.Divider`
 
@@ -5645,15 +6794,116 @@ A picture from the web, or one held in the card itself.
 
 ## `ag_ui_kit.Input`
 
-Bases: `_Model`
+Bases: `Box`
 
 A box in which the user types text.
+
+### `answer(given)`
+
+Return the text.
+
+Parameters:
+
+| Name    | Type  | Description          | Default    |
+| ------- | ----- | -------------------- | ---------- |
+| `given` | `Any` | The text in the box. | *required* |
+
+Returns:
+
+| Type        | Description                       |
+| ----------- | --------------------------------- |
+| `JsonValue` | The text, empty for an empty box. |
+
+## `ag_ui_kit.LineChart`
+
+Bases: `SeriesChart`
+
+Numbers as lines, to show how they change.
+
+### `from_records(records, *, labels, series, title=None, unit=None, text=None)`
+
+Build the chart from a list of dictionaries, such as a tool's result.
+
+Parameters:
+
+| Name      | Type                          | Description                                                             | Default                                                                          |
+| --------- | ----------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `records` | `Iterable[Mapping[str, Any]]` | One dictionary for each label.                                          | *required*                                                                       |
+| `labels`  | `str`                         | The key that holds the label.                                           | *required*                                                                       |
+| `series`  | `Mapping[str, str]`           | The keys that hold the numbers, in order, with the name of each series. | *required*                                                                       |
+| `title`   | \`str                         | None\`                                                                  | A line above the chart.                                                          |
+| `unit`    | \`str                         | None\`                                                                  | Unit of the numbers.                                                             |
+| `text`    | \`str                         | None\`                                                                  | What the chart shows, for a screen reader and for a channel that cannot draw it. |
+
+Returns:
+
+| Type   | Description                                                   |
+| ------ | ------------------------------------------------------------- |
+| `Self` | The chart. A key that a record lacks, None and NaN are a gap. |
+
+Raises:
+
+| Type         | Description                          |
+| ------------ | ------------------------------------ |
+| `ValueError` | A value of a series is not a number. |
 
 ## `ag_ui_kit.Markdown`
 
 Bases: `_Model`
 
 Text with Markdown formatting, such as lists, links and code.
+
+## `ag_ui_kit.NumberInput`
+
+Bases: `Box`
+
+A box that takes a number.
+
+### `answer(given)`
+
+Return the number that the text writes.
+
+Parameters:
+
+| Name    | Type  | Description          | Default    |
+| ------- | ----- | -------------------- | ---------- |
+| `given` | `Any` | The text in the box. | *required* |
+
+Returns:
+
+| Type        | Description                                                         |
+| ----------- | ------------------------------------------------------------------- |
+| `JsonValue` | The number, None for an empty box and for a text that is no number. |
+
+## `ag_ui_kit.PasswordInput`
+
+Bases: `Box`
+
+A box whose text is hidden. The chat neither keeps the text nor shows it again.
+
+It has no `value`, because a password never stands in a card.
+
+### `answer(given)`
+
+Return the text.
+
+Parameters:
+
+| Name    | Type  | Description          | Default    |
+| ------- | ----- | -------------------- | ---------- |
+| `given` | `Any` | The text in the box. | *required* |
+
+Returns:
+
+| Type        | Description                       |
+| ----------- | --------------------------------- |
+| `JsonValue` | The text, empty for an empty box. |
+
+## `ag_ui_kit.PieChart`
+
+Bases: `Chart`
+
+The parts of a whole, each with its share.
 
 ## `ag_ui_kit.Section`
 
@@ -5663,15 +6913,37 @@ A titled paragraph inside a card.
 
 ## `ag_ui_kit.Select`
 
-Bases: `_Model`
+Bases: `Box`
 
-A list from which the user picks one option.
+A list from which the user picks one option, or several.
+
+### `answer(given)`
+
+Return the value of the option, or a list of values with `multiple`.
+
+Parameters:
+
+| Name    | Type  | Description                                   | Default    |
+| ------- | ----- | --------------------------------------------- | ---------- |
+| `given` | `Any` | The value or the values that the user picked. | *required* |
+
+Returns:
+
+| Type        | Description                                                         |
+| ----------- | ------------------------------------------------------------------- |
+| `JsonValue` | The answer, None when nothing is picked from a list for one option. |
 
 ## `ag_ui_kit.Option`
 
 Bases: `_Model`
 
 One choice of a `Select` widget.
+
+## `ag_ui_kit.Series`
+
+Bases: `_Model`
+
+One row of numbers in a chart, such as the waits of one day.
 
 ## `ag_ui_kit.Table`
 
@@ -5728,6 +7000,28 @@ Bases: `_Model`
 
 A line or a paragraph of plain text.
 
+## `ag_ui_kit.TimeInput`
+
+Bases: `Box`
+
+A box that takes a time of the day.
+
+### `answer(given)`
+
+Return the time with its hours and minutes.
+
+Parameters:
+
+| Name    | Type  | Description          | Default    |
+| ------- | ----- | -------------------- | ---------- |
+| `given` | `Any` | The text in the box. | *required* |
+
+Returns:
+
+| Type        | Description                                                                    |
+| ----------- | ------------------------------------------------------------------------------ |
+| `JsonValue` | The time, such as 14:30. None for an empty box and for a text that is no time. |
+
 ## Channels
 
 The interface that every channel implements.
@@ -5744,7 +7038,7 @@ The delivery engine awaits the methods one at a time, in the order of the change
 
 Read what the user did from an event of the channel's toolkit.
 
-A button sends its value with the values of every select and input of its card. A select in a card without a button sends its choice at once.
+A button sends its value with the answers of every list and box of its card. A select in a card without a button sends its choice at once.
 
 Parameters:
 
@@ -5870,7 +7164,7 @@ The value of the button, or what was picked or typed.
 
 ### `values = field(default_factory=dict)`
 
-The values of every select and input of the same card, by id.
+The answer of every list and box of the same card, by id. A number is a number, and an empty number, date or time is None.
 
 ### `widget_id`
 
@@ -5953,7 +7247,7 @@ Parameters:
 
 Needs the extra `web`.
 
-## `ag_ui_kit.web.run(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user=None, attachments=None, commands=(), theme=None, brand=None, parts=None, host='127.0.0.1', port=8080, show=True)`
+## `ag_ui_kit.web.run(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user=None, attachments=None, commands=(), a2ui=None, apps=None, inspector=False, theme=None, brand=None, voice=None, parts=None, host='127.0.0.1', port=8080, show=True)`
 
 Serve a chat with an agent as a web app, until the program is stopped.
 
@@ -5969,32 +7263,36 @@ web.run("http://127.0.0.1:8000/", title="Shop Assistant")
 
 Parameters:
 
-| Name              | Type                           | Description                                                                                                                | Default                                                                                                                                                                     |
-| ----------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent`           | \`str                          | Agent                                                                                                                      | Agents\`                                                                                                                                                                    |
-| `title`           | \`str                          | None\`                                                                                                                     | Title of the chat. Without it, the name the agent gives.                                                                                                                    |
-| `cards`           | \`ComponentRegistry            | None\`                                                                                                                     | Functions that turn a result, a state or an activity into a card.                                                                                                           |
-| `components`      | \`ComponentRegistry            | None\`                                                                                                                     | Functions that draw NiceGUI elements in place of a card.                                                                                                                    |
-| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                                                                        | `()`                                                                                                                                                                        |
-| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run. The chat does not wait for an async one. | `()`                                                                                                                                                                        |
-| `context`         | \`Mapping[str, Any]            | None\`                                                                                                                     | What the agent should know, as a description and a value, or a function that returns the value at each run.                                                                 |
-| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                                                                     | Functions of an interaction and the session, by the id of the button that starts them.                                                                                      |
-| `state`           | `Any`                          | The shared state the conversation starts from.                                                                             | `None`                                                                                                                                                                      |
-| `headers`         | \`Mapping[str, str]            | None\`                                                                                                                     | Headers for every request to an address, such as an authorization. With several agents, each address gets them.                                                             |
-| `labels`          | \`Labels                       | None\`                                                                                                                     | The texts of the interface, for another language.                                                                                                                           |
-| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                                                                     | Functions of an answer and the session, by the label of the button that each answer shows for them.                                                                         |
-| `on_rating`       | \`MessageHandler               | None\`                                                                                                                     | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.                                                                      |
-| `on_error`        | \`ErrorHandler                 | None\`                                                                                                                     | Takes each error of a run, a front-end tool or a card, for example to report it.                                                                                            |
-| `conversations`   | \`ConversationStore            | None\`                                                                                                                     | Where to keep the conversations, which the chat lists. Without it, nothing is kept.                                                                                         |
-| `user`            | \`Callable\[[], Any\]          | None\`                                                                                                                     | Returns the name of the user of the current page, who sees no conversations of others. For an empty name or None, nothing is kept. host has to be this computer without it. |
-| `attachments`     | \`Attachments                  | None\`                                                                                                                     | Which files the user may send, by a button, by dropping or by pasting. Without it, none.                                                                                    |
-| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                                                                   | `()`                                                                                                                                                                        |
-| `theme`           | \`Theme                        | None\`                                                                                                                     | Colours, fonts and corners of the chat.                                                                                                                                     |
-| `brand`           | \`Brand                        | None\`                                                                                                                     | Logo and pictures of the speakers.                                                                                                                                          |
-| `parts`           | \`Parts                        | None\`                                                                                                                     | Functions of the session that draw a part of the chat with NiceGUI elements: title, welcome or footer.                                                                      |
-| `host`            | `str`                          | Address to listen on. The default is reached from this computer only.                                                      | `'127.0.0.1'`                                                                                                                                                               |
-| `port`            | `int`                          | Port to listen on.                                                                                                         | `8080`                                                                                                                                                                      |
-| `show`            | `bool`                         | Whether to open the chat in a browser.                                                                                     | `True`                                                                                                                                                                      |
+| Name              | Type                           | Description                                                                                                                   | Default                                                                                                                                                                     |
+| ----------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent`           | \`str                          | Agent                                                                                                                         | Agents\`                                                                                                                                                                    |
+| `title`           | \`str                          | None\`                                                                                                                        | Title of the chat. Without it, the name the agent gives.                                                                                                                    |
+| `cards`           | \`ComponentRegistry            | None\`                                                                                                                        | Functions that turn a result, a state or an activity into a card.                                                                                                           |
+| `components`      | \`ComponentRegistry            | None\`                                                                                                                        | Functions that draw NiceGUI elements in place of a card.                                                                                                                    |
+| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                                                                           | `()`                                                                                                                                                                        |
+| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run. The chat does not wait for an async one.    | `()`                                                                                                                                                                        |
+| `context`         | \`Mapping[str, Any]            | None\`                                                                                                                        | What the agent should know, as a description and a value, or a function that returns the value at each run.                                                                 |
+| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                                                                        | Functions of an interaction and the session, by the id of the button that starts them.                                                                                      |
+| `state`           | `Any`                          | The shared state the conversation starts from.                                                                                | `None`                                                                                                                                                                      |
+| `headers`         | \`Mapping[str, str]            | None\`                                                                                                                        | Headers for every request to an address, such as an authorization. With several agents, each address gets them.                                                             |
+| `labels`          | \`Labels                       | None\`                                                                                                                        | The texts of the interface, for another language.                                                                                                                           |
+| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                                                                        | Functions of an answer and the session, by the label of the button that each answer shows for them.                                                                         |
+| `on_rating`       | \`MessageHandler               | None\`                                                                                                                        | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.                                                                      |
+| `on_error`        | \`ErrorHandler                 | None\`                                                                                                                        | Takes each error of a run, a front-end tool or a card, for example to report it.                                                                                            |
+| `conversations`   | \`ConversationStore            | None\`                                                                                                                        | Where to keep the conversations, which the chat lists. Without it, nothing is kept.                                                                                         |
+| `user`            | \`Callable\[[], Any\]          | None\`                                                                                                                        | Returns the name of the user of the current page, who sees no conversations of others. For an empty name or None, nothing is kept. host has to be this computer without it. |
+| `attachments`     | \`Attachments                  | None\`                                                                                                                        | Which files the user may send, by a button, by dropping or by pasting. Without it, none.                                                                                    |
+| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                                                                      | `()`                                                                                                                                                                        |
+| `a2ui`            | \`A2UI                         | None\`                                                                                                                        | Lets the agent draw interfaces such as forms and tables. Without it, it cannot.                                                                                             |
+| `apps`            | \`Apps                         | None\`                                                                                                                        | Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps them apart. Without it, their text.                                                             |
+| `inspector`       | `bool`                         | Whether to show a button that opens the events, the tools and the state of the agent. Leave it out where others use the chat. | `False`                                                                                                                                                                     |
+| `theme`           | \`Theme                        | None\`                                                                                                                        | Colours, fonts and corners of the chat.                                                                                                                                     |
+| `brand`           | \`Brand                        | None\`                                                                                                                        | Logo and pictures of the speakers.                                                                                                                                          |
+| `voice`           | \`Voice                        | None\`                                                                                                                        | Lets the user speak a message, or hear an answer. Without it, neither.                                                                                                      |
+| `parts`           | \`Parts                        | None\`                                                                                                                        | Functions of the session that draw a part of the chat with NiceGUI elements: title, welcome or footer.                                                                      |
+| `host`            | `str`                          | Address to listen on. The default is reached from this computer only.                                                         | `'127.0.0.1'`                                                                                                                                                               |
+| `port`            | `int`                          | Port to listen on.                                                                                                            | `8080`                                                                                                                                                                      |
+| `show`            | `bool`                         | Whether to open the chat in a browser.                                                                                        | `True`                                                                                                                                                                      |
 
 Raises:
 
@@ -6002,7 +7300,7 @@ Raises:
 | ------------ | ---------------------------------------------------------------- |
 | `ValueError` | conversations comes without user, and host is not this computer. |
 
-## `ag_ui_kit.web.chat(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=(), theme=None, brand=None, parts=None, layout='inline', is_open=False)`
+## `ag_ui_kit.web.chat(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=(), a2ui=None, apps=None, inspector=False, theme=None, brand=None, voice=None, parts=None, layout='inline', is_open=False)`
 
 Put a chat with an agent into the current place of a NiceGUI page.
 
@@ -6039,8 +7337,12 @@ Parameters:
 | `user`            | `str`                          | The user of this page, who sees no conversations of others. conversations needs it.                                                                                                                     | `''`                                                                                                            |
 | `attachments`     | \`Attachments                  | None\`                                                                                                                                                                                                  | Which files the user may send, by a button, by dropping or by pasting. Without it, none.                        |
 | `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                                                                                                                                                | `()`                                                                                                            |
+| `a2ui`            | \`A2UI                         | None\`                                                                                                                                                                                                  | Lets the agent draw interfaces such as forms and tables. Without it, it cannot.                                 |
+| `apps`            | \`Apps                         | None\`                                                                                                                                                                                                  | Shows pages of the agent, which are MCP Apps or HTML, in a frame that keeps them apart. Without it, their text. |
+| `inspector`       | `bool`                         | Whether to show a button that opens the events, the tools and the state of the agent. Leave it out where others use the chat.                                                                           | `False`                                                                                                         |
 | `theme`           | \`Theme                        | None\`                                                                                                                                                                                                  | Colours, fonts and corners of the chat.                                                                         |
 | `brand`           | \`Brand                        | None\`                                                                                                                                                                                                  | Logo and pictures of the speakers.                                                                              |
+| `voice`           | \`Voice                        | None\`                                                                                                                                                                                                  | Lets the user speak a message, or hear an answer. Without it, neither.                                          |
 | `parts`           | \`Parts                        | None\`                                                                                                                                                                                                  | Functions of the session that draw a part of the chat with NiceGUI elements: title, welcome or footer.          |
 | `layout`          | `Layout`                       | inline for the current place, sidebar for a panel at the side of the window, or popup for a window above a button in the corner. The button opens both, and they cover the page without a change to it. | `'inline'`                                                                                                      |
 | `is_open`         | `bool`                         | Whether a sidebar or a popup is open from the start.                                                                                                                                                    | `False`                                                                                                         |
@@ -6228,7 +7530,57 @@ Returns:
 | ---------------- | ----------------------- |
 | `dict[str, str]` | The variables, by name. |
 
-## `ag_ui_kit.web.WebChannel(components=None, *, on_interaction=None, on_status=None, labels=None, draw_actions=None, on_retry=None, tool_groups=None, on_edit=None)`
+## `ag_ui_kit.web.Voice(*, transcribe=None, read_aloud=False, language='', max_seconds=120)`
+
+Lets the user speak a message, and hear an answer.
+
+The recording goes to the server of the application and there to `transcribe`, and to nobody else. An answer is read by a voice of the user's device, so its text goes nowhere.
+
+Example
+
+```python
+async def transcribe(recording):
+    file = (recording.file_name, recording.data)
+    answer = await client.audio.transcriptions.create(model=MODEL, file=file)
+    return answer.text
+
+
+web.run("http://127.0.0.1:8000/", voice=web.Voice(transcribe=transcribe))
+```
+
+### `language = ''`
+
+The language of the answers, such as `de-DE`. Without it, that of the browser.
+
+### `max_seconds = 120`
+
+After how many seconds a recording ends by itself.
+
+### `read_aloud = False`
+
+Whether each answer has a button that reads it aloud.
+
+### `transcribe = None`
+
+Turns a recording into text, which the user can correct before sending it. Without it, there is no microphone.
+
+## `ag_ui_kit.web.Recording(*, data, media_type)`
+
+What the user said, as the browser recorded it.
+
+### `data = field(repr=False)`
+
+The sound.
+
+### `file_name`
+
+A name with the right ending, which many services need.
+
+### `media_type`
+
+`audio/webm`, `audio/mp4` or `audio/ogg`, as the browser likes it.
+
+## `ag_ui_kit.web.WebChannel(components=None, *, on_interaction=None, on_status=None, labels=None, draw_actions=None, on_retry=None, tool_groups=None, on_edit=None, draw_page=None)`
 
 Bases: `Channel`
 
@@ -6238,16 +7590,17 @@ Prepare the channel. `start` draws it.
 
 Parameters:
 
-| Name             | Type                                      | Description | Default                                                                                                             |
-| ---------------- | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| `components`     | \`ComponentRegistry                       | None\`      | Functions that draw NiceGUI elements in place of a card.                                                            |
-| `on_interaction` | \`Callable\[[Interaction], Any\]          | None\`      | Called with each click and choice of the user. When it returns False, a list goes back to the choice it had before. |
-| `on_status`      | \`Callable\[\[Status, list[str]\], None\] | None\`      | Called with the status of the chat and the messages to offer.                                                       |
-| `labels`         | \`Labels                                  | None\`      | The texts of the interface.                                                                                         |
-| `draw_actions`   | \`Callable\[[MessageItem], None\]         | None\`      | Draws the buttons below a complete answer.                                                                          |
-| `on_retry`       | \`Callable\[[], Any\]                     | None\`      | Called when the user wants a broken run to start again.                                                             |
-| `tool_groups`    | \`Callable\[[], list[ToolGroup]\]         | None\`      | Returns the tool calls that are shown as one line.                                                                  |
-| `on_edit`        | \`Callable\[[MessageItem, str], Any\]     | None\`      | Called with a message of the user and its new text.                                                                 |
+| Name             | Type                                      | Description | Default                                                                                                               |
+| ---------------- | ----------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `components`     | \`ComponentRegistry                       | None\`      | Functions that draw NiceGUI elements in place of a card.                                                              |
+| `on_interaction` | \`Callable\[[Interaction], Any\]          | None\`      | Called with each click and choice of the user. When it returns False, a list goes back to the choice it had before.   |
+| `on_status`      | \`Callable\[\[Status, list[str]\], None\] | None\`      | Called with the status of the chat and the messages to offer.                                                         |
+| `labels`         | \`Labels                                  | None\`      | The texts of the interface.                                                                                           |
+| `draw_actions`   | \`Callable\[[MessageItem], None\]         | None\`      | Draws the buttons below a complete answer.                                                                            |
+| `on_retry`       | \`Callable\[[], Any\]                     | None\`      | Called when the user wants a broken run to start again.                                                               |
+| `tool_groups`    | \`Callable\[[], list[ToolGroup]\]         | None\`      | Returns the tool calls that are shown as one line.                                                                    |
+| `on_edit`        | \`Callable\[[MessageItem, str], Any\]     | None\`      | Called with a message of the user and its new text.                                                                   |
+| `draw_page`      | \`Callable\[[ActivityItem], bool\]        | None\`      | Draws a page of the agent, and returns False for another activity. Without it, a card shows the text beside the page. |
 
 ### `decode_interaction(payload)`
 
@@ -6355,11 +7708,11 @@ Draw a card at the current place of the page.
 
 Parameters:
 
-| Name        | Type       | Description               | Default                                                                              |
-| ----------- | ---------- | ------------------------- | ------------------------------------------------------------------------------------ |
-| `card`      | `Card`     | The card.                 | *required*                                                                           |
-| `on_action` | \`OnAction | None\`                    | Called when the user clicks a button, or picks an option in a card without a button. |
-| `no_rows`   | `str`      | What an empty table says. | `'No rows'`                                                                          |
+| Name        | Type       | Description                        | Default                                                                              |
+| ----------- | ---------- | ---------------------------------- | ------------------------------------------------------------------------------------ |
+| `card`      | `Card`     | The card.                          | *required*                                                                           |
+| `on_action` | \`OnAction | None\`                             | Called when the user clicks a button, or picks an option in a card without a button. |
+| `no_rows`   | `str`      | What an empty table or chart says. | `'No rows'`                                                                          |
 
 Returns:
 
@@ -6371,34 +7724,37 @@ Returns:
 
 Needs the extra `terminal`.
 
-## `ag_ui_kit.terminal.run(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=(), theme=None, parts=None)`
+## `ag_ui_kit.terminal.run(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=(), a2ui=None, apps=None, inspector=False, theme=None, parts=None)`
 
 Open a chat with an agent in the terminal, until the user quits.
 
 Parameters:
 
-| Name              | Type                           | Description                                                                       | Default                                                                                                     |
-| ----------------- | ------------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `agent`           | \`str                          | Agent                                                                             | Agents\`                                                                                                    |
-| `title`           | \`str                          | None\`                                                                            | Title of the chat. Without it, the name the agent gives.                                                    |
-| `cards`           | \`ComponentRegistry            | None\`                                                                            | Functions that turn a result, a state or an activity into a card.                                           |
-| `components`      | \`ComponentRegistry            | None\`                                                                            | Functions that return a Textual widget in place of a card.                                                  |
-| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                               | `()`                                                                                                        |
-| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run. | `()`                                                                                                        |
-| `context`         | \`Mapping[str, Any]            | None\`                                                                            | What the agent should know, as a description and a value, or a function that returns the value at each run. |
-| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                            | Functions of an interaction and the session, by the id of the button that starts them.                      |
-| `state`           | `Any`                          | The shared state the conversation starts from.                                    | `None`                                                                                                      |
-| `headers`         | \`Mapping[str, str]            | None\`                                                                            | Headers for every request to an address, such as an authorization.                                          |
-| `labels`          | \`Labels                       | None\`                                                                            | The texts of the interface, for another language.                                                           |
-| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                            | Functions of an answer and the session, by their label in the footer. The keys 1 to 9 start them.           |
-| `on_rating`       | \`MessageHandler               | None\`                                                                            | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.      |
-| `on_error`        | \`ErrorHandler                 | None\`                                                                            | Takes each error of a run, a front-end tool or a card, for example to report it.                            |
-| `conversations`   | \`ConversationStore            | None\`                                                                            | Where to keep the conversation and the earlier ones, which Ctrl+L lists. Without it, nothing is kept.       |
-| `user`            | `str`                          | Whose conversations these are. The chat shows no others.                          | `''`                                                                                                        |
-| `attachments`     | \`Attachments                  | None\`                                                                            | Which files the user may send. Without it, none.                                                            |
-| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                          | `()`                                                                                                        |
-| `theme`           | \`Theme                        | Sequence[Theme]                                                                   | None\`                                                                                                      |
-| `parts`           | \`Parts                        | None\`                                                                            | Functions of the session that return a Textual widget for a part of the chat: title, welcome or footer.     |
+| Name              | Type                           | Description                                                                                                 | Default                                                                                                     |
+| ----------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `agent`           | \`str                          | Agent                                                                                                       | Agents\`                                                                                                    |
+| `title`           | \`str                          | None\`                                                                                                      | Title of the chat. Without it, the name the agent gives.                                                    |
+| `cards`           | \`ComponentRegistry            | None\`                                                                                                      | Functions that turn a result, a state or an activity into a card.                                           |
+| `components`      | \`ComponentRegistry            | None\`                                                                                                      | Functions that return a Textual widget in place of a card.                                                  |
+| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                                                         | `()`                                                                                                        |
+| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run.                           | `()`                                                                                                        |
+| `context`         | \`Mapping[str, Any]            | None\`                                                                                                      | What the agent should know, as a description and a value, or a function that returns the value at each run. |
+| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                                                      | Functions of an interaction and the session, by the id of the button that starts them.                      |
+| `state`           | `Any`                          | The shared state the conversation starts from.                                                              | `None`                                                                                                      |
+| `headers`         | \`Mapping[str, str]            | None\`                                                                                                      | Headers for every request to an address, such as an authorization.                                          |
+| `labels`          | \`Labels                       | None\`                                                                                                      | The texts of the interface, for another language.                                                           |
+| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                                                      | Functions of an answer and the session, by their label in the footer. The keys 1 to 9 start them.           |
+| `on_rating`       | \`MessageHandler               | None\`                                                                                                      | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.      |
+| `on_error`        | \`ErrorHandler                 | None\`                                                                                                      | Takes each error of a run, a front-end tool or a card, for example to report it.                            |
+| `conversations`   | \`ConversationStore            | None\`                                                                                                      | Where to keep the conversation and the earlier ones, which Ctrl+L lists. Without it, nothing is kept.       |
+| `user`            | `str`                          | Whose conversations these are. The chat shows no others.                                                    | `''`                                                                                                        |
+| `attachments`     | \`Attachments                  | None\`                                                                                                      | Which files the user may send. Without it, none.                                                            |
+| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                                                    | `()`                                                                                                        |
+| `a2ui`            | \`A2UI                         | None\`                                                                                                      | Lets the agent draw interfaces such as forms and tables. Without it, it cannot.                             |
+| `apps`            | \`Apps                         | None\`                                                                                                      | Allows pages of the agent, which are MCP Apps or HTML. The terminal shows their text and never opens them.  |
+| `inspector`       | `bool`                         | Whether F12 opens the events, the tools and the state of the agent. Leave it out where others use the chat. | `False`                                                                                                     |
+| `theme`           | \`Theme                        | Sequence[Theme]                                                                                             | None\`                                                                                                      |
+| `parts`           | \`Parts                        | None\`                                                                                                      | Functions of the session that return a Textual widget for a part of the chat: title, welcome or footer.     |
 
 Raises:
 
@@ -6407,7 +7763,7 @@ Raises:
 | `TypeError`  | theme is not a theme.                                                                                                                                                |
 | `ValueError` | theme holds a value that is not a colour, or two themes that are not a dark and a light one. parts has an unknown name, or there are more than nine message_actions. |
 
-## `ag_ui_kit.terminal.ChatApp(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=(), theme=None, parts=None)`
+## `ag_ui_kit.terminal.ChatApp(agent, *, title=None, cards=None, components=None, tools=(), suggestions=(), context=None, actions=None, state=None, headers=None, labels=None, message_actions=None, on_rating=None, on_error=None, conversations=None, user='', attachments=None, commands=(), a2ui=None, apps=None, inspector=False, theme=None, parts=None)`
 
 Bases: `App[None]`
 
@@ -6417,28 +7773,31 @@ Prepare the chat. `run` of the app opens it.
 
 Parameters:
 
-| Name              | Type                           | Description                                                                       | Default                                                                                                     |
-| ----------------- | ------------------------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `agent`           | \`str                          | Agent                                                                             | Agents\`                                                                                                    |
-| `title`           | \`str                          | None\`                                                                            | Title of the chat. Without it, the name the agent gives.                                                    |
-| `cards`           | \`ComponentRegistry            | None\`                                                                            | Functions that turn a result, a state or an activity into a card.                                           |
-| `components`      | \`ComponentRegistry            | None\`                                                                            | Functions that return a Textual widget in place of a card.                                                  |
-| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                               | `()`                                                                                                        |
-| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run. | `()`                                                                                                        |
-| `context`         | \`Mapping[str, Any]            | None\`                                                                            | What the agent should know, as a description and a value, or a function that returns the value at each run. |
-| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                            | Functions of an interaction and the session, by the id of the button that starts them.                      |
-| `state`           | `Any`                          | The shared state the conversation starts from.                                    | `None`                                                                                                      |
-| `headers`         | \`Mapping[str, str]            | None\`                                                                            | Headers for every request to an address, such as an authorization.                                          |
-| `labels`          | \`Labels                       | None\`                                                                            | The texts of the interface, for another language.                                                           |
-| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                            | Functions of an answer and the session, by their label in the footer. The keys 1 to 9 start them.           |
-| `on_rating`       | \`MessageHandler               | None\`                                                                            | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.      |
-| `on_error`        | \`ErrorHandler                 | None\`                                                                            | Takes each error of a run, a front-end tool or a card, for example to report it.                            |
-| `conversations`   | \`ConversationStore            | None\`                                                                            | Where to keep the conversation and the earlier ones, which Ctrl+L lists. Without it, nothing is kept.       |
-| `user`            | `str`                          | Whose conversations these are. The chat shows no others.                          | `''`                                                                                                        |
-| `attachments`     | \`Attachments                  | None\`                                                                            | Which files the user may send. Without it, none.                                                            |
-| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                          | `()`                                                                                                        |
-| `theme`           | \`Theme                        | Sequence[Theme]                                                                   | None\`                                                                                                      |
-| `parts`           | \`Parts                        | None\`                                                                            | Functions of the session that return a Textual widget for a part of the chat: title, welcome or footer.     |
+| Name              | Type                           | Description                                                                                                 | Default                                                                                                     |
+| ----------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `agent`           | \`str                          | Agent                                                                                                       | Agents\`                                                                                                    |
+| `title`           | \`str                          | None\`                                                                                                      | Title of the chat. Without it, the name the agent gives.                                                    |
+| `cards`           | \`ComponentRegistry            | None\`                                                                                                      | Functions that turn a result, a state or an activity into a card.                                           |
+| `components`      | \`ComponentRegistry            | None\`                                                                                                      | Functions that return a Textual widget in place of a card.                                                  |
+| `tools`           | `Iterable[FrontendTool]`       | Front-end tools the agent may call.                                                                         | `()`                                                                                                        |
+| `suggestions`     | `Suggestions`                  | Messages to offer, or a function of the session that returns them after each run.                           | `()`                                                                                                        |
+| `context`         | \`Mapping[str, Any]            | None\`                                                                                                      | What the agent should know, as a description and a value, or a function that returns the value at each run. |
+| `actions`         | \`Mapping[str, ActionHandler]  | None\`                                                                                                      | Functions of an interaction and the session, by the id of the button that starts them.                      |
+| `state`           | `Any`                          | The shared state the conversation starts from.                                                              | `None`                                                                                                      |
+| `headers`         | \`Mapping[str, str]            | None\`                                                                                                      | Headers for every request to an address, such as an authorization.                                          |
+| `labels`          | \`Labels                       | None\`                                                                                                      | The texts of the interface, for another language.                                                           |
+| `message_actions` | \`Mapping[str, MessageHandler] | None\`                                                                                                      | Functions of an answer and the session, by their label in the footer. The keys 1 to 9 start them.           |
+| `on_rating`       | \`MessageHandler               | None\`                                                                                                      | Takes an answer that the user rated good or bad, with the session. Without it, no rating is asked for.      |
+| `on_error`        | \`ErrorHandler                 | None\`                                                                                                      | Takes each error of a run, a front-end tool or a card, for example to report it.                            |
+| `conversations`   | \`ConversationStore            | None\`                                                                                                      | Where to keep the conversation and the earlier ones, which Ctrl+L lists. Without it, nothing is kept.       |
+| `user`            | `str`                          | Whose conversations these are. The chat shows no others.                                                    | `''`                                                                                                        |
+| `attachments`     | \`Attachments                  | None\`                                                                                                      | Which files the user may send. Without it, none.                                                            |
+| `commands`        | `Iterable[Command]`            | What the user can start with a slash in the message box.                                                    | `()`                                                                                                        |
+| `a2ui`            | \`A2UI                         | None\`                                                                                                      | Lets the agent draw interfaces such as forms and tables. Without it, it cannot.                             |
+| `apps`            | \`Apps                         | None\`                                                                                                      | Allows pages of the agent, which are MCP Apps or HTML. The terminal shows their text and never opens them.  |
+| `inspector`       | `bool`                         | Whether F12 opens the events, the tools and the state of the agent. Leave it out where others use the chat. | `False`                                                                                                     |
+| `theme`           | \`Theme                        | Sequence[Theme]                                                                                             | None\`                                                                                                      |
+| `parts`           | \`Parts                        | None\`                                                                                                      | Functions of the session that return a Textual widget for a part of the chat: title, welcome or footer.     |
 
 Raises:
 
@@ -6492,6 +7851,10 @@ Show the agents to choose from.
 ### `action_show_conversations()`
 
 Show the conversations that the chat keeps.
+
+### `action_show_inspector()`
+
+Show the events, the tools and the state of the agent.
 
 ### `action_stop_run()`
 
@@ -6576,19 +7939,19 @@ Parameters:
 
 ### `decode_interaction(payload)`
 
-Turn a click on a card's button, or a choice in its list, into an interaction.
+Turn a click on a card's button, or a choice in its list or its check boxes, into an interaction.
 
 Parameters:
 
-| Name      | Type      | Description | Default                   |
-| --------- | --------- | ----------- | ------------------------- |
-| `payload` | \`Pressed | Changed\`   | Textual's message for it. |
+| Name      | Type      | Description | Default   |
+| --------- | --------- | ----------- | --------- |
+| `payload` | \`Pressed | Changed     | Changed\` |
 
 Returns:
 
-| Name          | Type          | Description                                                                                       |
-| ------------- | ------------- | ------------------------------------------------------------------------------------------------- |
-| `Interaction` | `Interaction` | The item, the button or the list with its value, and the values of the card's selects and inputs. |
+| Name          | Type          | Description                                                                                    |
+| ------------- | ------------- | ---------------------------------------------------------------------------------------------- |
+| `Interaction` | `Interaction` | The item, the button or the list with its value, and the values of the card's lists and boxes. |
 
 ### `delete(ref)`
 
@@ -7000,6 +8363,12 @@ Bases: `NotSentError`
 
 A file cannot be sent. The message is a sentence for the user.
 
+## `ag_ui_kit.PageError`
+
+Bases: `AgUiKitError`
+
+A page of the agent cannot be shown, or it asked for what it may not have.
+
 ## `ag_ui_kit.MissingExtraError(user, extra)`
 
 Bases: `AgUiKitError`, `ImportError`
@@ -7050,6 +8419,17 @@ ag-ui-kit does these in one module without a user interface, `ag_ui_kit.client`,
 # Changelog
 
 Each release has one section, with the newest first.
+
+## Version 0.3.0
+
+- **Interfaces made by the agent:** the agent describes a form, a table or a chart with A2UI, and the chat draws it with its own widgets. See [Interfaces Made by the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md).
+- **Pages of the agent:** the web chat shows MCP Apps, and HTML that the agent writes, in a frame without access to the chat. The terminal shows their text. See [Pages of the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/index.md).
+- **Inspector:** a panel, or F12 in the terminal, shows the events, the tools and the state while you build an agent, and saves the events for `ag-ui-kit check`. See [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/index.md).
+- **Speech:** on the web, the user speaks a message and hears an answer. See [Speak and Listen](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#speak-and-listen).
+- **Charts:** `BarChart`, `LineChart` and `PieChart` draw numbers in a card. The terminal shows the numbers as a table. See [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/#barchart).
+- **Boxes:** `NumberInput`, `DateInput`, `TimeInput` and `PasswordInput` take an answer of their type. A saved conversation does not hold the password. A `Select` with `multiple` takes several options. See [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/#select).
+- **Approvals:** an answer given as soon as the question appears is taken, and so is a press on Stop. Before, both could be lost while the chat was still saving the conversation.
+- **Very large numbers:** a table on the web no longer fails on a whole number of more than 64 bits.
 
 ## Version 0.2.0
 
