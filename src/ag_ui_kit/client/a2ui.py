@@ -246,8 +246,16 @@ def new_surface(
         The changes.
 
     Raises:
-        InterfaceError: No component has the id "root", or one names a child that is missing.
+        InterfaceError: No component has the id "root", or one has no type or names a child
+            that is missing.
     """
+    for component in components:
+        # Older versions of A2UI put the fields inside, which would draw nothing
+        if not _is_text(component.get("component")):
+            raise InterfaceError(
+                f"{str(component.get('id'))[:80]!r}, field component: expected the name of "
+                'the type as text, such as "Text", with the other fields beside it'
+            )
     ids = {
         component.get("id") for component in components if _is_text(component.get("id"))
     }

@@ -846,15 +846,25 @@ async def test_a_stop_after_an_answer_stops_the_run_that_it_started(
     tmp_path: Path,
 ) -> None:
     """The user presses Approve and then Stop, while the answer is taken."""
-    store = ConversationStore(tmp_path / "a.db")
+    gate = threading.Event()
+
+    class SlowToRead(ConversationStore):
+        def load(self, *args: Any, **more: Any) -> Any:
+            """Read the conversation once `gate` is set."""
+            assert gate.wait(10)
+            return super().load(*args, **more)
+
+    store = SlowToRead(tmp_path / "a.db")
     agent = ScriptedAgent([ask_approval("refund"), say("Done. " * 50)], delay=0.01)
     session = ChatSession(agent, conversations=store)
     await session.send("Refund it")
     click = asyncio.create_task(_click(session, "approve"))
-    async with asyncio.timeout(10):
-        while not session._answering.locked():
-            await asyncio.sleep(0)
-    await asyncio.wait_for(asyncio.gather(session.stop(), click), 10)
+    await _turns()
+    assert session._answering.locked()
+    stop = asyncio.create_task(session.stop())
+    await _turns()
+    gate.set()
+    await asyncio.wait_for(asyncio.gather(stop, click), 10)
     assert session.status == "idle"
     assert _shown(session)[-1] == ("notice", session.labels.stopped)
 
