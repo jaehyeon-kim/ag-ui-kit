@@ -7,13 +7,17 @@ that a page can be brought up to date.
 import asyncio
 import os
 import re
+import runpy
+import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
 import httpx
+import pytest
 from docs_helpers import FENCE, REPO, load
+from nicegui import app as nicegui_app
 from textual.widgets import Button
 from textual.worker import Worker
 
@@ -52,6 +56,34 @@ def served(module: ModuleType, headers: dict[str, str] | None = None) -> HttpAge
     """
     transport = httpx.ASGITransport(module.app)
     return HttpAgent("http://127.0.0.1:8000", headers=headers, transport=transport)
+
+
+def run_file(path: Path, *arguments: str, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """
+    Run a file as a reader does, up to the call that opens the window or the page.
+
+    Args:
+        path (Path): The file.
+        *arguments (str): What stands behind it on the command line.
+        monkeypatch (pytest.MonkeyPatch): The fixture of the test.
+
+    Returns:
+        list[Any]: What the file opened: the options of a page, or the app of a terminal.
+    """
+    opened: list[Any] = []
+    # An earlier test may have started the application, which then takes no middleware
+    monkeypatch.setattr(nicegui_app, "middleware_stack", None)
+    monkeypatch.setattr("nicegui.ui.run", lambda *_, **options: opened.append(options))
+    monkeypatch.setattr(ChatApp, "run", lambda self: opened.append(self))
+    monkeypatch.setattr(sys, "argv", [str(path), *arguments])
+    if path.is_relative_to(SNIPPETS):
+        # Python adds the folder of a script, and run_path does not
+        monkeypatch.syspath_prepend(path.parent)
+        runpy.run_path(str(path), run_name="__main__")
+    else:
+        module = ".".join(path.relative_to(REPO).with_suffix("").parts)
+        runpy.run_module(module, run_name="__main__")
+    return opened
 
 
 def conversation(app: ChatApp) -> str:

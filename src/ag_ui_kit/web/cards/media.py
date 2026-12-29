@@ -179,10 +179,10 @@ def _draw_leaflet(widget: models.Map, drawing: Drawing) -> None:
             zip(layers, widget.places, strict=True), start=1
         ):
             name = f"{number}. {place.label}" if widget.route else place.label
+            # The name stands above the point, and not on it
+            tip = {"permanent": True, "direction": "top", "offset": [0, -8]}
             # Leaflet reads the text as HTML
-            layer.run_method(
-                "bindTooltip", escape(name), {"permanent": True, "direction": "top"}
-            )
+            layer.run_method("bindTooltip", escape(name), tip)
         chart.run_map_method(
             "fitBounds", points, {"padding": [40, 40], "maxZoom": 14, "animate": False}
         )

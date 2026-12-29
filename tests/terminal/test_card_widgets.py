@@ -12,6 +12,7 @@ from PIL import Image as Pillow
 from terminal_screen import screen_text
 from textual.app import App
 from textual.widgets import Button, Input, Label, Static, TextArea
+from textual.widgets._progress_bar import Bar
 from textual_image import renderable
 from textual_image.renderable import halfcell, tgp
 
@@ -29,6 +30,7 @@ from ag_ui_kit.terminal.app import MessageBox
 from ag_ui_kit.terminal.cards import CardControl, card_values, check_card
 from ag_ui_kit.terminal.cards.data import CardTree, TablePages
 from ag_ui_kit.terminal.cards.layout import CardPart, CardTabs
+from ag_ui_kit.terminal.theme import contrast, themes_of
 
 GO = {"type": "button", "id": "go", "label": "Go"}
 OPTIONS = [{"label": "Late", "value": "late"}, {"label": "Lost", "value": "lost"}]
@@ -132,6 +134,46 @@ async def test_charts_of_extreme_numbers_are_drawn():
         await _drawn({"type": kind, "labels": ["a"], "series": one})
     points = [{"name": "n", "points": [{"x": 5, "y": 5}]}]
     assert "5" in await _drawn({"type": "scatter_chart", "series": points})
+
+
+async def test_the_points_of_one_series_can_be_seen():
+    points = [{"x": 1, "y": 4}, {"x": 5, "y": 9}]
+    series = [{"name": "A", "points": points}]
+    assert (await _drawn({"type": "scatter_chart", "series": series})).count("●") == 2
+
+
+# Look
+
+
+def _theme(app):
+    dark = themes_of(None)[0]
+    app.register_theme(dark)
+    app.theme = dark.name
+
+
+async def test_the_rest_of_a_progress_bar_is_visible():
+    app = _CardApp(widget_example("progress").payload)
+    async with app.run_test(size=(60, 10)) as pilot:
+        _theme(app)
+        await pilot.pause()
+        style = app.query_one(Bar).get_component_rich_style("bar--bar")
+        assert style.bgcolor.name == app.theme_variables["border-blurred"].lower()
+
+
+async def test_a_dangerous_button_can_be_read():
+    app = _CardApp({"type": "button", "id": "x", "label": "Cancel", "style": "danger"})
+    async with app.run_test(size=(60, 10)) as pilot:
+        _theme(app)
+        await pilot.pause()
+        styles = app.query_one(Button).styles
+        assert contrast(styles.color.hex, styles.background.hex) >= 4.5
+
+
+async def test_a_button_stands_beside_the_box_and_not_beside_its_label():
+    app = _CardApp({"type": "actions", "items": [_box("input"), GO]})
+    async with app.run_test(size=(60, 10)) as pilot:
+        await pilot.pause()
+        assert app.query_one(Button).region.y == app.query_one(Input).region.y
 
 
 # Data

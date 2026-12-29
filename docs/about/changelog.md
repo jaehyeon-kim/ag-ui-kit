@@ -6,14 +6,16 @@ Each release has one section, with the newest first.
 
 - **A web chat from settings:** `ag-ui-kit serve` opens a page with the agent at an address. It has a login, keeps the conversations of each user apart, and sends a token to an agent that needs one. See [Serve Without Docker](../guides/run-in-docker.md#serve-without-docker).
 - **Docker image:** `ghcr.io/jaehyeon-kim/ag-ui-kit` holds this chat and an example agent, for amd64 and arm64. See [Run in Docker](../guides/run-in-docker.md).
-- **25 more widgets:** four charts, tabs, columns, parts that open, figures, tasks, a timeline, a tree, a diagram, code with its changes, links, media, a map and more inputs. The charts are drawn in the terminal too. See [Widgets](../widgets.md).
+- **25 more widgets:** four charts, tabs, columns, parts that open, figures, tasks, a timeline, a tree, a diagram, code with its changes, links, media, a map and more inputs. The charts are drawn in the terminal too. See [Widgets](../widgets/index.md).
+- **A page for each widget:** the docs show every widget and every part of the chat in the browser and in the terminal, with an example of each setting. See [Widgets](../widgets/index.md) and [Chat Components](../chat-components.md).
 - **Boxes with limits:** every box takes `help` and `required`, and numbers and dates take `min` and `max`. A button sends nothing while an answer is missing or wrong. Set `checks=False` for a button such as Cancel. See [What a Button Does](../guides/cards-and-widgets.md#what-a-button-does).
 - **Cards keep what the user did:** a card that the agent draws again keeps the typed text, the open tab and the open part.
-- **Formulas:** `Markdown` and answers on the web draw LaTeX between `$` signs. See [Widgets](../widgets.md#markdown).
+- **Formulas:** `Markdown` and answers on the web draw LaTeX between `$` signs. See [Markdown](../widgets/text/markdown.md).
 - **Pictures in the terminal:** a terminal that can draw pictures shows those of the servers in `Media(picture_hosts=[...])`. See [Terminal Channel](../guides/terminal-channel.md#draw-a-textual-widget).
 - **Widgets of your own:** a `CustomWidget` stands in a card beside the others, with a function that draws it for each channel. See [Cards and Widgets](../guides/cards-and-widgets.md#add-a-widget-of-your-own).
 - **Widgets for the agent:** `A2UI(catalog=Catalog(...))` lets an agent draw with the widgets you choose, and tells it what is wrong with a component. The components of A2UI itself use the new widgets too. See [Widget Catalog](../guides/widget-catalog.md).
 - **Readable tables:** the terminal no longer draws the names of columns in white on a light ground.
+- **Readable red buttons:** the terminal no longer draws a button of the style `danger` in white on a light red ground.
 - **Address of the chat:** a page of `web.run` no longer tells the servers of its pictures and videos where the chat runs.
 - **Look of the web chat:** larger text, softer borders, suggestions below the message box of an empty chat, and boxes and tables that fit a phone. The names of [Your Own Style](../guides/your-own-style.md#add-a-stylesheet) stay the same.
 - **Upgrading:** a type checker knows a widget by `isinstance(widget, Table)`, no longer by `widget.type == "table"`.
@@ -25,8 +27,8 @@ Each release has one section, with the newest first.
 - **Pages of the agent:** the web chat shows MCP Apps, and HTML that the agent writes, in a frame without access to the chat. The terminal shows their text. See [Pages of the Agent](../guides/agent-pages.md).
 - **Inspector:** a panel, or F12 in the terminal, shows the events, the tools and the state while you build an agent, and saves the events for `ag-ui-kit check`. See [Inspector](../guides/inspector.md).
 - **Speech:** on the web, the user speaks a message and hears an answer. See [Speak and Listen](../guides/web-channel.md#speak-and-listen).
-- **Charts:** `BarChart`, `LineChart` and `PieChart` draw numbers in a card. The terminal shows the numbers as a table. See [Widgets](../widgets.md#barchart).
-- **Boxes:** `NumberInput`, `DateInput`, `TimeInput` and `PasswordInput` take an answer of their type. A saved conversation does not hold the password. A `Select` with `multiple` takes several options. See [Widgets](../widgets.md#select).
+- **Charts:** `BarChart`, `LineChart` and `PieChart` draw numbers in a card. The terminal shows the numbers as a table. See [Charts](../widgets/charts/index.md).
+- **Boxes:** `NumberInput`, `DateInput`, `TimeInput` and `PasswordInput` take an answer of their type. A saved conversation does not hold the password. A `Select` with `multiple` takes several options. See [Forms](../widgets/forms/index.md).
 - **Approvals:** an answer given as soon as the question appears is taken, and so is a press on Stop. Before, both could be lost while the chat was still saving the conversation.
 - **Very large numbers:** a table on the web no longer fails on a whole number of more than 64 bits.
 

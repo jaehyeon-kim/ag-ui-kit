@@ -3,18 +3,25 @@
 import asyncio
 import copy
 import json
-import runpy
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from docs_helpers import FENCE, REPO, pages
+from docs_helpers import FENCE, REPO, load, pages
 from example_chat import answer, tools
-from nicegui import app, ui
+from nicegui import ui
 from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
-from snippet_runs import SNIPPETS, assert_on_page, example, press, screens, served
+from snippet_runs import (
+    SNIPPETS,
+    assert_on_page,
+    example,
+    press,
+    run_file,
+    screens,
+    served,
+)
 
 from ag_ui_kit import A2UI, ChatSession, Interaction, Labels, check_stream, web
 from ag_ui_kit.client.a2ui import InterfaceError, Interfaces, new_surface
@@ -65,22 +72,6 @@ async def test_the_guide_of_shared_state_draws_nothing_before_the_orders():
     assert session.items == []
 
 
-def _run_file(path, *arguments, monkeypatch):
-    """Run a file as a reader does, up to the call that opens the window or the page."""
-    opened = []
-    # An earlier test may have started the application, which then takes no middleware
-    monkeypatch.setattr(app, "middleware_stack", None)
-    monkeypatch.setattr("nicegui.ui.run", lambda *_, **options: opened.append(options))
-    monkeypatch.setattr(ChatApp, "run", lambda self: opened.append(self))
-    monkeypatch.setattr(sys, "argv", [str(path), *arguments])
-    if path.is_relative_to(SNIPPETS):
-        runpy.run_path(str(path), run_name="__main__")
-    else:
-        module = ".".join(path.relative_to(REPO).with_suffix("").parts)
-        runpy.run_module(module, run_name="__main__")
-    return opened
-
-
 @pytest.mark.parametrize("channel", ["web", "terminal"])
 @pytest.mark.parametrize(
     "topic",
@@ -90,7 +81,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
     # One keeps a file in the current folder
     monkeypatch.chdir(tmp_path)
     path = SNIPPETS / topic / "example.py"
-    assert len(_run_file(path, channel, monkeypatch=monkeypatch)) == 1
+    assert len(run_file(path, channel, monkeypatch=monkeypatch)) == 1
 
 
 @pytest.mark.parametrize(
@@ -129,7 +120,7 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
 def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
     # Some keep a file in the current folder
     monkeypatch.chdir(tmp_path)
-    assert len(_run_file(REPO / file, monkeypatch=monkeypatch)) == 1
+    assert len(run_file(REPO / file, monkeypatch=monkeypatch)) == 1
 
 
 async def test_each_user_sends_their_own_token(monkeypatch):
@@ -343,8 +334,11 @@ async def test_the_mcp_server_returns_what_the_page_shows(monkeypatch):
 
 
 def test_each_file_of_the_guides_is_on_a_page():
-    shown = "".join(page.read_text() for page in pages())
+    generated = load("widget_pages", REPO / "scripts" / "widget_pages.py").pages()
+    shown = "".join([*(page.read_text() for page in pages()), *generated.values()])
     files = [p for p in SNIPPETS.rglob("*.*") if p.is_file() and p.suffix != ".pyc"]
+    # What opens the examples of the widgets and of the parts of the chat
+    files = [path for path in files if path.stem not in {"show", "open_chat"}]
     names = [str(path.relative_to(REPO)) for path in files]
     assert [name for name in names if name not in shown] == []
 

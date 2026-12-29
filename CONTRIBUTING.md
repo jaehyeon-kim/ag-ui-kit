@@ -51,7 +51,9 @@ Run the tests of the package in full once before you push or open a pull request
 1. Write the model in the module of its group in `src/ag_ui_kit/models/`, such as `charts.py`, with a description of each field and an `EXAMPLE`. Add it to `Widget` in `card.py`.
 2. Draw it in the module of the same name in `src/ag_ui_kit/web/cards/` and in `src/ag_ui_kit/terminal/cards/`, and add the function to the table `DRAW` of both.
 3. Add its settings to `tests/unit/test_widgets.py`, which puts hostile text in each field in both channels. Test its keyboard and its name for a screen reader in `tests/unit/test_web_widgets.py` and `tests/terminal/test_card_widgets.py`.
-4. Add its picture from a browser to `docs/assets/widgets/`, name the widget in `scripts/skill/SKILL.template.md`, and run `scripts/gen_skill.py` and `scripts/public_api.py`.
+4. Write its examples in `docs/snippets/widgets/<type>_widget.py`, with a section for each setting that changes the look, and add its page to `nav` in `mkdocs.yml`. The docstring of `scripts/widget_pages.py` explains the form of the file.
+5. Take its pictures with `uv run --all-extras python scripts/still_pictures.py <type>`, and look at each of them.
+6. Name the widget in `scripts/skill/SKILL.template.md`, and run `scripts/gen_skill.py` and `scripts/public_api.py`.
 
 ## Add a Channel
 
@@ -61,7 +63,7 @@ A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a f
 
 - **Code blocks are copies of files.** A block labelled `title="examples/..."` or `title="docs/snippets/..."` matches that file, or the section of it that the label names. The file marks a section with `# --8<-- [start:name]` and `# --8<-- [end:name]`. Change the file, then copy it into the page.
 - **Code runs.** A test runs every file and compares its output with the page. `DOCS_OUTPUTS=<folder> uv run --all-extras pytest tests/docs` writes the output of each example into the folder, to bring a page up to date.
-- **Pictures.** The pictures of the web channel, in `docs/assets/widgets/` and `docs/assets/images/`, are taken by hand from a browser. The docs build makes the terminal pictures of the page Widgets. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
+- **Pictures.** `scripts/still_pictures.py` takes those of the widgets and of the page Chat Components, in light and dark and in the terminal. It needs Google Chrome. A test fails when an example has changed since its picture. `scripts/moving_pictures.py` records the animations and takes the pictures in `docs/assets/images/`, apart from `widget-catalog.png`, which is taken by hand from a browser. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
 - **Page size.** A page has at most 10 `##` headings and 15 headings below its title.
 - **Writing.** Plain English for readers whose first language is not English. Headings are in title case and do not start with "The". No em or en dashes. Each Markdown paragraph is one line, never hard-wrapped.
 

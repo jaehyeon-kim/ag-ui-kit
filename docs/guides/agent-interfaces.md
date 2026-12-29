@@ -140,9 +140,9 @@ The chat reads A2UI 1.0 and 0.9, which writes `path`, `call` and `checks` withou
 
 | Component | What the chat shows |
 |---|---|
-| `Tabs` | [`Tabs`](../widgets.md#tabs) |
-| `Modal` | a [`Collapsible`](../widgets.md#collapsible) with the words of its button |
-| `Row` | one line, a row of buttons and boxes, or [`Columns`](../widgets.md#columns) where the parts are longer |
+| `Tabs` | [`Tabs`](../widgets/layout/tabs.md) |
+| `Modal` | a [`Collapsible`](../widgets/layout/collapsible.md) with the words of its button |
+| `Row` | one line, a row of buttons and boxes, or [`Columns`](../widgets/layout/columns.md) where the parts are longer |
 | `TextField` | an `Input`, a `NumberInput` or a `PasswordInput`, by its `variant` |
 | `DateTimeInput` | a `DateInput` or a `TimeInput` |
 | `CheckBox` | a `Checkbox` |
@@ -150,7 +150,7 @@ The chat reads A2UI 1.0 and 0.9, which writes `path`, `call` and `checks` withou
 | `Slider` | a `Slider` |
 | `Video`, `AudioPlayer` | a `Video` or an `Audio` from a server in `picture_hosts`, and a link otherwise |
 | `Icon` | the words for a screen reader, if it has any |
-| `Table` and the charts of another catalog, such as `BarChart`, `DonutChart` or `GaugeChart` | the [widget](../widgets.md) for it, from its `rows`, `data` or `value` |
+| `Table` and the charts of another catalog, such as `BarChart`, `DonutChart` or `GaugeChart` | the [widget](../widgets/index.md) for it, from its `rows`, `data` or `value` |
 | any other component | its title, its values and its button |
 
 A card holds a container inside a container. What lies deeper is drawn below its title.

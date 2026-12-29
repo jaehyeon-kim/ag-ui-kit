@@ -51,7 +51,7 @@ def orders(rows: list[dict[str, Any]]) -> Card:
 ## What It Does
 
 - **Chat:** text appears as the agent writes it, and suggestions are sent with one click.
-- **Tool results as cards:** a function turns a result into a card of [widgets](widgets.md), such as a table, a chart or a form, so the numbers come from the tool and not from text that a model wrote.
+- **Tool results as cards:** a function turns a result into a card of [widgets](widgets/index.md), such as a table, a chart or a form, so the numbers come from the tool and not from text that a model wrote.
 - **Shared state:** a card follows the agent's state and changes in place.
 - **Approvals:** the agent waits until the user presses Approve or Deny.
 - **Front-end tools:** the agent calls a Python function that runs where the interface runs.

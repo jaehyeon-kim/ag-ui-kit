@@ -11,7 +11,7 @@ Intro.
 
 ## Version 0.2.0
 
-See [Widgets](../widgets.md#table), [home](../index.md), [AI](../ai/index.md "AI") and ![a](../assets/x.png).
+See [Widgets](../widgets/data/table.md#fields), [home](../index.md), [AI](../ai/index.md "AI") and ![a](../assets/x.png).
 
 ### Upgrading
 
@@ -35,7 +35,7 @@ def test_relative_links_point_at_the_latest_docs():
     """GitHub shows the notes outside the docs site."""
     body = release_notes.section("0.2.0", CHANGELOG)
     url = "https://jaehyeon.me/ag-ui-kit/latest/"
-    assert f"[Widgets]({url}widgets/#table), [home]({url}), " in body
+    assert f"[Widgets]({url}widgets/data/table/#fields), [home]({url}), " in body
     assert f'[AI]({url}ai/ "AI") and ![a]({url}assets/x.png)' in body
 
 

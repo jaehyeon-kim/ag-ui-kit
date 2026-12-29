@@ -105,8 +105,10 @@ class CardGroup(VerticalGroup):
         .card-name { width: 1fr; }
         .card-beside { width: auto; max-width: 50%; margin: 0 0 0 2; }
         ProgressBar, ProgressBar Bar { width: 1fr; }
-        ProgressBar Bar > .bar--bar, ProgressBar Bar > .bar--complete { color: $primary; }
-        ProgressBar Bar > .bar--background { color: $border-blurred; }
+        ProgressBar Bar > .bar--bar, ProgressBar Bar > .bar--complete {
+            color: $primary;
+            background: $border-blurred;
+        }
         .-muted Bar > .bar--bar, .-muted Bar > .bar--complete { color: $text-muted; }
         .-success Bar > .bar--bar, .-success Bar > .bar--complete { color: $success; }
         .-warning Bar > .bar--bar, .-warning Bar > .bar--complete { color: $warning; }
@@ -155,8 +157,10 @@ class CardGroup(VerticalGroup):
             background: $primary;
             color: $button-color-foreground;
         }
-        CardButton.-error { color: $text-error; }
-        CardButton:hover { background: $primary 40%; }
+        CardButton.-style-default.-error { background: $panel; color: $text-error; }
+        CardButton:hover, CardButton.-style-default.-error:hover {
+            background: $primary 40%;
+        }
         CardButton:focus { text-style: bold reverse; }
         CardButton.-primary:ansi { text-style: bold reverse; }
         CardButton:ansi:focus { text-style: bold reverse underline; }
@@ -190,6 +194,8 @@ class CardGroup(VerticalGroup):
         CardCheckbox:focus > .toggle--label { background: $primary 30%; text-style: bold; }
         Switch, Switch:focus { border: none; padding: 0; height: 1; background: $panel; }
         Switch:focus { background: $primary 30%; }
+        Switch > .switch--slider { color: $border-blurred; background: $panel; }
+        Switch.-on > .switch--slider { color: $success; }
         .card-stars { color: $text-warning; width: auto; }
         .card-stars:focus { background: $primary 30%; }
         .card-end { width: 8; }

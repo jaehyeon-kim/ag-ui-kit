@@ -101,7 +101,7 @@ The same function draws the table in a terminal:
 
 ![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/shop-assistant-terminal.gif)
 
-A card also holds charts, figures, progress, a timeline, forms, tabs, pictures and a map. [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/) shows each part that a card can have, with its code. Where a card is not enough, a function of yours draws with [NiceGUI](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) or [Textual](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
+A card also holds charts, figures, progress, a timeline, forms, tabs, pictures and a map. [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/) shows each part that a card can have, with its pictures and code, and [Chat Components](https://jaehyeon.me/ag-ui-kit/latest/chat-components/) shows the parts of the chat around it. Where a card is not enough, a function of yours draws with [NiceGUI](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) or [Textual](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
 
 ## Ask Before the Agent Acts
 

@@ -382,19 +382,14 @@ class _Axes:
             self._owner.setdefault((row, column), owner)
 
     def draw_points(self) -> None:
-        """Draw each point, with the sign of its series when there are several."""
+        """Draw each point as the sign of its series, because a dot is hard to see."""
         for owner, (_, line) in enumerate(self.series):
             for point in line:
                 if point is None:
                     continue
                 x, y = self._place(point)
-                if len(self.series) > 1:
-                    mark = _MARKS[owner % len(_MARKS)]
-                    self._marks.setdefault((y // 4, x // 2), (mark, owner))
-                else:
-                    # A single dot is hard to see
-                    for across, down in ((0, 0), (1, 0), (0, 1), (1, 1)):
-                        self._dot(x // 2 * 2 + across, y // 2 * 2 + down, owner)
+                mark = _MARKS[owner % len(_MARKS)]
+                self._marks.setdefault((y // 4, x // 2), (mark, owner))
 
     def draw_lines(self, *, fills: bool) -> None:
         """Join the points that follow each other."""
