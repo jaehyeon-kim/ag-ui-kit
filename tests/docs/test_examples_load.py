@@ -56,19 +56,20 @@ def test_the_last_orders_of_the_shop_are_of_today(now, start):
     ("now", "start"),
     [
         (datetime(2027, 1, 1, 0, 5), datetime(2026, 12, 28, 8)),
-        (datetime(2028, 2, 29, 12), datetime(2028, 2, 21, 8)),
-        # On a Thursday, the routes stand still at 10:52
-        (datetime(2026, 12, 3, 10, 51, 59), datetime(2026, 11, 23, 8)),
+        (datetime(2027, 1, 1, 12), datetime(2026, 12, 29, 8)),
+        (datetime(2028, 3, 1, 12), datetime(2028, 2, 27, 8)),
+        # The routes stand still at 10:52, so before that they are of yesterday
+        (datetime(2026, 12, 3, 10, 51, 59), datetime(2026, 11, 29, 8)),
         (datetime(2026, 12, 3, 10, 52), datetime(2026, 11, 30, 8)),
-        *((now, datetime(2026, 11, 30, 8)) for now in A_WEEK),
+        *((now, now.replace(hour=8) - timedelta(days=3)) for now in A_WEEK),
     ],
 )
-def test_the_vans_drive_on_the_newest_thursday(now, start):
+def test_the_vans_drive_on_the_newest_day(now, start):
     found = example_app("delivery_dispatch").load.start_of(now)
     assert found == start
     present = found + timedelta(days=3, hours=2, minutes=52)
-    assert f"{found:%A}, {present:%A %H:%M}" == "Monday, Thursday 10:52"
-    assert timedelta(0) <= now - present < timedelta(days=7)
+    assert f"{present:%H:%M}" == "10:52"
+    assert timedelta(0) <= now - present < timedelta(days=1)
 
 
 @pytest.mark.parametrize("name", MODELS)

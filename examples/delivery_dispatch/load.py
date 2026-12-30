@@ -1,4 +1,4 @@
-"""Loads the routes of the vans, as if today were a Thursday, or the days after it.
+"""Loads the routes of the vans, for today from 10:52 and for yesterday before that.
 
 It takes back every change of the dispatcher, so a second start gives the first routes again.
 desflow and PostgreSQL have to run: python load.py
@@ -33,18 +33,17 @@ _ACTIVE = {"queued", "starting", "running", "stopping"}
 # --8<-- [start:start_of]
 def start_of(now: datetime) -> datetime:
     """
-    Choose the start of the simulation, a Monday whose Thursday is the day on the page.
+    Choose the start of the simulation, three days before the day on the page.
 
     Args:
         now (datetime): The present.
 
     Returns:
-        datetime: 08:00 on the Monday before the newest Thursday.
+        datetime: 08:00, three days before the newest day that has reached 10:52.
     """
     # The routes stand still at 10:52, and that is never in the future
     day = now.date() - timedelta(days=now.time() < clock_time(10, 52))
-    thursday = day - timedelta(days=(day.weekday() - 3) % 7)
-    return datetime.combine(thursday - timedelta(days=3), clock_time(8))
+    return datetime.combine(day - timedelta(days=3), clock_time(8))
 
 
 # --8<-- [end:start_of]

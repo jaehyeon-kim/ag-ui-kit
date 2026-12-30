@@ -503,7 +503,7 @@ async def test_an_open_delivery_offers_another_time():
 
 async def test_the_drivers_are_compared():
     session = _session()
-    await session.send("How are the drivers doing this week?")
+    await session.send("How are the drivers doing?")
     item = _newest(session, "compare_drivers")
     (chart,) = widgets(item, RadarChart)
     assert len(chart.series) == 5
@@ -977,7 +977,7 @@ async def test_the_terminal_shows_every_card():
         "Who can take the stops of van 3?": "Give them to",
         "What did the driver say about the bakery stop?": "Voice message of the driver",
         "How do I unload at the clinic?": "How to unload at City Clinic",
-        "How are the drivers doing this week?": "Drivers this week",
+        "How are the drivers doing?": "The three days before today",
         "Are we falling behind?": "Minutes late, on average",
         "Move the Miller delivery to tomorrow afternoon.": "New time for Rosa Miller",
     }

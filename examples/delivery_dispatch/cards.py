@@ -534,7 +534,7 @@ def drivers(result: Any) -> Card | None:
     }
     return Card(
         widgets=[
-            Header(text="Drivers this week", subtitle="Since Monday, without today"),
+            Header(text="Drivers", subtitle="The three days before today"),
             RadarChart.from_records(
                 records,
                 labels="axis",

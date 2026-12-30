@@ -22,7 +22,7 @@ Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-k
 | `model.py` | the language model that `LLM_MODEL` names |
 | `cards.py` | the card functions for its results and its state |
 | `database.py` | the queries to PostgreSQL |
-| `load.py` | the start of the simulation, with dates that end today or a few days ago |
+| `load.py` | the start of the simulation, with dates that end today or yesterday |
 | `web.py`, `terminal.py` | the page and the terminal chat, with these cards |
 | a `.yaml` file | the simulation that fills the database |
 | `requirements.txt` | the packages of the example |

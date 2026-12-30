@@ -18,7 +18,7 @@ from example_data import records
 
 MODEL = REPO / "examples" / "delivery_dispatch" / "dispatch.yaml"
 NOW = datetime(2026, 12, 3, 12)
-"""The moment at which the routes of a test are loaded, on a Thursday."""
+"""The moment at which the routes of a test are loaded."""
 _KEYS = {"event_id": "key", "sim_ts": "sim_ts", "timestamp": "timestamp"}
 _TASKS = {
     "plan": "stops",

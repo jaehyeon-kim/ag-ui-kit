@@ -52,7 +52,7 @@ options: dict[str, Any] = {
             "move_stops": "Move the stops",
             "move_form": "Open the form",
             "move_delivery": "Book the new time",
-            "compare_drivers": "Add up the week",
+            "compare_drivers": "Add up three days",
             "show_delays": "Add up the delays",
         },
     ),

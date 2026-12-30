@@ -481,9 +481,9 @@ def _move_problem(
 
 
 # --8<-- [start:figures]
-def drivers_of_the_week() -> list[dict[str, Any]]:
+def drivers_of_three_days() -> list[dict[str, Any]]:
     """
-    Compare the drivers since Monday, without today.
+    Compare the drivers in the three days before today.
 
     Returns:
         list[dict[str, Any]]: One record for each driver, with shares in percent.

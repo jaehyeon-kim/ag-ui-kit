@@ -809,7 +809,7 @@ WEB = {
         _delivery_dispatch_page,
         (
             Typed("What did the driver say about the bakery stop?"),
-            Typed("How are the drivers doing this week?"),
+            Typed("How are the drivers doing?"),
         ),
         700,
         **_DISPATCH,

@@ -135,7 +135,7 @@ Send "Which deliveries are late?". The table and the sums come from the database
 
 ## Walkthrough
 
-Open `http://127.0.0.1:8080`. On the page it is Thursday, 10:52. The traffic is slow, and van 3 has broken down with five open stops.
+Open `http://127.0.0.1:8080`. On the page it is 10:52. The traffic is slow, and van 3 has broken down with five open stops.
 
 These steps repeat the first picture:
 
@@ -145,7 +145,7 @@ These steps repeat the first picture:
 
 `python database.py` takes back every change, so the steps can be tried again.
 
-**Drivers:** "What did the driver say about the bakery stop?" brings a voice message with its words and photos, and "How are the drivers doing this week?" compares the five drivers. Both are in the second picture above.
+**Drivers:** "What did the driver say about the bakery stop?" brings a voice message with its words and photos, and "How are the drivers doing?" compares the five drivers. Both are in the second picture above.
 
 **Late deliveries:** "Which deliveries are late?" lists them with their vans. A click on a row of the page's table asks about that delivery:
 
@@ -171,7 +171,7 @@ These steps repeat the first picture:
 
 ## Simulated Days
 
-A [desflow](https://jaehyeon.me/desflow/) model simulates the deliveries since Monday and the routes of Thursday. Two things go wrong on Thursday: a drive takes longer from 09:15, and van 3 breaks down at 10:12.
+A [desflow](https://jaehyeon.me/desflow/) model simulates the deliveries of three days and the routes of the fourth. Two things go wrong on the fourth day: a drive takes longer from 09:15, and van 3 breaks down at 10:12.
 
 ```yaml title="examples/delivery_dispatch/dispatch.yaml:model"
 resources:
@@ -186,7 +186,7 @@ services:
   handing_over: {dist: gamma, shape: 9, scale: 100}
 
 scenario:
-  # From 09:15 on Thursday, a drive takes longer
+  # From 09:15 on the fourth day, a drive takes longer
   - {at: 73.25 hours, path: Dispatch.variables.traffic, value: 1.8}
 
 tasks:
@@ -219,23 +219,22 @@ tasks:
 
 The model writes four tables in the schema `dispatch`: `stops`, `deliveries`, `breakdowns` and `past_deliveries`. All people and streets are invented.
 
-The newest delivery is the present, so the clock of the page stands at 10:52 on a Thursday. The model names no date. `load.py` chooses the start, so this is the newest Thursday that has reached 10:52, which can be today. `python load.py` moves the routes to a newer one, and takes back every change:
+The newest delivery is the present, so the clock of the page stands at 10:52. The model names no date. `load.py` chooses the start, so the page shows today from 10:52, and yesterday before that. `python load.py` moves the routes to a newer day, and takes back every change:
 
 ```python title="examples/delivery_dispatch/load.py:start_of"
 def start_of(now: datetime) -> datetime:
     """
-    Choose the start of the simulation, a Monday whose Thursday is the day on the page.
+    Choose the start of the simulation, three days before the day on the page.
 
     Args:
         now (datetime): The present.
 
     Returns:
-        datetime: 08:00 on the Monday before the newest Thursday.
+        datetime: 08:00, three days before the newest day that has reached 10:52.
     """
     # The routes stand still at 10:52, and that is never in the future
     day = now.date() - timedelta(days=now.time() < clock_time(10, 52))
-    thursday = day - timedelta(days=(day.weekday() - 3) % 7)
-    return datetime.combine(thursday - timedelta(days=3), clock_time(8))
+    return datetime.combine(day - timedelta(days=3), clock_time(8))
 ```
 
 The dispatcher's changes go into a table of their own, which `load.py` and `python database.py` empty:
@@ -302,7 +301,7 @@ agent = Agent(
         "film of the way\n"
         "- another day or time for a customer: move_form\n"
         "- a message that starts with Book: move_delivery\n"
-        "- how the drivers do this week: compare_drivers\n"
+        "- how the drivers do: compare_drivers\n"
         "- whether we fall behind, as a chart: show_delays\n"
         "A place such as the school or the clinic is a customer, and one word finds it, so "
         "never ask which customer is meant. The interface asks for the approval, so never "
@@ -1110,10 +1109,10 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 ??? example "dispatch.yaml"
 
     ```yaml title="examples/delivery_dispatch/dispatch.yaml"
-    # Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries since
-    # Monday, and the routes of today, a Thursday, until late in the morning. The traffic gets slow, and
+    # Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries of
+    # three days, and the routes of the fourth until late in the morning. The traffic gets slow, and
     # van 3 breaks down. All people and streets are invented. load.py runs it, and gives it the
-    # Monday on which it starts.
+    # day on which it starts.
     simulation:
       sim_id: Dispatch
       factor: 0  # as fast as the computer allows
@@ -1131,7 +1130,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
       handing_over: {dist: gamma, shape: 9, scale: 100}
 
     scenario:
-      # From 09:15 on Thursday, a drive takes longer
+      # From 09:15 on the fourth day, a drive takes longer
       - {at: 73.25 hours, path: Dispatch.variables.traffic, value: 1.8}
 
     tasks:
@@ -1160,7 +1159,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         priority: 0
         service_time: 8 hours
         payload: null
-      # The deliveries from Monday to Wednesday, between 08:00 and 17:00
+      # The deliveries of the first three days, between 08:00 and 17:00
       on_duty:
         payload: null
         next: {when: [{condition: t < 259200 and t % 86400 < 32400, task: past_delivery}]}
@@ -1178,7 +1177,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         attributes: [van, driver]
 
     arrivals:
-      since_monday:
+      first_three_days:
         # Each driver delivers a parcel every 22 minutes on average
         gap: {gen: sample, dist: exponential, mean: 22 min}
         spawn: on_duty
@@ -1190,13 +1189,13 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
           van-4: {van: 4, driver: Chloe Bennett, late: -10, first_try: 91, photo: 99, five_stars: 80}
           van-5: {van: 5, driver: Sam Okafor, late: 5, first_try: 76, photo: 82, five_stars: 55}
       breakdown:
-        first_at: 74.2 hours  # Thursday at 10:12
+        first_at: 74.2 hours  # the fourth day at 10:12
         gap: 0
         max_events: 1
         spawn: report_breakdown
         attributes: {van: 3, reason: The engine warning light is on and the van does not start.}
       stops:
-        first_at: 72 hours  # Thursday at 08:00
+        first_at: 72 hours  # the fourth day at 08:00
         gap: 0
         max_events: 1
         spawn: plan
@@ -1386,7 +1385,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 ??? example "load.py"
 
     ```python title="examples/delivery_dispatch/load.py"
-    """Loads the routes of the vans, as if today were a Thursday, or the days after it.
+    """Loads the routes of the vans, for today from 10:52 and for yesterday before that.
 
     It takes back every change of the dispatcher, so a second start gives the first routes again.
     desflow and PostgreSQL have to run: python load.py
@@ -1420,18 +1419,17 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 
     def start_of(now: datetime) -> datetime:
         """
-        Choose the start of the simulation, a Monday whose Thursday is the day on the page.
+        Choose the start of the simulation, three days before the day on the page.
 
         Args:
             now (datetime): The present.
 
         Returns:
-            datetime: 08:00 on the Monday before the newest Thursday.
+            datetime: 08:00, three days before the newest day that has reached 10:52.
         """
         # The routes stand still at 10:52, and that is never in the future
         day = now.date() - timedelta(days=now.time() < clock_time(10, 52))
-        thursday = day - timedelta(days=(day.weekday() - 3) % 7)
-        return datetime.combine(thursday - timedelta(days=3), clock_time(8))
+        return datetime.combine(day - timedelta(days=3), clock_time(8))
 
 
     def _ask(api: httpx.Client, method: str, path: str, **body: Any) -> Any:
@@ -1959,9 +1957,9 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         return ""
 
 
-    def drivers_of_the_week() -> list[dict[str, Any]]:
+    def drivers_of_three_days() -> list[dict[str, Any]]:
         """
-        Compare the drivers since Monday, without today.
+        Compare the drivers in the three days before today.
 
         Returns:
             list[dict[str, Any]]: One record for each driver, with shares in percent.
@@ -2282,7 +2280,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
             "film of the way\n"
             "- another day or time for a customer: move_form\n"
             "- a message that starts with Book: move_delivery\n"
-            "- how the drivers do this week: compare_drivers\n"
+            "- how the drivers do: compare_drivers\n"
             "- whether we fall behind, as a chart: show_delays\n"
             "A place such as the school or the clinic is a customer, and one word finds it, so "
             "never ask which customer is meant. The interface asks for the approval, so never "
@@ -2468,8 +2466,8 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 
     @agent.tool_plain
     def compare_drivers() -> dict[str, Any]:
-        """Compare the drivers since Monday. Stars go up to 5, and the shares are in percent."""
-        rows = _or_retry(database.drivers_of_the_week)
+        """Compare the drivers in the last three days. Stars go up to 5, shares are in percent."""
+        rows = _or_retry(database.drivers_of_three_days)
         best, worst = (pick(rows, key=lambda row: row["on_time"]) for pick in (max, min))
         say = (
             f"{best['driver']} is on time most often, with {best['on_time']}%. "
@@ -3099,7 +3097,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         }
         return Card(
             widgets=[
-                Header(text="Drivers this week", subtitle="Since Monday, without today"),
+                Header(text="Drivers", subtitle="The three days before today"),
                 RadarChart.from_records(
                     records,
                     labels="axis",
@@ -3663,7 +3661,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
                 "move_stops": "Move the stops",
                 "move_form": "Open the form",
                 "move_delivery": "Book the new time",
-                "compare_drivers": "Add up the week",
+                "compare_drivers": "Add up three days",
                 "show_delays": "Add up the delays",
             },
         ),

@@ -87,7 +87,7 @@ docker compose --file compose.yaml --file services.yaml up --detach --wait
 
 - **Loading:** the gallery loads the data of the three examples when it starts, which takes a few seconds. Until then, an example has the status Starting.
 - **A missing service:** the entry of the example says which service does not answer. The gallery tries again every five seconds. Custom apps do not wait for it.
-- **Restart:** each start of the gallery loads the first data again, with dates that end today or a few days ago. Changes that a user made in an example are gone.
+- **Restart:** each start of the gallery loads the first data again, with dates that end today or yesterday. Changes that a user made in an example are gone.
 - **Model:** each example uses `ollama:qwen3.5:4b`. [Ollama](https://ollama.com/) runs on the host, after `ollama pull qwen3.5:4b`, and needs no key.
 
 ---
