@@ -5,22 +5,6 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/api/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/chat-components/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/getting-started/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
          <loc>https://jaehyeon.me/ag-ui-kit/latest/how-it-works/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
@@ -49,6 +33,282 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/ask/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/check/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/examples/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/export/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/mcp/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/run/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/serve/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/validate/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/cli/widgets/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/chat/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/bar-chart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/chart-data/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/gauge-chart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/heatmap-chart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/line-chart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/pie-chart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/radar-chart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/scatter-chart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/diagram/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/metrics/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/progress/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/table/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/tasks/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/timeline/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/tree/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/actions/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/button/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/checkbox/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/date-input/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/form-fields/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/input/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/number-input/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/password-input/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/rating/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/select/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/slider/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/tags-input/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/time-input/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/carousel/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/collapsible/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/columns/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/divider/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/tabs/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/audio/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/gallery/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/image/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/links/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/map/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/video/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/alert/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/badges/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/code/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/fields/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/header/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/markdown/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/section/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/text/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/configuration/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/configuration/options/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/configuration/theme-and-icons/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
          <loc>https://jaehyeon.me/ag-ui-kit/latest/examples/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
@@ -65,295 +325,139 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/get-started/first-chat/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/get-started/installation/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/get-started/services-and-chat-server/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
          <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/agents/approvals/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/agents/connect-an-agent/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/agents/front-end-tools/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/agents/several-agents/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/cards-and-widgets/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/agents/shared-state/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/catalog-functions/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/attachments/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/connect-an-agent/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/conversations/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/terminal-channel/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/debug-and-test/inspector/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/run-in-docker/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/debug-and-test/test-an-interface/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/agent-interfaces/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/shared-state/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/agent-pages/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/cards-and-widgets/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/catalog-functions/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/theme-and-layout/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/widget-catalog/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/guides/widget-catalog/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/cards/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/channels/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/client/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/bar-chart/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/items/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/chart-data/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/scripted/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/gauge-chart/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/terminal/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/heatmap-chart/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/reference/api/web/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/line-chart/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/server/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/pie-chart/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/server/backup-and-upgrade/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/radar-chart/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/server/docker/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/charts/scatter-chart/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/server/login-and-https/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/server/settings/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/diagram/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/metrics/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/progress/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/table/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/tasks/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/timeline/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/data/tree/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/actions/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/button/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/checkbox/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/date-input/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/form-fields/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/input/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/number-input/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/password-input/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/rating/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/select/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/slider/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/tags-input/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/time-input/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/carousel/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/collapsible/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/columns/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/divider/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/tabs/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/media/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/media/audio/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/media/gallery/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/media/image/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/media/links/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/media/map/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/media/video/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/alert/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/badges/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/code/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/fields/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/header/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/markdown/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/section/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://jaehyeon.me/ag-ui-kit/latest/widgets/text/text/</loc>
+         <loc>https://jaehyeon.me/ag-ui-kit/latest/server/use-with-odctl/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
 </urlset>

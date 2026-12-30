@@ -79,4 +79,4 @@ cp -R ag-ui-kit/skills/ag-ui-kit ~/.claude/skills/
 
 To install it for one project, copy it to `.claude/skills/` in that project. In Claude Code, `/skills` lists the loaded skills.
 
-The skill does not install ag-ui-kit. The project needs the [package](https://jaehyeon.me/ag-ui-kit/latest/getting-started/#install).
+The skill does not install ag-ui-kit. The project needs the [package](https://jaehyeon.me/ag-ui-kit/latest/get-started/installation/#install).
