@@ -43,6 +43,14 @@ async def _idle(app, pilot):
         await pilot.pause(0.05)
 
 
+async def _until_sent(app, pilot, agent, runs):
+    """Wait for a run that a choice starts, which a slow computer starts later."""
+    async with asyncio.timeout(10):
+        while len(agent.inputs) < runs:
+            await pilot.pause(0.01)
+    await _idle(app, pilot)
+
+
 async def _send(app, pilot, text):
     app.query_one("#message", MessageBox).text = text
     await pilot.press("enter")
@@ -401,7 +409,7 @@ async def test_a_choice_is_sent_at_once_in_a_card_without_a_button():
         # The choice that the card starts with is not an answer
         assert len(agent.inputs) == 1
         app.query_one(Select).value = "late"
-        await _idle(app, pilot)
+        await _until_sent(app, pilot, agent, 2)
         assert "Noted." in screen_text(app)
     assert agent.inputs[1].messages[-1].content == "late"
 
@@ -427,7 +435,7 @@ async def test_a_choice_during_a_run_is_refused_and_can_be_made_again():
         await _press(app, pilot, "Deny")
         assert len(agent.inputs) == 3
         app.query_one(Select).value = "late"
-        await _idle(app, pilot)
+        await _until_sent(app, pilot, agent, 4)
     assert agent.inputs[3].messages[-1].content == "late"
 
 
