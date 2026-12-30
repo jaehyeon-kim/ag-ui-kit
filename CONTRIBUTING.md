@@ -68,8 +68,15 @@ A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a f
 ## Write the Docs
 
 - **Code blocks are copies of files.** A block labelled `title="examples/..."`, `title="docker/..."` or `title="docs/snippets/..."` matches that file, or the section of it that the label names. The file marks a section with `# --8<-- [start:name]` and `# --8<-- [end:name]`. Change the file, then copy it into the page.
+- **Full Files.** A page that shows sections of a file ends with `## Full Files`, which holds each of these files complete. `uv run python scripts/full_files.py` writes this section, so run it after a change to a file or to a block of a page. Text between the heading and the first file is written by hand. A new guide gets the section by itself, and `pages()` in the script names the other pages.
+- **Terminal chats.** A `text` block with the sign `┃` becomes a frame with the buttons Preview and Text, through `scripts/terminal_view.py`. It needs no mark.
+- **Tabs.** `uv` stands before `pip`, and `Web` before `Terminal`, because a choice changes every set of tabs on the site. `tests/docs/test_tabs.py` lists the sets.
+- **Menu.** The folder of a page is its place in the menu. A menu name is the title of its page and has at most 30 characters.
+- **Addresses.** A released package can link to any page, so an address stays valid. When a page or a heading moves, add it to `scripts/moved_pages.py`. `tests/docs/addresses-0.5.0.json` lists the addresses of release 0.5.0, and a test opens each of them.
+- **Command Line.** A page of `docs/cli/` holds `<!-- help: ag-ui-kit run -->` where the docs build writes the help of the command.
+- **Python API.** A public name has one entry, `::: ag_ui_kit.<name>`, on a page of `docs/reference/api/`, and a row in the table of its Overview.
 - **Code runs.** A test runs every file and compares its output with the page. `DOCS_OUTPUTS=<folder> uv run --all-extras pytest tests/docs` writes the output of each example into the folder, to bring a page up to date.
-- **Pictures.** `scripts/still_pictures.py` takes those of the widgets and of the page Chat Components, in light and dark and in the terminal. It needs Google Chrome. A test fails when an example has changed since its picture. `scripts/moving_pictures.py` records the animations and takes the pictures in `docs/assets/images/`, apart from `widget-catalog.png`, which is taken by hand from a browser. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
+- **Pictures.** `scripts/still_pictures.py` takes those of the widgets and of the page Chat, in light and dark and in the terminal. It needs Google Chrome. A test fails when an example has changed since its picture. `scripts/moving_pictures.py` records the animations and takes the pictures in `docs/assets/images/`, apart from `widget-catalog.png`, which is taken by hand from a browser. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
 - **Page size.** A page has at most 10 `##` headings and 15 headings below its title.
 - **Writing.** Plain English for readers whose first language is not English. Headings are in title case and do not start with "The". No em or en dashes. Each Markdown paragraph is one line, never hard-wrapped.
 
@@ -81,7 +88,7 @@ Work on a branch from `main` and open a pull request against `main`. `checks.yml
 
 The maintainer releases. These steps are written down so that each release is the same:
 
-1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Write the version into `docs/snippets/run-in-docker/compose.yaml` and its page. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
+1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Write the version into `docs/snippets/run-in-docker/compose.yaml` and `docs/server/docker.md`, and run `uv run python scripts/full_files.py`. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
 2. When the instructions of the skill changed, evaluate it once, as `scripts/skill/evals/README.md` describes. A run costs money.
 3. Run the three examples on both channels, each in an environment with its `requirements.txt` and the built wheel, with a real model and the services of `odctl up desflow-lite`.
 4. Merge the pull request when `checks-passed` is green. The merge deploys the docs, as the minor version with the name `latest`, so wait until `pipeline.yml` is green too.

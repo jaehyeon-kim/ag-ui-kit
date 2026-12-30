@@ -13,15 +13,15 @@ from mkdocs.exceptions import PluginError
 RANK = {
     "about/changelog.md": 0.2,
     "ai/": 0.5,
-    "api.md": 0.7,
     "guides/": 1.5,
+    "reference/api/": 0.7,
 }
 
 WORDS = {
-    "getting-started.md": ["install"],
-    "guides/web-channel.md": ["NiceGUI"],
-    "guides/terminal-channel.md": ["Textual"],
-    "guides/approvals.md": ["interrupt"],
+    "get-started/installation.md": ["install"],
+    "guides/chat-features/web-channel.md": ["NiceGUI"],
+    "guides/chat-features/terminal-channel.md": ["Textual"],
+    "guides/agents/approvals.md": ["interrupt"],
 }
 
 

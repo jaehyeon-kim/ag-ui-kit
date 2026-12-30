@@ -272,7 +272,10 @@ def check_env(project: Project) -> None:
     Args:
         project (Project): The Compose project, of which nothing is started.
     """
-    guide = (ROOT / "docs/guides/run-in-docker.md").read_text(encoding="utf-8")
+    pages = [
+        ROOT / "docs/server" / name for name in ("docker.md", "login-and-https.md")
+    ]
+    guide = "".join(page.read_text(encoding="utf-8") for page in pages)
     blocks = re.findall(r"```bash\n(COMPOSE_PATH_SEPARATOR=.*?)```", guide, re.DOTALL)
     expect("the guide combines its files", len(blocks), lambda n: n == 3)
     folder = project.folder / "guide"

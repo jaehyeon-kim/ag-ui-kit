@@ -29,6 +29,9 @@ from ag_ui_kit.models.forms import Box
 
 REPO = Path(__file__).resolve().parent.parent
 FOLDER = REPO / "docs" / "snippets" / "widgets"
+SECTION = "components/widgets"
+"""The folder of the pages in the site."""
+
 PICTURES = "assets/widgets"
 WIDTH = 640
 """The width of a picture on a page, in pixels."""
@@ -307,7 +310,7 @@ def _alt(owner: str, example: Example, about: str) -> str:
     return f"{name}: {first}".replace("[", "").replace("]", "")
 
 
-def pictures(stem: str, example: Example, alt: str, up: str = "../..") -> list[str]:
+def pictures(stem: str, example: Example, alt: str, up: str = "../../..") -> list[str]:
     """
     Show an example in the browser, light or dark as the page is, and in the terminal.
 
@@ -494,7 +497,7 @@ def shared_page(group: str) -> str:
             (
                 "A click sends the answers of all boxes of the card by their ids, also of "
                 "those in a closed tab. A function in `actions` gets them as `interaction.values`, see "
-                "[Button Clicks](../../guides/cards-and-widgets.md#what-a-button-does). "
+                "[Button Clicks](../../../guides/results-and-interfaces/cards-and-widgets.md#what-a-button-does). "
                 f"The first example sends `{default(answers)}`."
             ),
         ]
@@ -523,7 +526,7 @@ def group_page(group: str) -> str:
         if group_of(widget) != group:
             continue
         page = f"{slug(info.class_name)}.md"
-        start = f"../../{PICTURES}/{info.name}-example"
+        start = f"../../../{PICTURES}/{info.name}-example"
         alt = f"{info.class_name}: {info.description}"
         lines += [
             f"- **[{info.class_name}]({page})**",
@@ -554,9 +557,10 @@ def index_page() -> str:
             "A widget is a part of a card, such as a table, a chart or a button. Each one is a "
             "Pydantic model that is imported from `ag_ui_kit`, and the web and the terminal both "
             "draw it. A `Card` takes a list of widgets, and a card function returns the card, see "
-            "[Cards and Widgets](../guides/cards-and-widgets.md). `ag-ui-kit widgets` prints this "
-            "list, and `ag-ui-kit widgets NAME` the fields of one widget. "
-            "[Chat Components](../chat-components.md) shows the parts of a chat around the cards."
+            "[Cards and Widgets](../../guides/results-and-interfaces/cards-and-widgets.md). "
+            "[`ag-ui-kit widgets`](../../cli/widgets.md) prints this list, and "
+            "`ag-ui-kit widgets NAME` the fields of one widget. "
+            "[Chat](../chat.md) shows the parts of a chat around the cards."
         ),
     ]
     for group, (title, _) in GROUPS.items():
@@ -585,11 +589,11 @@ def pages() -> dict[str, str]:
     Returns:
         dict[str, str]: The Markdown, by the path in the site.
     """
-    found = {"widgets/index.md": index_page()}
+    found = {f"{SECTION}/index.md": index_page()}
     for group in GROUPS:
-        found[f"widgets/{group}/index.md"] = group_page(group)
+        found[f"{SECTION}/{group}/index.md"] = group_page(group)
         if group in SHARED:
-            found[f"widgets/{group}/{slug(SHARED[group][0])}.md"] = shared_page(group)
+            found[f"{SECTION}/{group}/{slug(SHARED[group][0])}.md"] = shared_page(group)
     for widget in WIDGETS:
-        found[f"widgets/{_page_of(widget)}"] = widget_page(widget)
+        found[f"{SECTION}/{_page_of(widget)}"] = widget_page(widget)
     return found

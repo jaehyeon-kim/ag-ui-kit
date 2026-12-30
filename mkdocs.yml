@@ -29,11 +29,14 @@ theme:
     # numbers; docs/javascripts/code-lines.js adds a third that hides the line numbers.
     - content.code.copy
     - content.code.select
+    # A choice such as uv or pip, or Web or Terminal, changes the tabs of the same names
+    # on every page.
+    - content.tabs.link
     # Previous and next links at the foot of each page, so a reader can follow
     # the pages in nav order: each guide builds on the pages before it.
     - navigation.footer
     # A section whose first page is index.md opens that page when its title is
-    # chosen, so Guides, Examples and AI Assistants each open their overview.
+    # chosen, so sections such as Guides, Server and Command Line open their overview.
     - navigation.indexes
     # Each page holds only the open part of the sidebar, and a closed section's title
     # links to its first page, so About opens Why ag-ui-kit.
@@ -51,7 +54,8 @@ plugins:
       separator: '[\s\-,:=/()\[\]{}"`|]+|\.(?!\d)|&[lg]t;|&quot;|&amp;'
   - mike:
       canonical_version: latest
-  # Writes the CLI Reference and the pages of the widgets at build time.
+  # Writes the help into the pages of Command Line, the pages of the widgets and the
+  # pages that lead from an old address to the new one at build time.
   - gen-files:
       scripts:
         - scripts/gen_pages.py
@@ -62,6 +66,8 @@ plugins:
   - llmstxt:
       base_url: https://jaehyeon.me/ag-ui-kit/latest/
       full_output: llms-full.txt
+      # Keeps the plain text of a terminal chat and leaves out its frame
+      preprocess: scripts/terminal_view.py
       sections: {} # required by the plugin; filled from the nav by the hook
   # Builds Python API from the docstrings
   - mkdocstrings:
@@ -85,11 +91,13 @@ plugins:
 # local_links.py makes local addresses clickable, with rel="nofollow".
 # release_links.py points links to files on main at the release tag.
 # search_ranking.py says which pages the search puts first.
+# terminal_view.py draws a frame around the output of a terminal chat.
 hooks:
   - scripts/local_links.py
   - scripts/llmstxt_sections.py
   - scripts/release_links.py
   - scripts/search_ranking.py
+  - scripts/terminal_view.py
 
 # Files the pages show and the tests run. They are not pages.
 exclude_docs: |
@@ -111,6 +119,7 @@ extra_css:
   - stylesheets/extra.css
   - stylesheets/tables.css
   - stylesheets/code-lines.css
+  - stylesheets/terminal-view.css
 
 extra_javascript:
   - javascripts/code-lines.js
@@ -126,90 +135,108 @@ extra:
 
 nav:
   - Home: index.md
-  - Getting Started: getting-started.md
+  - Get Started:
+      - Installation: get-started/installation.md
+      - First Chat: get-started/first-chat.md
+      - Services and Chat Server: get-started/services-and-chat-server.md
   - How It Works: how-it-works.md
   - Guides:
       - guides/index.md
-      - Connect an Agent: guides/connect-an-agent.md
-      - Cards and Widgets: guides/cards-and-widgets.md
-      - Shared State: guides/shared-state.md
-      - Approvals: guides/approvals.md
-      - Agent Interfaces: guides/agent-interfaces.md
-      - Widget Catalog: guides/widget-catalog.md
-      - Catalog Functions: guides/catalog-functions.md
-      - Agent Pages: guides/agent-pages.md
-      - Front-End Tools: guides/front-end-tools.md
-      - Conversations: guides/conversations.md
-      - Several Agents: guides/several-agents.md
-      - Attachments: guides/attachments.md
-      - Web Channel: guides/web-channel.md
-      - Theme and Layout: guides/theme-and-layout.md
-      - Terminal Channel: guides/terminal-channel.md
-      - Run in Docker: guides/run-in-docker.md
-      - Inspector: guides/inspector.md
-      - Test an Interface: guides/test-an-interface.md
-  - Chat Components: chat-components.md
-  - Widgets:
-      - widgets/index.md
-      - Text:
-          - widgets/text/index.md
-          - Text: widgets/text/text.md
-          - Markdown: widgets/text/markdown.md
-          - Header: widgets/text/header.md
-          - Section: widgets/text/section.md
-          - Fields: widgets/text/fields.md
-          - Alert: widgets/text/alert.md
-          - Badges: widgets/text/badges.md
-          - Code: widgets/text/code.md
-      - Charts:
-          - widgets/charts/index.md
-          - BarChart: widgets/charts/bar-chart.md
-          - LineChart: widgets/charts/line-chart.md
-          - PieChart: widgets/charts/pie-chart.md
-          - ScatterChart: widgets/charts/scatter-chart.md
-          - RadarChart: widgets/charts/radar-chart.md
-          - GaugeChart: widgets/charts/gauge-chart.md
-          - HeatmapChart: widgets/charts/heatmap-chart.md
-          - Chart Data: widgets/charts/chart-data.md
-      - Data:
-          - widgets/data/index.md
-          - Table: widgets/data/table.md
-          - Metrics: widgets/data/metrics.md
-          - Progress: widgets/data/progress.md
-          - Tasks: widgets/data/tasks.md
-          - Timeline: widgets/data/timeline.md
-          - Tree: widgets/data/tree.md
-          - Diagram: widgets/data/diagram.md
-      - Layout:
-          - widgets/layout/index.md
-          - Divider: widgets/layout/divider.md
-          - Columns: widgets/layout/columns.md
-          - Carousel: widgets/layout/carousel.md
-          - Tabs: widgets/layout/tabs.md
-          - Collapsible: widgets/layout/collapsible.md
-      - Forms:
-          - widgets/forms/index.md
-          - Actions: widgets/forms/actions.md
-          - Button: widgets/forms/button.md
-          - Select: widgets/forms/select.md
-          - Input: widgets/forms/input.md
-          - NumberInput: widgets/forms/number-input.md
-          - DateInput: widgets/forms/date-input.md
-          - TimeInput: widgets/forms/time-input.md
-          - PasswordInput: widgets/forms/password-input.md
-          - TagsInput: widgets/forms/tags-input.md
-          - Checkbox: widgets/forms/checkbox.md
-          - Slider: widgets/forms/slider.md
-          - Rating: widgets/forms/rating.md
-          - Form Fields: widgets/forms/form-fields.md
-      - Media and Links:
-          - widgets/media/index.md
-          - Image: widgets/media/image.md
-          - Gallery: widgets/media/gallery.md
-          - Video: widgets/media/video.md
-          - Audio: widgets/media/audio.md
-          - Links: widgets/media/links.md
-          - Map: widgets/media/map.md
+      - Agents:
+          - Connect an Agent: guides/agents/connect-an-agent.md
+          - Shared State: guides/agents/shared-state.md
+          - Approvals: guides/agents/approvals.md
+          - Front-End Tools: guides/agents/front-end-tools.md
+          - Several Agents: guides/agents/several-agents.md
+      - Results and Interfaces:
+          - Cards and Widgets: guides/results-and-interfaces/cards-and-widgets.md
+          - Agent Interfaces: guides/results-and-interfaces/agent-interfaces.md
+          - Widget Catalog: guides/results-and-interfaces/widget-catalog.md
+          - Catalog Functions: guides/results-and-interfaces/catalog-functions.md
+          - Agent Pages: guides/results-and-interfaces/agent-pages.md
+      - Chat Features:
+          - Web Channel: guides/chat-features/web-channel.md
+          - Terminal Channel: guides/chat-features/terminal-channel.md
+          - Conversations: guides/chat-features/conversations.md
+          - Attachments: guides/chat-features/attachments.md
+      - Debug and Test:
+          - Inspector: guides/debug-and-test/inspector.md
+          - Test an Interface: guides/debug-and-test/test-an-interface.md
+  - Components:
+      - components/index.md
+      - Chat: components/chat.md
+      - Widgets:
+          - components/widgets/index.md
+          - Text:
+              - components/widgets/text/index.md
+              - Text: components/widgets/text/text.md
+              - Markdown: components/widgets/text/markdown.md
+              - Header: components/widgets/text/header.md
+              - Section: components/widgets/text/section.md
+              - Fields: components/widgets/text/fields.md
+              - Alert: components/widgets/text/alert.md
+              - Badges: components/widgets/text/badges.md
+              - Code: components/widgets/text/code.md
+          - Charts:
+              - components/widgets/charts/index.md
+              - BarChart: components/widgets/charts/bar-chart.md
+              - LineChart: components/widgets/charts/line-chart.md
+              - PieChart: components/widgets/charts/pie-chart.md
+              - ScatterChart: components/widgets/charts/scatter-chart.md
+              - RadarChart: components/widgets/charts/radar-chart.md
+              - GaugeChart: components/widgets/charts/gauge-chart.md
+              - HeatmapChart: components/widgets/charts/heatmap-chart.md
+              - Chart Data: components/widgets/charts/chart-data.md
+          - Data:
+              - components/widgets/data/index.md
+              - Table: components/widgets/data/table.md
+              - Metrics: components/widgets/data/metrics.md
+              - Progress: components/widgets/data/progress.md
+              - Tasks: components/widgets/data/tasks.md
+              - Timeline: components/widgets/data/timeline.md
+              - Tree: components/widgets/data/tree.md
+              - Diagram: components/widgets/data/diagram.md
+          - Layout:
+              - components/widgets/layout/index.md
+              - Divider: components/widgets/layout/divider.md
+              - Columns: components/widgets/layout/columns.md
+              - Carousel: components/widgets/layout/carousel.md
+              - Tabs: components/widgets/layout/tabs.md
+              - Collapsible: components/widgets/layout/collapsible.md
+          - Forms:
+              - components/widgets/forms/index.md
+              - Actions: components/widgets/forms/actions.md
+              - Button: components/widgets/forms/button.md
+              - Select: components/widgets/forms/select.md
+              - Input: components/widgets/forms/input.md
+              - NumberInput: components/widgets/forms/number-input.md
+              - DateInput: components/widgets/forms/date-input.md
+              - TimeInput: components/widgets/forms/time-input.md
+              - PasswordInput: components/widgets/forms/password-input.md
+              - TagsInput: components/widgets/forms/tags-input.md
+              - Checkbox: components/widgets/forms/checkbox.md
+              - Slider: components/widgets/forms/slider.md
+              - Rating: components/widgets/forms/rating.md
+              - Form Fields: components/widgets/forms/form-fields.md
+          - Media and Links:
+              - components/widgets/media/index.md
+              - Image: components/widgets/media/image.md
+              - Gallery: components/widgets/media/gallery.md
+              - Video: components/widgets/media/video.md
+              - Audio: components/widgets/media/audio.md
+              - Links: components/widgets/media/links.md
+              - Map: components/widgets/media/map.md
+  - Configuration:
+      - configuration/index.md
+      - Theme and Icons: configuration/theme-and-icons.md
+      - Options: configuration/options.md
+  - Server:
+      - server/index.md
+      - Docker: server/docker.md
+      - Use with odctl: server/use-with-odctl.md
+      - Login and HTTPS: server/login-and-https.md
+      - Backup and Upgrade: server/backup-and-upgrade.md
+      - Settings: server/settings.md
   - Examples:
       - examples/index.md
       - Support Desk: examples/support-desk.md
@@ -220,8 +247,27 @@ nav:
       - Plugin: ai/plugin.md
       - Agent Skill: ai/agent-skill.md
       - MCP Server: ai/mcp-server.md
-  - CLI Reference: cli.md
-  - Python API: api.md
+  - Command Line:
+      - cli/index.md
+      - ag-ui-kit run: cli/run.md
+      - ag-ui-kit serve: cli/serve.md
+      - ag-ui-kit ask: cli/ask.md
+      - ag-ui-kit export: cli/export.md
+      - ag-ui-kit widgets: cli/widgets.md
+      - ag-ui-kit validate: cli/validate.md
+      - ag-ui-kit check: cli/check.md
+      - ag-ui-kit examples: cli/examples.md
+      - ag-ui-kit mcp: cli/mcp.md
+  - Reference:
+      - Python API:
+          - reference/api/index.md
+          - Client Classes: reference/api/client.md
+          - Chat Items: reference/api/items.md
+          - Card and Widget Classes: reference/api/cards.md
+          - Channel Classes: reference/api/channels.md
+          - Web Functions: reference/api/web.md
+          - Terminal Functions: reference/api/terminal.md
+          - Scripted Agents: reference/api/scripted.md
   - About:
       - Why ag-ui-kit: about/why-ag-ui-kit.md
       - Changelog: about/changelog.md

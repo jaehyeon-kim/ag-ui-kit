@@ -1,15 +1,17 @@
 """Generates the documentation pages that must match what ag-ui-kit runs.
 
-mkdocs-gen-files runs this file during every build. It writes CLI Reference from the
-`--help` output of each command, and the section Widgets from the card models and their
-example files, with `widget_pages.py`. None is kept in the repository, so a change to a
-command or a widget shows up in the next build. It also writes the widgets as a catalog of
-A2UI, at the address that its `catalogId` names.
+mkdocs-gen-files runs this file during every build. It writes the `--help` output of each
+command into the pages of Command Line, and the section Widgets from the card models and
+their example files, with `widget_pages.py`. None is kept in the repository, so a change to
+a command or a widget shows up in the next build. It also writes the widgets as a catalog of
+A2UI, at the address that its `catalogId` names, and with `moved_pages.py` a page at each
+former address of the site.
 
 The page builders are plain functions so the tests and the skill's generator can call them.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -20,36 +22,13 @@ from ag_ui_kit.models import list_widgets, widget_example
 # MkDocs and the tests load this file by its path, so Python does not search its folder
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import moved_pages
 import widget_pages
 
-# The address of each page that moved or was removed, and the page that took its place, as a
-# path from the old page's folder. Each old address gets a page that opens the new one.
-MOVED_PAGES = {
-    "guides/your-own-style": "../theme-and-layout/",
-    "examples/shop-assistant": "../support-desk/",
-    "examples/simulation-agent": "../warehouse-operations/",
-    "examples/shop-operations": "../warehouse-operations/",
-    "examples/local-services-agent": "../",
-}
+DOCS = Path(__file__).resolve().parent.parent / "docs"
 
-
-def redirect(target: str) -> str:
-    """
-    Write the page that sends a reader of an old address to the new one.
-
-    Args:
-        target (str): The new page, as a path from the old page's folder.
-
-    Returns:
-        str: The HTML of the page.
-    """
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        "<title>This page moved</title>"
-        f'<link rel="canonical" href="{target}">'
-        f'<meta http-equiv="refresh" content="0; url={target}"></head>'
-        f'<body><a href="{target}">This page moved here.</a></body></html>\n'
-    )
+# A line of a page in docs/cli/ that the help of the command takes the place of
+_HELP = re.compile(r"(?m)^<!-- help: (ag-ui-kit(?: [a-z-]+)*) -->$")
 
 
 def _help_text(args: list[str]) -> str:
@@ -88,9 +67,27 @@ def visible_commands() -> list[str]:
     return names
 
 
+def command_pages() -> dict[str, str]:
+    """
+    Write the help into the pages of Command Line.
+
+    Returns:
+        dict[str, str]: The Markdown, by the path in the site.
+    """
+
+    def text(found: re.Match[str]) -> str:
+        args = [*found[1].split()[1:], "--help"]
+        return f"```text\n{_help_text(args)}\n```"
+
+    return {
+        f"cli/{page.name}": _HELP.sub(text, page.read_text(encoding="utf-8"))
+        for page in sorted((DOCS / "cli").glob("*.md"))
+    }
+
+
 def cli_reference() -> str:
     """
-    Write the CLI Reference page from the help of each command.
+    Write the help of each command on one page, for the skill.
 
     Returns:
         str: The Markdown of the page.
@@ -156,8 +153,8 @@ def _write_site_files() -> None:
     """Write the generated pages into the site that MkDocs builds."""
     import mkdocs_gen_files
 
-    pages = {"cli.md": cli_reference()} | widget_pages.pages() | catalog_file()
-    pages |= {f"{old}/index.html": redirect(new) for old, new in MOVED_PAGES.items()}
+    pages = command_pages() | widget_pages.pages() | catalog_file()
+    pages |= moved_pages.pages()
     for path, content in pages.items():
         with mkdocs_gen_files.open(path, "w") as file:
             file.write(content)

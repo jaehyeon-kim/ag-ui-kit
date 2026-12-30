@@ -83,16 +83,27 @@ def pages() -> list[Path]:
     return [p for p in sorted(docs.rglob("*.md")) if "snippets" not in p.parts]
 
 
+def guide(name: str) -> str:
+    """The path of a guide in `docs/`, whatever its group in the menu is."""
+    docs = REPO / "docs"
+    (page,) = (docs / "guides").glob(f"*/{name}.md")
+    return page.relative_to(docs).as_posix()
+
+
 def _outside_tabs(text: str) -> str:
-    """The text of a page with the content of its tabs at the left edge."""
-    lines, inside = [], False
-    for line in text.splitlines():
-        if line.startswith('=== "'):
-            inside = True
-        elif line and not line.startswith("    "):
-            inside = False
-        lines.append(line.removeprefix("    ") if inside else line)
-    return "\n".join(lines) + "\n"
+    """The text of a page with the content of its tabs and folds at the left edge. A tab
+    can hold another set of tabs."""
+    while re.search(r'^(?:===|\?\?\?) .*"$', text, re.MULTILINE):
+        lines, inside = [], False
+        for line in text.splitlines():
+            if re.match(r'(?:===|\?\?\?) .*"$', line):
+                inside = True
+                continue
+            if line and not line.startswith("    "):
+                inside = False
+            lines.append(line.removeprefix("    ") if inside else line)
+        text = "\n".join(lines) + "\n"
+    return text
 
 
 def titled_blocks() -> Iterator[tuple[Path, str, str]]:

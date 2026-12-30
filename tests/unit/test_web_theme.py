@@ -244,7 +244,7 @@ async def test_own_styles_come_after_those_of_the_chat(
 
 def test_the_names_on_the_page_are_those_of_the_styles() -> None:
     """Every class and variable that the guide promises is in use."""
-    guide = Path(__file__).parents[2] / "docs" / "guides" / "theme-and-layout.md"
+    guide = Path(__file__).parents[2] / "docs" / "configuration" / "theme-and-icons.md"
     section = guide.read_text(encoding="utf-8").split("## Add a Stylesheet")[1]
     table = section.split("##")[0]
     names = re.findall(r"`(\.agk-[a-z-]+|--agk-[a-z-]+)`", table)

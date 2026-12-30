@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 import httpx
 import psycopg
 import pytest
-from docs_helpers import FENCE, REPO, load, pages
+from docs_helpers import FENCE, REPO, guide, load, pages
 from example_chat import answer, tools
 from nicegui import ui
 from nicegui.testing import user_simulation
@@ -66,7 +66,7 @@ async def test_the_chat_of_a_guide(topic, monkeypatch, tmp_path):
     if topic == "front-end-tools":
         assert module.LABELS.read_text() == "order 1042\n"
     for number, output in enumerate(shown, 1):
-        assert_on_page(f"guides/{topic}.md", f"{topic}-{number}", output)
+        assert_on_page(guide(topic), f"{topic}-{number}", output)
 
 
 async def test_the_steps_of_shared_state(monkeypatch):
@@ -74,7 +74,7 @@ async def test_the_steps_of_shared_state(monkeypatch):
     monkeypatch.setattr(module.agent, "_delay", 0)
     app = ChatApp(module.agent, **module.options)
     (output,) = await screens(app, ["Send order 1042 again."])
-    assert_on_page("guides/shared-state.md", "shared-state-steps", output)
+    assert_on_page("guides/agents/shared-state.md", "shared-state-steps", output)
 
 
 async def test_the_guide_of_approvals_goes_on_after_deny():
@@ -159,18 +159,18 @@ async def test_the_inspector_shows_the_tokens_of_the_page():
     lines = labels.usage_of_models(session.inspector.runs[-1].usage)
     total = labels.usage(session.usage)
     lines.append(labels.inspector_conversation.format(count=total))
-    assert_on_page("guides/inspector.md", "tokens", "\n".join(lines))
+    assert_on_page("guides/debug-and-test/inspector.md", "tokens", "\n".join(lines))
 
 
 def test_ask_prints_the_answer_of_the_page(monkeypatch):
-    """The command asks the agent of Getting Started, over HTTP."""
+    """The command asks the agent of First Chat, over HTTP."""
     transport = httpx.ASGITransport(app=example("getting-started", "agent").app)
     monkeypatch.setattr(
         HttpAgent, "_client", lambda self: httpx.AsyncClient(transport=transport)
     )
     result = CliRunner().invoke(app, ["ask", "http://127.0.0.1:8000", LATE])
     assert result.exit_code == 0
-    assert_on_page("guides/terminal-channel.md", "ask", result.stdout.rstrip())
+    assert_on_page("cli/ask.md", "ask", result.stdout.rstrip())
 
 
 @pytest.mark.parametrize(
@@ -452,7 +452,7 @@ async def test_getting_started():
     agent = served(example("getting-started", "agent"))
     app = ChatApp(agent, title="Shop Assistant", suggestions=[LATE])
     (output,) = await screens(app, [LATE])
-    assert_on_page("getting-started.md", "getting-started", output)
+    assert_on_page("get-started/first-chat.md", "getting-started", output)
 
 
 @pytest.mark.parametrize("token", [True, False])
@@ -463,7 +463,7 @@ async def test_connect_an_agent(token):
     app = ChatApp(served(module, headers if token else None), **options)
     (output,) = await screens(app, [LATE])
     name = "connect-answer" if token else "connect-refused"
-    assert_on_page("guides/connect-an-agent.md", name, output)
+    assert_on_page("guides/agents/connect-an-agent.md", name, output)
 
 
 async def test_an_interface_made_by_the_agent():
@@ -573,7 +573,9 @@ async def test_the_terminal_channel():
     question = "When does the carrier come?"
     app = ChatApp(module.agent, components=module.components, suggestions=[question])
     (output,) = await screens(app, [question])
-    assert_on_page("guides/terminal-channel.md", "terminal-channel", output)
+    assert_on_page(
+        "guides/chat-features/terminal-channel.md", "terminal-channel", output
+    )
 
 
 async def test_a_key_of_a_subclass():
@@ -634,7 +636,7 @@ def test_the_tests_of_the_guide_pass():
 def test_a_command_finds_the_mistake(page, name, file):
     command = Path(sys.executable).with_name("ag-ui-kit")
     output = _run(str(command), name, f"docs/snippets/{page}/{file}", code=1)
-    assert_on_page(f"guides/{page}.md", name, output)
+    assert_on_page(guide(page), name, output)
 
 
 async def test_the_mcp_server_returns_what_the_page_shows(monkeypatch):
@@ -662,22 +664,23 @@ def test_each_output_has_a_run():
     for page in pages():
         blocks = FENCE.findall(page.read_text())
         if count := sum(language == "text" for language, _, _ in blocks):
-            counts[str(page.relative_to(REPO / "docs"))] = count
+            counts[page.relative_to(REPO / "docs").as_posix()] = count
     assert counts == {
         "ai/mcp-server.md": 1,
+        "cli/ask.md": 1,
         "examples/delivery-dispatch.md": 1,
         "examples/support-desk.md": 1,
         "examples/warehouse-operations.md": 1,
-        "getting-started.md": 1,
-        "guides/approvals.md": 2,
-        "guides/cards-and-widgets.md": 3,
-        "guides/connect-an-agent.md": 2,
-        "guides/front-end-tools.md": 2,
-        "guides/inspector.md": 1,
-        "guides/shared-state.md": 3,
-        "guides/terminal-channel.md": 2,
-        "guides/test-an-interface.md": 3,
-        "guides/widget-catalog.md": 1,
+        "get-started/first-chat.md": 1,
+        "guides/agents/approvals.md": 2,
+        "guides/results-and-interfaces/cards-and-widgets.md": 3,
+        "guides/agents/connect-an-agent.md": 2,
+        "guides/agents/front-end-tools.md": 2,
+        "guides/debug-and-test/inspector.md": 1,
+        "guides/agents/shared-state.md": 3,
+        "guides/chat-features/terminal-channel.md": 1,
+        "guides/debug-and-test/test-an-interface.md": 3,
+        "guides/results-and-interfaces/widget-catalog.md": 1,
         "how-it-works.md": 1,
     }
 

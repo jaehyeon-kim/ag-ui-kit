@@ -10,21 +10,33 @@ ag-ui-kit is a Python client for [AG-UI](https://docs.ag-ui.com/), the open prot
 
 ## Quick Start
 
-The chat above belongs to the Support Desk, an example with a page, an agent and a database. It needs Docker, and [Ollama](https://ollama.com/) with the model `qwen3.5:4b`. Download it, start its services and the agent:
+The chat above belongs to the Support Desk, an example with a page, an agent and a database. It needs Docker, and a language model that can call tools, on this computer or in the cloud. `LLM_MODEL` names it:
+
+| Provider | `LLM_MODEL` | What it needs |
+|---|---|---|
+| [Ollama](https://ollama.com/), on this computer | `ollama:qwen3.5:4b`, the default | `ollama pull qwen3.5:4b`, and no key |
+| Anthropic | `anthropic:claude-sonnet-5-6` | the key in `ANTHROPIC_API_KEY` |
+| OpenAI | `openai:gpt-5.6-sol` | the key in `OPENAI_API_KEY` |
+| Google | `google:gemini-3.8-flash` | the key in `GOOGLE_API_KEY` |
+
+Download the example with [uv](https://docs.astral.sh/uv/), start its services, and then the agent with the model:
 
 ```bash
-python -m venv .venv
+uv venv
 source .venv/bin/activate
-pip install ag-ui-kit
+uv pip install ag-ui-kit
 ag-ui-kit examples get support-desk
 cd support-desk
-pip install -r requirements.txt
+uv pip install -r requirements.txt
 odctl init
 odctl up desflow-lite
 desflow remote sim push shop.yaml --name support-desk
 desflow remote run start support-desk --wait
+export LLM_MODEL=ollama:qwen3.5:4b
 python agent.py
 ```
+
+Without uv, `python -m venv .venv` and `pip install` do the same.
 
 Open its page in a second terminal, and send "Where is my order?":
 
@@ -34,17 +46,17 @@ cd support-desk
 python web.py
 ```
 
-`LLM_MODEL` names another model, such as `anthropic:claude-sonnet-5-6` with `ANTHROPIC_API_KEY`. [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/) has two more applications, for a warehouse and for a delivery service. For an agent without a model and a database, follow [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/).
+[Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/) has two more applications, for a warehouse and for a delivery service. For an agent without a model and a database, follow [First Chat](https://jaehyeon.me/ag-ui-kit/latest/get-started/first-chat/).
 
 ## Installation
 
 ag-ui-kit needs Python 3.11 or later. The web channel and the terminal channel are extras:
 
 ```bash
-pip install "ag-ui-kit[web,terminal]"
+uv pip install "ag-ui-kit[web,terminal]"
 ```
 
-[Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/#install) lists every extra and what it adds.
+With pip, the command is `pip install "ag-ui-kit[web,terminal]"`. [Installation](https://jaehyeon.me/ag-ui-kit/latest/get-started/installation/) lists every extra and what it adds.
 
 ## Connect to an Agent
 
@@ -70,7 +82,7 @@ web.run(
 )
 ```
 
-[Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/connect-an-agent/) has an example for each framework. A [Docker image](https://jaehyeon.me/ag-ui-kit/latest/guides/run-in-docker/) holds the web chat with a login, and works behind a login proxy.
+[Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/connect-an-agent/) has an example for each framework. A [Docker image](https://jaehyeon.me/ag-ui-kit/latest/server/docker/) holds the web chat with a login, and works behind a login proxy.
 
 ## Show Results as Cards
 
@@ -117,7 +129,7 @@ The same function draws the table in a terminal:
 
 ![The same chat in a terminal: a table shows two linen shirts, and the customer confirms that the second one is cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/support-desk-terminal.gif)
 
-[Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/) shows every widget with its pictures and code: tables, charts, figures, progress, timelines, forms, tabs, pictures, maps and others. [Chat Components](https://jaehyeon.me/ag-ui-kit/latest/chat-components/) shows the parts of the chat around a card. A function can also draw with [NiceGUI](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#draw-a-component) or [Textual](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#draw-a-textual-widget) in place of a card.
+[Widgets](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/) shows every widget with its pictures and code: tables, charts, figures, progress, timelines, forms, tabs, pictures, maps and others. [Chat](https://jaehyeon.me/ag-ui-kit/latest/components/chat/) shows the parts of the chat around a card. A function can also draw with [NiceGUI](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#draw-a-component) or [Textual](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/terminal-channel/#draw-a-textual-widget) in place of a card.
 
 ## Ask Before the Agent Acts
 
@@ -137,7 +149,7 @@ When a tool of the agent needs an approval, its run stops, and the chat asks the
   ┃
 ```
 
-The tool runs only after Approve. [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/) shows the agent and the chat. The agent can also call a [front-end tool](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/), a Python function that runs where the interface runs, with the same question before it.
+The tool runs only after Approve. [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/approvals/) shows the agent and the chat. The agent can also call a [front-end tool](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/front-end-tools/), a Python function that runs where the interface runs, with the same question before it.
 
 ## Let the Agent Draw a Form
 
@@ -157,9 +169,9 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 ![The customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/agent-interfaces-web.gif)
 
-[Agent Interfaces](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/) describes the option. The web chat also shows [pages of MCP servers](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/), in a frame without access to the chat.
+[Agent Interfaces](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/agent-interfaces/) describes the option. The web chat also shows [pages of MCP servers](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/agent-pages/), in a frame without access to the chat.
 
-## Theme and Layout
+## Set the Theme and Icons
 
 `theme` and `brand` set the colours, the fonts and the logo of the web chat, `labels` the texts, and `parts` draws the title bar, the greeting or a footer:
 
@@ -193,7 +205,7 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 ![The chat of the shop in light and dark mode, in green with the logo of the shop, above the same chat in the default style](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/images/web-own-style.png)
 
-[Theme and Layout](https://jaehyeon.me/ag-ui-kit/latest/guides/theme-and-layout/) lists every field. `web.chat` puts the chat into an existing NiceGUI page, [in its place, as a sidebar or as a pop-up](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#as-a-panel).
+[Theme and Icons](https://jaehyeon.me/ag-ui-kit/latest/configuration/theme-and-icons/) lists every field. `web.chat` puts the chat into an existing NiceGUI page, [in its place, as a sidebar or as a pop-up](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#as-a-panel).
 
 ## Features of the Chat
 
@@ -201,15 +213,15 @@ Each of these is an option of `web.run` and `terminal.run`, unless the table say
 
 | Feature | What it does |
 |---|---|
-| [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/) | keeps the conversations of each user in SQLite or a custom store, with search, pins and export |
-| [Runs without a page](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/#leave-while-the-agent-works) | on the web, the agent works on while the page is closed, and a [notice](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#notices) says when the answer is ready |
-| [Catalog functions](https://jaehyeon.me/ag-ui-kit/latest/guides/catalog-functions/) | a card that the agent draws calls Python functions of the application, for a value, a check or a button |
-| [Several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/) | a choice of agents, and the work of sub-agents under their names |
-| [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/) | images and documents with a message |
-| [Agent settings](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#agent-settings) | choices of the user for the agent, such as the model |
-| [Token usage](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#token-usage) | the tokens of each run, below the answer or in a function |
-| [Speech](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#speak-and-listen) | a microphone, and answers read aloud, on the web only |
-| [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/) | the events, the tools and the state beside the chat |
+| [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/conversations/) | keeps the conversations of each user in SQLite or a custom store, with search, pins and export |
+| [Runs without a page](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/conversations/#leave-while-the-agent-works) | on the web, the agent works on while the page is closed, and a [notice](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#notices) says when the answer is ready |
+| [Catalog functions](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/catalog-functions/) | a card that the agent draws calls Python functions of the application, for a value, a check or a button |
+| [Several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/several-agents/) | a choice of agents, and the work of sub-agents under their names |
+| [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/attachments/) | images and documents with a message |
+| [Agent settings](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#agent-settings) | choices of the user for the agent, such as the model |
+| [Token usage](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#token-usage) | the tokens of each run, below the answer or in a function |
+| [Speech](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#speak-and-listen) | a microphone, and answers read aloud, on the web only |
+| [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/debug-and-test/inspector/) | the events, the tools and the state beside the chat |
 
 ## Test Without a Model
 
@@ -229,7 +241,7 @@ async def test_the_orders_become_a_table():
     assert answer.text == "One."
 ```
 
-[Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/) also tests an approval. `ag-ui-kit check` finds the event that breaks a rule of AG-UI in the answer of an agent.
+[Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/debug-and-test/test-an-interface/) also tests an approval. `ag-ui-kit check` finds the event that breaks a rule of AG-UI in the answer of an agent.
 
 ## Work with an AI Assistant
 
@@ -245,9 +257,11 @@ claude plugin install ag-ui-kit@ag-ui-kit
 
 ## Documentation
 
-- [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/): a small agent and its chat
+- [First Chat](https://jaehyeon.me/ag-ui-kit/latest/get-started/first-chat/): a small agent and its chat
 - [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/): runs, events, widgets, state and approvals
 - [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/): each part with its options and limits
+- [Configuration](https://jaehyeon.me/ag-ui-kit/latest/configuration/): the look, and every option
+- [Server](https://jaehyeon.me/ag-ui-kit/latest/server/): a web chat with a login, from a command, a Docker image or odctl
 - [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): three complete applications. [desflow](https://jaehyeon.me/desflow/) simulates their data, and [odctl](https://jaehyeon.me/odctl/) starts their services in Docker
 - [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/): a comparison with other ways to build the interface
 - [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/): the changes of each release

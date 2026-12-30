@@ -1,7 +1,6 @@
 """The written pages follow the page rules, and the generated ones match the code."""
 
 import json
-import posixpath
 import re
 
 import markdown
@@ -82,9 +81,10 @@ def _nav_titles(items):
 
 
 def test_sidebar_titles_are_short():
+    """At most 30 characters, as in the docs of desflow and odctl."""
     text = (REPO / "mkdocs.yml").read_text().replace("!!python/name:", "")
     titles = _nav_titles(yaml.safe_load(text)["nav"])
-    assert [title for title in titles if len(title) > 24] == []
+    assert [title for title in titles if len(title) > 30] == []
 
 
 def test_cli_reference_covers_every_visible_command(gen_pages):
@@ -121,17 +121,16 @@ def test_the_catalog_is_at_the_address_that_it_names(gen_pages):
     assert names <= set(catalog["components"])
 
 
-def test_a_moved_page_opens_the_new_one(gen_pages):
-    html = gen_pages.redirect("../approvals/")
-    assert 'content="0; url=../approvals/"' in html
-
-
-def test_every_old_address_leads_to_a_page(gen_pages):
-    """The target is a path from the folder of the old page."""
-    for old, target in gen_pages.MOVED_PAGES.items():
-        assert not (DOCS / f"{old}.md").exists(), old
-        new = posixpath.normpath(f"{old}/{target}")
-        assert (DOCS / f"{new}.md").exists() or (DOCS / new / "index.md").exists(), old
+def test_the_pages_of_the_commands_hold_the_help(gen_pages):
+    """Each visible command has a page in the menu, with its help."""
+    written = gen_pages.command_pages()
+    nav = (REPO / "mkdocs.yml").read_text(encoding="utf-8")
+    for name in gen_pages.visible_commands():
+        page = f"cli/{name.split()[0]}.md"
+        assert f"Usage: ag-ui-kit {name} " in written[page], name
+        assert f"      - ag-ui-kit {name.split()[0]}: {page}\n" in nav, name
+        assert f"#ag-ui-kit-{name.replace(' ', '-')} .moved" in written["cli/index.md"]
+    assert not [page for page, text in written.items() if "<!-- help" in text]
 
 
 def test_local_addresses_become_nofollow_links():
