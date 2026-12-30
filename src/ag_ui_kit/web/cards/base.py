@@ -301,7 +301,12 @@ def draw_hidden_table(
         text = "" if value is None else str(value)
         return f"<{tag}{scope}>{escape(text)}</{tag}>"
 
-    lines = ["".join(cell("th", name, " scope=col") for name in head)]
+    # The corner above the names of the rows is empty, and an empty heading says nothing
+    lines = [
+        "".join(
+            cell("th", name, " scope=col") if name else "<td></td>" for name in head
+        )
+    ]
     for name, *values in rows[:_MOST_ROWS]:
         first = cell("th", name, " scope=row")
         lines.append(first + "".join(cell("td", value) for value in values))

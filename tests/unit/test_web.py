@@ -40,6 +40,7 @@ from ag_ui_kit.client.scripted import (
     set_state,
     think,
 )
+from ag_ui_kit.config import KEEP_RUNNING
 from ag_ui_kit.models import list_widgets, widget_example
 from ag_ui_kit.web.theme import chart_theme
 
@@ -114,6 +115,14 @@ async def test_a_long_answer_is_not_drawn_for_each_word(
         assert 4 < len(drawn) <= 2 * (took / 0.05 + 2)
         await user.should_see("99")
         assert texts == [words, words]
+
+
+async def test_a_page_has_the_language_of_its_texts() -> None:
+    """A screen reader takes the pronunciation from it."""
+    labels = Labels(language="de", welcome="Womit kann ich helfen?")
+    async with _chat(ScriptedAgent([say("Ja.")]), labels=labels) as user:
+        chats = [e for e in _elements(user, ui.element) if "agk-chat" in e.classes]
+        assert [chat.props["lang"] for chat in chats] == ["de"]
 
 
 async def test_a_page_that_goes_draws_nothing_more() -> None:
@@ -449,6 +458,7 @@ async def test_each_widget_is_drawn(name: str) -> None:
         "tree": ui.tree,
         "diagram": ui.mermaid,
         "columns": "Ann Lee, Bremen",
+        "carousel": "Wool scarf",
         "tabs": ui.tabs,
         "collapsible": ui.expansion,
         "tags_input": "Tags of the order",
@@ -549,7 +559,8 @@ async def test_text_of_an_agent_cannot_run_code() -> None:
         markdowns = [e for e in elements if isinstance(e, ui.markdown)]
         assert len(markdowns) == 2
         assert all(e.props["sanitize"] is True for e in markdowns)
-        (picture,) = [e for e in elements if e.tag == "img"]
+        pictures = [e for e in elements if e.tag == "img"]
+        (picture,) = [e for e in pictures if "agk-logo" not in e.classes]
         assert picture.props["alt"] == 'x" onerror="alert(4)'
         assert "onerror" not in picture.props
         # Quasar reads HTML in a table or a list only where a slot or a prop asks for it
@@ -894,10 +905,14 @@ def test_every_entry_point_has_the_same_options() -> None:
         return {n: p.default for n, p in parameters.items() if n != "self"}
 
     expected = options(ChatSession.__init__)
-    look = {"theme": None, "brand": None, "voice": None, "parts": None}
+    look: dict[str, Any] = {"theme": None, "brand": None, "voice": None, "parts": None}
+    # A run in the terminal ends with the program
+    look["keep_running"] = KEEP_RUNNING
+    both = {"times": False, "notices": True}
+    look |= both
     place = {"layout": "inline", "is_open": False}
     assert options(web.chat) == {**expected, **look, **place}
-    own = {"theme": None, "parts": None}
+    own = {"theme": None, "parts": None, **both}
     assert options(terminal.ChatApp.__init__) == {**expected, **own}
     assert options(terminal.run) == {**expected, **own}
     # A page has many users, so it takes a function that names one

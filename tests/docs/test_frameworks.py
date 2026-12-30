@@ -2,7 +2,7 @@
 
 Each framework runs in an environment of its own, `uv run --isolated --no-dev --group
 <name>`, and is reached over HTTP, as a user's agent is. Its model is
-frameworks/scripted_model.py, a server on this machine that speaks the provider's own
+frameworks/model_server.py, a server on this machine that speaks the provider's own
 format, so no key is needed and no model is called. frameworks/<name>_agent.py uses every
 feature of the page's table, and docs/snippets/connect-an-agent/<name>_agent.py is the
 short agent that the page shows.
@@ -146,7 +146,7 @@ def _agent(name: str, folder: Path, logs: Path) -> Iterator[str]:
     # The environment of the docs tests must not stand in for the isolated one
     env.pop("VIRTUAL_ENV", None)
     uvicorn = ["python", "-m", "uvicorn"]
-    model = [sys.executable, *uvicorn[1:], "scripted_model:app"]
+    model = [sys.executable, *uvicorn[1:], "model_server:app"]
     with _serve(model, AGENTS, env) as address:
         env |= {
             "OPENAI_API_KEY": "scripted",

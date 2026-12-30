@@ -143,7 +143,30 @@ def test_an_icon_may_be_a_text(icon: str, logo: Path) -> None:
     assert isinstance(drawing, str)
     assert "".join(ElementTree.fromstring(drawing).itertext()) == icon
     assert favicon(web.Brand(icon=logo)) == logo
-    assert favicon(web.Brand()) is None
+
+
+def test_a_page_has_the_icon_of_the_package_unless_it_names_another() -> None:
+    """The default stands in the tab, and None takes it away."""
+    own = favicon(web.Brand())
+    assert isinstance(own, Path)
+    assert own.read_bytes().startswith(b"\x89PNG")
+    assert favicon() == own
+    # NiceGUI shows its own icon when it gets none
+    assert favicon(web.Brand(logo=None, icon=None)) == "data:,"
+
+
+async def test_a_page_of_an_application_draws_the_logo(logo: Path) -> None:
+    """`draw_logo` needs no chat, and takes the logo of a brand."""
+
+    def page() -> None:
+        web.draw_logo()
+        web.draw_logo(web.Brand(logo=logo))
+
+    async with user_simulation(page) as user:
+        await user.open("/")
+        with user:
+            logos = [e for e in ElementFilter() if "agk-logo" in e.classes]
+        assert len({e.props["src"] for e in logos}) == 2
 
 
 async def test_only_the_named_file_is_served(logo: Path) -> None:
@@ -221,7 +244,7 @@ async def test_own_styles_come_after_those_of_the_chat(
 
 def test_the_names_on_the_page_are_those_of_the_styles() -> None:
     """Every class and variable that the guide promises is in use."""
-    guide = Path(__file__).parents[2] / "docs" / "guides" / "your-own-style.md"
+    guide = Path(__file__).parents[2] / "docs" / "guides" / "theme-and-layout.md"
     section = guide.read_text(encoding="utf-8").split("## Add a Stylesheet")[1]
     table = section.split("##")[0]
     names = re.findall(r"`(\.agk-[a-z-]+|--agk-[a-z-]+)`", table)
@@ -254,3 +277,22 @@ def test_a_script_without_pages_draws_before_nicegui_runs(code: str) -> None:
         check=False,
     )
     assert done.returncode == 0, done.stderr
+
+
+def test_nothing_moves_for_ever_when_the_user_wants_less_motion() -> None:
+    """Each endless animation stands in the rules for reduced motion."""
+    still = "".join(
+        re.findall(
+            r"prefers-reduced-motion: reduce\).*?animation: none", CSS, re.DOTALL
+        )
+    )
+    moving = re.findall(r"([^{}]+)\{[^{}]*animation:[^;]*infinite", CSS)
+    assert moving
+    for rule in moving:
+        name = re.findall(r"\.agk-[a-z-]+", rule)[0]
+        assert name in still, rule
+
+
+def test_a_wide_popup_stays_in_a_small_window() -> None:
+    (rule,) = re.findall(r"\.agk-panel-popup \{\s+right[^}]+", CSS)
+    assert "width: min(calc(100vw - 40px)" in rule

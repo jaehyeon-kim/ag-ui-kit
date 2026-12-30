@@ -1,4 +1,4 @@
-"""Use it for a sound that the browser can play, such as an MP3 file. The sound loads when the user presses Play, so its server learns nothing before. For an answer of the agent that is read aloud, the chat has [a button of its own](../../guides/web-channel.md#speak-and-listen).
+"""Use it for a sound that the browser can play, such as an MP3 file. The sound loads when the user presses Play, so its server learns nothing before. For an answer of the agent that is read aloud, the option `voice` adds a button below the answer, see [Speak and Listen](../../guides/web-channel.md#speak-and-listen).
 
 Keyboard: Tab goes to the player, and Space starts and stops the sound.
 

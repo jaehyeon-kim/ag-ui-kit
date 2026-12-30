@@ -5,7 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    MutableMapping,
+    Sequence,
+)
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -36,6 +43,7 @@ from ag_ui.core import (
     TextMessageContentEvent,
     TextMessageEndEvent,
     TextMessageStartEvent,
+    TokenUsage,
     ToolCallArgsEvent,
     ToolCallEndEvent,
     ToolCallResultEvent,
@@ -45,7 +53,7 @@ from ag_ui.encoder import EventEncoder
 from pydantic import ValidationError
 
 from ag_ui_kit.client.agent import process_events
-from ag_ui_kit.client.errors import AgentError
+from ag_ui_kit.client.errors import AgentError, AgUiKitError
 from ag_ui_kit.client.inspector import seen, text_of
 from ag_ui_kit.client.run_state import RunState
 from ag_ui_kit.client.tools import as_text
@@ -61,6 +69,7 @@ __all__ = [
     "fail",
     "finish_tool",
     "patch_state",
+    "report_usage",
     "say",
     "set_state",
     "show_activity",
@@ -74,6 +83,8 @@ class Step:
 
     make: Callable[[RunAgentInput], list[BaseEvent | Interrupt]]
     """Makes the events for a request, with new ids. An interrupt ends the run."""
+    usage: TokenUsage | None = None
+    """What the last event of the run says about its tokens."""
 
 
 Run = Step | Sequence[Step] | Callable[[RunAgentInput], Step | Sequence[Step]]
@@ -132,7 +143,11 @@ def think(text: str = "") -> Step:
 
 
 def call_tool(
-    name: str, arguments: dict[str, Any] | None = None, *, result: Any
+    name: str,
+    arguments: dict[str, Any] | None = None,
+    *,
+    result: Any,
+    error: str | None = None,
 ) -> Step:
     """Call a tool of the agent and return its result.
 
@@ -140,6 +155,7 @@ def call_tool(
         name: Name of the tool.
         arguments: The arguments of the call.
         result: What the tool returns, any JSON value.
+        error: Why the tool failed. The call then looks failed.
 
     Returns:
         The step.
@@ -150,6 +166,11 @@ def call_tool(
         answer = ToolCallResultEvent(
             message_id=str(uuid4()), tool_call_id=call_id, content=as_text(result)
         )
+        if error is not None:
+            # AG-UI 1.0 has no such field, and its model carries one that it does not know
+            answer = ToolCallResultEvent.model_validate(
+                {**answer.model_dump(), "error": error}
+            )
         return [*_call(call_id, name, arguments), answer]
 
     return Step(events)
@@ -264,6 +285,37 @@ def show_activity(activity_type: str, content: dict[str, Any]) -> Step:
     )
 
 
+def report_usage(
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    *,
+    model: str | None = None,
+    provider: str | None = None,
+    **parts: int | None,
+) -> Step:
+    """Say at the end of the run how many tokens it took, with those of its sub-agents.
+
+    Args:
+        input_tokens: What the model read. None leaves the count out.
+        output_tokens: What the model wrote.
+        model: Name of the model.
+        provider: Name of its provider.
+        **parts: The other counts of AG-UI: `total_tokens`, `reasoning_tokens`,
+            `cached_input_tokens` and `cache_write_input_tokens`.
+
+    Returns:
+        The step. A second one in a run adds the tokens of another model.
+    """
+    usage = TokenUsage(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        model=model,
+        provider=provider,
+        **parts,
+    )
+    return Step(lambda _: [], usage)
+
+
 def delegate(
     name: str,
     steps: Step | Sequence[Step],
@@ -321,6 +373,12 @@ def fail(message: str) -> Step:
     return Step(lambda _: [RunErrorEvent(message=message)])
 
 
+_Message = MutableMapping[str, Any]
+_Receive = Callable[[], Awaitable[_Message]]
+_Send = Callable[[_Message], Awaitable[None]]
+_App = Callable[[_Message, _Receive, _Send], Awaitable[None]]
+
+
 class ScriptedAgent:
     """An agent that follows a script, one entry for each run.
 
@@ -373,6 +431,7 @@ class ScriptedAgent:
 
         Raises:
             AgentError: The script has no more entries.
+            StreamError: The events of an entry break a rule of AG-UI.
         """
 
         async def values() -> AsyncIterator[Any]:
@@ -394,19 +453,18 @@ class ScriptedAgent:
         """
         return self._capabilities
 
-    async def app(
-        self,
-        scope: dict[str, Any],
-        receive: Callable[[], Awaitable[dict[str, Any]]],
-        send: Callable[[dict[str, Any]], Awaitable[None]],
-    ) -> None:
-        """Serve the script as an ASGI application, for example with `uvicorn`.
+    @property
+    def app(self) -> _App:
+        """The script as an ASGI application, for example for `uvicorn.run(agent.app)`."""
 
-        Args:
-            scope: The connection, as ASGI describes it.
-            receive: Returns the next message of the client.
-            send: Sends a message to the client.
-        """
+        # Uvicorn takes a method for an application of ASGI 2, and a function for one of ASGI 3
+        async def serve(scope: _Message, receive: _Receive, send: _Send) -> None:
+            await self._serve(scope, receive, send)
+
+        return serve
+
+    async def _serve(self, scope: _Message, receive: _Receive, send: _Send) -> None:
+        """Answer a request with the next run of the script."""
         if scope["type"] == "lifespan":
             await _answer_lifespan(receive, send)
             return
@@ -433,7 +491,7 @@ class ScriptedAgent:
                 await send(
                     {"type": "http.response.body", "body": data, "more_body": True}
                 )
-        except AgentError as error:
+        except AgUiKitError as error:
             failure = encoder.encode(RunErrorEvent(message=str(error))).encode()
             await send(
                 {"type": "http.response.body", "body": failure, "more_body": True}
@@ -457,11 +515,15 @@ class ScriptedAgent:
             )
         ]
         interrupts: list[Interrupt] = []
-        for step in _steps_of(self._runs[number], run_input):
+        steps = _steps_of(self._runs[number], run_input)
+        usage = [step.usage for step in steps if step.usage is not None] or None
+        for step in steps:
             for event in step.make(run_input):
                 if isinstance(event, Interrupt):
                     interrupts.append(event)
                     continue
+                if isinstance(event, RunErrorEvent):
+                    event = event.model_copy(update={"usage": usage})
                 events.append(event)
                 if isinstance(event, RunErrorEvent):
                     return events
@@ -477,7 +539,9 @@ class ScriptedAgent:
             }
             pending = [call_id for call_id in started if call_id not in done]
             outcome = RunFinishedSuccessOutcome(pending_tool_call_ids=pending or None)
-        end = RunFinishedEvent(thread_id=thread_id, run_id=run_id, outcome=outcome)
+        end = RunFinishedEvent(
+            thread_id=thread_id, run_id=run_id, outcome=outcome, usage=usage
+        )
         return [*events, end]
 
 
@@ -508,17 +572,15 @@ def _call(call_id: str, name: str, arguments: dict[str, Any] | None) -> list[Bas
     ]
 
 
-async def _send_head(
-    send: Callable[[dict[str, Any]], Awaitable[None]], status: int, content_type: str
-) -> None:
+async def _send_head(send: _Send, status: int, content_type: str) -> None:
     """Send the status and the content type of an HTTP answer."""
     headers = [(b"content-type", content_type.encode())]
     await send({"type": "http.response.start", "status": status, "headers": headers})
 
 
 async def _answer_lifespan(
-    receive: Callable[[], Awaitable[dict[str, Any]]],
-    send: Callable[[dict[str, Any]], Awaitable[None]],
+    receive: _Receive,
+    send: _Send,
 ) -> None:
     """Tell the server that there is nothing to start or to stop."""
     while True:

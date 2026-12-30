@@ -4,11 +4,13 @@ import logging
 import os
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from functools import partial
+from itertools import groupby
 from pathlib import Path
+from time import monotonic
 from typing import Any, Literal, get_args
 
-from textual import on
-from textual.app import App, ComposeResult
+from textual import events, on
+from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.containers import HorizontalGroup, VerticalGroup
 from textual.theme import Theme
 from textual.timer import Timer
@@ -24,13 +26,12 @@ from ag_ui_kit.client import (
     Attachments,
     ChatSession,
     Command,
-    ConversationStore,
     FrontendTool,
     Media,
     NotSentError,
 )
 from ag_ui_kit.client.errors import AgUiKitError
-from ag_ui_kit.client.items import Interaction, WaitingMessage
+from ag_ui_kit.client.items import Interaction, MessageItem, WaitingMessage
 from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import (
@@ -38,8 +39,13 @@ from ag_ui_kit.client.session import (
     Agents,
     ErrorHandler,
     MessageHandler,
+    SessionHeaders,
     Suggestions,
+    UsageHandler,
 )
+from ag_ui_kit.client.store import Store
+from ag_ui_kit.client.window import News, Window
+from ag_ui_kit.models import Card
 from ag_ui_kit.terminal.box import (
     BoxLine,
     Choices,
@@ -62,9 +68,12 @@ from ag_ui_kit.terminal.channel import (
     SaidView,
     TerminalChannel,
 )
+from ag_ui_kit.terminal.earlier import EarlierScreen, edit_text, editor_command
 from ag_ui_kit.terminal.inspector import InspectorScreen
 from ag_ui_kit.terminal.lists import AgentScreen, HistoryScreen, KeyLine
+from ag_ui_kit.terminal.notices import Notices
 from ag_ui_kit.terminal.pictures import prepare
+from ag_ui_kit.terminal.settings import SettingsScreen
 from ag_ui_kit.terminal.text import content, plain
 from ag_ui_kit.terminal.theme import first_theme, next_theme, themes_of
 
@@ -77,6 +86,8 @@ Parts = Mapping[Part, Callable[[ChatSession], Widget]]
 
 _MOST_ACTIONS = 9
 """How many actions of an answer the keys 1 to 9 can start."""
+_SECOND_ENTER = 0.5
+"""For how many seconds after an Enter another one is taken for a part of the same press."""
 _STOP_KEY = "Escape"
 _QUIT_KEY = "Ctrl+Q"
 _FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -120,12 +131,16 @@ class ChatApp(App[None]):
         context: Mapping[str, Any] | None = None,
         actions: Mapping[str, ActionHandler] | None = None,
         state: Any = None,
-        headers: Mapping[str, str] | None = None,
+        headers: SessionHeaders | None = None,
+        settings: Card | None = None,
+        forwarded_props: Mapping[str, Any] | None = None,
         labels: Labels | None = None,
         message_actions: Mapping[str, MessageHandler] | None = None,
         on_rating: MessageHandler | None = None,
         on_error: ErrorHandler | None = None,
-        conversations: ConversationStore | None = None,
+        on_usage: UsageHandler | None = None,
+        show_usage: bool = False,
+        conversations: Store | None = None,
         user: str = "",
         attachments: Attachments | None = None,
         commands: Iterable[Command] = (),
@@ -135,6 +150,8 @@ class ChatApp(App[None]):
         inspector: bool = False,
         theme: Theme | Sequence[Theme] | None = None,
         parts: Parts | None = None,
+        times: bool = False,
+        notices: bool = True,
     ) -> None:
         """
         Prepare the chat. `run` of the app opens it.
@@ -156,8 +173,14 @@ class ChatApp(App[None]):
             actions (Mapping[str, ActionHandler] | None): Functions of an interaction and the
                 session, by the id of the button that starts them.
             state (Any): The shared state the conversation starts from.
-            headers (Mapping[str, str] | None): Headers for every request to an address, such
-                as an authorization.
+            headers (SessionHeaders | None): Headers for every request to an address, such as an
+                authorization, or a function of the session that returns them, sync or async. It
+                is called before each request.
+            settings (Card | None): A card of lists and boxes, such as one for the model, that F5
+                opens. The agent gets the values with each run, in `forwarded_props` by the id
+                of the box.
+            forwarded_props (Mapping[str, Any] | None): Values that the agent gets with each run,
+                in the field of AG-UI with this name.
             labels (Labels | None): The texts of the interface, for another language.
             message_actions (Mapping[str, MessageHandler] | None): Functions of an answer and
                 the session, by their label in the footer. The keys 1 to 9 start them.
@@ -165,7 +188,11 @@ class ChatApp(App[None]):
                 bad, with the session. Without it, no rating is asked for.
             on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
                 card, for example to report it.
-            conversations (ConversationStore | None): Where to keep the conversation and the
+            on_usage (UsageHandler | None): Takes the tokens of each run that the
+                agent reports, with the session, for example to count them for each user.
+            show_usage (bool): Whether a line below each answer says how many tokens it
+                took.
+            conversations (Store | None): Where to keep the conversation and the
                 earlier ones, which Ctrl+L lists. Without it, nothing is kept.
             user (str): Whose conversations these are. The chat shows no others.
             attachments (Attachments | None): Which files the user may send. Without it,
@@ -180,10 +207,13 @@ class ChatApp(App[None]):
                 can. Without it, it shows their title and address.
             inspector (bool): Whether F12 opens the events, the tools and the state of the
                 agent. Leave it out where others use the chat.
-            theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a
-                light theme that Ctrl+T switches between.
+            theme (Theme | Sequence[Theme] | None): The colours of the app, or a dark
+                and a light theme that Ctrl+T switches between.
             parts (Parts | None): Functions of the session that return a Textual widget for a
                 part of the chat: `title`, `welcome` or `footer`.
+            times (bool): Whether each message shows when it was written.
+            notices (bool): Whether the terminal rings and marks the title of its window when
+                an answer is ready, or the agent asks, while the user looks at another one.
 
         Raises:
             TypeError: `theme` is not a theme.
@@ -205,42 +235,58 @@ class ChatApp(App[None]):
         # A theme that the user of the terminal chose for every Textual app stays
         if "TEXTUAL_THEME" not in os.environ:
             self.theme = first_theme(self._themes, self.console.color_system)
+        # When Enter was pressed last, and what had the focus then
+        self._last_enter: tuple[float, Widget] | None = None
         self._spinner: Timer | None = None
         self._frame = 0
         self._files: list[Attachment] = []
         self._offered: list[str] = []
         self._last_status = "idle"
-        self.session = ChatSession(
+        self._notices = Notices(self._write_past_screen) if notices else None
+        # The editor has the terminal meanwhile
+        self._is_editing = False
+        make = partial(
+            ChatSession,
             agent,
             title=title,
             cards=cards,
             components=components,
-            tools=tools,
+            tools=tuple(tools),
             suggestions=suggestions,
             context=context,
             actions=actions,
             state=state,
             headers=headers,
+            settings=settings,
+            forwarded_props=forwarded_props,
             labels=labels,
             message_actions=message_actions,
             on_rating=on_rating,
             on_error=on_error,
+            on_usage=on_usage,
+            show_usage=show_usage,
             conversations=conversations,
             user=user,
             attachments=attachments,
-            commands=commands,
+            commands=tuple(commands),
             a2ui=a2ui,
             apps=apps,
             media=media,
             inspector=inspector,
         )
+        # A run that the user leaves goes on until the program ends
+        self.session: ChatSession = (window := Window(make))
+        self._window = window
         self.labels = self.session.labels
         """The texts of the interface."""
         self._shown_thread = self.session.thread_id
         self._bind_keys()
         draw = self._parts.get("welcome")
         self.channel = TerminalChannel(
-            self.session, components, welcome=draw and partial(draw, self.session)
+            self.session,
+            components,
+            welcome=draw and partial(draw, self.session),
+            times=times,
         )
         self._delivery = Delivery(self.session, self.channel)
 
@@ -259,6 +305,9 @@ class ChatApp(App[None]):
             ("ctrl+l", "show_conversations", labels.conversations),
             ("ctrl+g", "show_agents", labels.agent),
             ("ctrl+o", "to_answer", labels.answers),
+            ("f3", "search_messages", labels.earlier_messages),
+            ("f4", "open_editor", labels.open_editor),
+            ("f5", "show_settings", labels.settings),
             ("f12", "show_inspector", labels.inspector),
             ("ctrl+t", "switch_theme", labels.switch_theme),
             ("ctrl+q", "quit", labels.quit),
@@ -280,6 +329,43 @@ class ChatApp(App[None]):
             # Textual reads all that the terminal says once it runs, also this answer
             prepare()
         await super().run_async(headless=headless, **options)
+
+    async def on_event(self, event: events.Event) -> None:
+        """
+        Pass an event on, but not a second quick Enter that would reach something else.
+
+        An Enter often moves the focus, for example from a changed message to the message box,
+        where the second one would send what the user has begun to write. A terminal does not
+        say that a key is held down, so each Enter that is left out starts the time again.
+
+        Args:
+            event (events.Event): The event.
+        """
+        if isinstance(event, events.Key) and event.is_forwarded:
+            # A key that no widget took comes back here, for the bindings of what has the
+            # focus now. That is something else when the Enter before it moved the focus.
+            last = self._last_enter
+            if (
+                event.key == "enter"
+                and last is not None
+                and _has_moved(last[1], self.focused)
+            ):
+                return
+        elif isinstance(event, events.Key | events.Paste | events.MouseDown):
+            # Whatever else the user does ends the time
+            last, self._last_enter = self._last_enter, None
+            place, now = self.focused, monotonic()
+            if isinstance(event, events.Key) and event.key == "enter":
+                if (
+                    last is not None
+                    and now - last[0] < _SECOND_ENTER
+                    and _has_moved(last[1], place)
+                ):
+                    self._last_enter = (now, last[1])
+                    return
+                if place is not None:
+                    self._last_enter = (now, place)
+        await super().on_event(event)
 
     def compose(self) -> ComposeResult:
         """
@@ -305,6 +391,7 @@ class ChatApp(App[None]):
             id="message",
             find_commands=self.session.find_commands,
             choices=commands,
+            earlier=self._said,
         )
         if "footer" in self._parts:
             yield self._parts["footer"](self.session)
@@ -314,15 +401,35 @@ class ChatApp(App[None]):
         """Start to draw the chat."""
         self._spinner = self.set_interval(0.1, self._spin, pause=True)
         self._show_title()
+        self._window.arrive(self, on_news=self._tell_news)
+        if self._notices is not None:
+            self._notices.start(self.title)
         self._do(self._delivery.start())
         self.query_one("#message").focus()
 
     async def on_unmount(self) -> None:
         """Stop the run and close the connection to the agent."""
+        if self._notices is not None:
+            self._notices.end()
         try:
             await self._delivery.stop()
         finally:
             await self.session.close()
+
+    def _tell_news(self, session: ChatSession, news: News) -> None:
+        """Say that an answer is ready or the agent asks, if the user looks elsewhere."""
+        if self._notices is not None and not self.app_focus:
+            self._notices.tell()
+
+    def on_app_focus(self) -> None:
+        """Take the sign out of the title when the user is back."""
+        if self._notices is not None:
+            self._notices.seen()
+
+    def _write_past_screen(self, text: str) -> None:
+        """Send a command to the terminal, which draws nothing."""
+        if self._driver is not None and not (self.is_headless or self._is_editing):
+            self._driver.write(text)
 
     @on(Conversation.StatusChanged)
     async def _show_status(self, event: Conversation.StatusChanged) -> None:
@@ -335,6 +442,7 @@ class ChatApp(App[None]):
         self._show_title()
         self._show_line(status)
         box = self.query_one("#message", MessageBox)
+        box.border_subtitle = content(self.session.settings_summary())
         is_new, self._last_status = status != self._last_status, status
         chat = self.default_screen
         if status == "waiting":
@@ -345,8 +453,10 @@ class ChatApp(App[None]):
             self.query_one("#path", PathBox).close()
         else:
             was_locked, box.disabled = box.disabled, False
-            # What had the focus goes away with the run that starts, such as a button
-            if was_locked or (is_new and status == "running"):
+            # What had the focus goes away with the run that starts, such as a button. The
+            # button of a function stays
+            starts = is_new and status == "running" and not event.is_in_card
+            if was_locked or starts:
                 box.focus()
         is_other = self._shown_thread != self.session.thread_id
         self._shown_thread = self.session.thread_id
@@ -354,11 +464,11 @@ class ChatApp(App[None]):
             # What had the focus belongs to the conversation before
             box.focus()
             self.action_newest_message()
-        if self.session.waiting and (status == "idle" or is_other):
+        back = self.session.take_waiting()
+        if back.text or back.attachments:
             # The run failed or was stopped, or the messages were meant for another
             # conversation, so the user decides what becomes of them
-            message = self.session.take_waiting()
-            await self._put_into_box(message.text, message.attachments)
+            await self._put_into_box(back.text, back.attachments)
         await self._draw_waiting()
         await self._draw_suggestions(event.suggestions if status == "idle" else [])
         if isinstance(self.screen, HistoryScreen):
@@ -427,6 +537,8 @@ class ChatApp(App[None]):
         if len(self.session.agent_names) > 1 and self.session.agent_name not in names:
             names.append(self.session.agent_name)
         self.title = plain(" · ".join(names))
+        if self._notices is not None:
+            self._notices.rename(self.title)
         for line in self.query("#title").results(Static):
             line.update(content(self.title))
 
@@ -440,7 +552,7 @@ class ChatApp(App[None]):
         text = f"{_FRAMES[self._frame]} {self.labels.working} {stop}"
         self.query_one("#status", Static).update(content(text))
 
-    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:  # noqa: C901
         """
         Offer an action in the footer only while it does something.
 
@@ -471,11 +583,16 @@ class ChatApp(App[None]):
             is_open = any(path.display for path in self.query("#path"))
             waits = self.session.status == "waiting"
             return self.session.attachments is not None and not (is_open or waits)
+        if action == "search_messages":
+            return bool(self._said()) and self.session.status != "waiting"
+        if action == "open_editor":
+            return self.session.status != "waiting" and not self._is_editing
         if action == "show_conversations":
             return self.session.conversations is not None
         if action == "show_agents":
-            has_choice = len(self.session.agent_names) > 1
-            return has_choice and self.session.status != "running"
+            return len(self.session.agent_names) > 1
+        if action == "show_settings":
+            return self.session.has_settings
         if action == "show_inspector":
             return self.session.inspector is not None
         if action == "switch_theme":
@@ -533,6 +650,9 @@ class ChatApp(App[None]):
 
     async def _take_back(self, message: WaitingMessage, *, to_change: bool) -> None:
         """Take back a message that waits, so that it is not sent while the user types."""
+        if all(other.id != message.id for other in self.session.waiting):
+            # A second press of the key
+            return
         taken = await self.session.take_back(message.id)
         self.query_one("#message").focus()
         if to_change:
@@ -586,6 +706,15 @@ class ChatApp(App[None]):
         self.action_newest_message()
         self._do(self.session.send(text))
 
+    @on(Conversation.Branched)
+    def _branch(self, event: Conversation.Branched) -> None:
+        async def branch() -> None:
+            message = await self.session.branch(event.item.id)
+            await self._put_into_box(message.text, message.attachments)
+            self.query_one("#message").focus()
+
+        self._do(branch())
+
     @on(Conversation.Asked)
     def _ask_session(self, event: Conversation.Asked) -> None:
         self._do(event.work())
@@ -604,7 +733,9 @@ class ChatApp(App[None]):
 
     def action_focus_next(self) -> None:
         """Go to the next control. The first one is in the question that waits."""
-        if self.focused is None and self.session.status == "waiting":
+        # Behind a screen that closes, Textual gives the focus to the whole conversation
+        is_nowhere = self.focused is None or self.focused is self.channel.view
+        if is_nowhere and self.session.status == "waiting":
             for control in self.screen.focus_chain:
                 if any(
                     isinstance(a, ItemView) and a.has_class("-open")
@@ -669,6 +800,60 @@ class ChatApp(App[None]):
         path.open()
         self.refresh_bindings()
 
+    def _said(self) -> list[str]:
+        """What the user wrote in this conversation, the oldest message first."""
+        said = [
+            item.text
+            for item in self.session.items
+            if isinstance(item, MessageItem)
+            and item.role == "user"
+            and not item.pressed
+        ]
+        said += [message.text for message in self.session.waiting]
+        # The same message twice in a row is one step of the key
+        return [text for text, _ in groupby(said) if text]
+
+    def action_search_messages(self) -> None:
+        """Look for an earlier message, which then stands in the message box."""
+
+        def take(text: str | None) -> None:
+            if text is not None:
+                self.query_one("#message", MessageBox).write(text)
+            self.action_to_message()
+
+        self.push_screen(EarlierScreen(self._said(), self.labels), take)
+
+    def action_open_editor(self) -> None:
+        """Open the message in the editor of the user."""
+        command = editor_command()
+        if command:
+            self._do(self._edit(command))
+        else:
+            self.notify(plain(self.labels.no_editor), severity="warning", markup=False)
+
+    async def _edit(self, command: list[str]) -> None:
+        """Give the terminal to the editor. The agent works on meanwhile."""
+        box = self.query_one("#message", MessageBox)
+        before = box.text
+        self._is_editing = True
+        try:
+            # The screen changes with the run, and must not write into the editor
+            with self.suspend(), self.batch_update():
+                text = await edit_text(command, before)
+        except (OSError, SuspendNotSupported) as error:
+            reason = fill(self.labels.editor_failed, reason=str(error))
+            self.notify(plain(reason), severity="warning", markup=False)
+        else:
+            if text is not None:
+                # A message that came back meanwhile stands before the one in the editor
+                came_back = box.text.removesuffix(before).rstrip("\n")
+                box.write("\n\n".join(part for part in (came_back, text) if part))
+        finally:
+            self._is_editing = False
+        if not box.disabled:
+            box.focus()
+        self.refresh_bindings()
+
     def action_show_conversations(self) -> None:
         """Show the conversations that the chat keeps."""
         self.push_screen(HistoryScreen(self.session, self._do))
@@ -676,6 +861,10 @@ class ChatApp(App[None]):
     def action_show_agents(self) -> None:
         """Show the agents to choose from."""
         self.push_screen(AgentScreen(self.session, self._do))
+
+    def action_show_settings(self) -> None:
+        """Show the settings of the agent."""
+        self.push_screen(SettingsScreen(self.session, self._do))
 
     def action_show_inspector(self) -> None:
         """Show the events, the tools and the state of the agent."""
@@ -694,7 +883,7 @@ class ChatApp(App[None]):
         """Change between the dark and the light theme."""
         self.theme = next_theme(self._themes, self.theme)
 
-    def _do(self, work: Awaitable[None]) -> None:
+    def _do(self, work: Awaitable[object]) -> None:
         """Run in the background, and show an error instead of ending the app with it."""
 
         async def guarded() -> None:
@@ -724,12 +913,16 @@ def run(
     context: Mapping[str, Any] | None = None,
     actions: Mapping[str, ActionHandler] | None = None,
     state: Any = None,
-    headers: Mapping[str, str] | None = None,
+    headers: SessionHeaders | None = None,
+    settings: Card | None = None,
+    forwarded_props: Mapping[str, Any] | None = None,
     labels: Labels | None = None,
     message_actions: Mapping[str, MessageHandler] | None = None,
     on_rating: MessageHandler | None = None,
     on_error: ErrorHandler | None = None,
-    conversations: ConversationStore | None = None,
+    on_usage: UsageHandler | None = None,
+    show_usage: bool = False,
+    conversations: Store | None = None,
     user: str = "",
     attachments: Attachments | None = None,
     commands: Iterable[Command] = (),
@@ -739,6 +932,8 @@ def run(
     inspector: bool = False,
     theme: Theme | Sequence[Theme] | None = None,
     parts: Parts | None = None,
+    times: bool = False,
+    notices: bool = True,
 ) -> None:
     """
     Open a chat with an agent in the terminal, until the user quits.
@@ -760,8 +955,14 @@ def run(
         actions (Mapping[str, ActionHandler] | None): Functions of an interaction and the
             session, by the id of the button that starts them.
         state (Any): The shared state the conversation starts from.
-        headers (Mapping[str, str] | None): Headers for every request to an address, such
-            as an authorization.
+        headers (SessionHeaders | None): Headers for every request to an address, such as an
+            authorization, or a function of the session that returns them, sync or async. It
+            is called before each request.
+        settings (Card | None): A card of lists and boxes, such as one for the model, that F5
+            opens. The agent gets the values with each run, in `forwarded_props` by the id
+            of the box.
+        forwarded_props (Mapping[str, Any] | None): Values that the agent gets with each run,
+            in the field of AG-UI with this name.
         labels (Labels | None): The texts of the interface, for another language.
         message_actions (Mapping[str, MessageHandler] | None): Functions of an answer and the
             session, by their label in the footer. The keys 1 to 9 start them.
@@ -769,7 +970,11 @@ def run(
             with the session. Without it, no rating is asked for.
         on_error (ErrorHandler | None): Takes each error of a run, a front-end tool or a
             card, for example to report it.
-        conversations (ConversationStore | None): Where to keep the conversation and the
+        on_usage (UsageHandler | None): Takes the tokens of each run that the
+            agent reports, with the session, for example to count them for each user.
+        show_usage (bool): Whether a line below each answer says how many tokens it
+            took.
+        conversations (Store | None): Where to keep the conversation and the
             earlier ones, which Ctrl+L lists. Without it, nothing is kept.
         user (str): Whose conversations these are. The chat shows no others.
         attachments (Attachments | None): Which files the user may send. Without it, none.
@@ -783,10 +988,13 @@ def run(
             can. Without it, it shows their title and address.
         inspector (bool): Whether F12 opens the events, the tools and the state of the
             agent. Leave it out where others use the chat.
-        theme (Theme | Sequence[Theme] | None): Colours of your own, or a dark and a light
-            theme that Ctrl+T switches between.
+        theme (Theme | Sequence[Theme] | None): The colours of the app, or a dark and a
+            light theme that Ctrl+T switches between.
         parts (Parts | None): Functions of the session that return a Textual widget for a
             part of the chat: `title`, `welcome` or `footer`.
+        times (bool): Whether each message shows when it was written.
+        notices (bool): Whether the terminal rings and marks the title of its window when an
+            answer is ready, or the agent asks, while the user looks at another one.
 
     Raises:
         TypeError: `theme` is not a theme.
@@ -805,10 +1013,14 @@ def run(
         actions=actions,
         state=state,
         headers=headers,
+        settings=settings,
+        forwarded_props=forwarded_props,
         labels=labels,
         message_actions=message_actions,
         on_rating=on_rating,
         on_error=on_error,
+        on_usage=on_usage,
+        show_usage=show_usage,
         conversations=conversations,
         user=user,
         attachments=attachments,
@@ -819,4 +1031,26 @@ def run(
         inspector=inspector,
         theme=theme,
         parts=parts,
+        times=times,
+        notices=notices,
     ).run()
+
+
+def _has_moved(before: Widget, now: Widget | None) -> bool:
+    """Tell whether an Enter took the focus away from a widget: it is gone, hidden or behind
+    another screen, or the focus is on a part of it or in a box for a message now."""
+    if before is now:
+        return False
+    if not before.is_attached or not before.focusable:
+        return True
+    if any(
+        isinstance(one, Widget) and not one.display
+        for one in before.ancestors_with_self
+    ):
+        return True
+    return now is not None and (
+        before.screen is not now.screen
+        or before in now.ancestors
+        # The chat goes there itself, for example when a button of a card starts a run
+        or isinstance(now, MessageBox)
+    )

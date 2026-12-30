@@ -131,6 +131,25 @@ def _draw_map(widget: models.Map, drawing: Drawing) -> None:
                     ui.label(place.coordinates).classes("agk-small")
 
 
+_FREE_NAMES = """(() => {
+    const chart = getElement(%d);
+    const show = () => {
+        const shown = [];
+        for (const name of chart.$el.querySelectorAll(".leaflet-tooltip")) {
+            const box = name.getBoundingClientRect();
+            const isCovered = shown.some((other) =>
+                box.left < other.right && other.left < box.right &&
+                box.top < other.bottom && other.top < box.bottom);
+            name.style.visibility = isCovered ? "hidden" : "";
+            if (!isCovered) shown.push(box);
+        }
+    };
+    chart.map.on("zoomend", show);
+    show();
+})()"""
+"""Hides a name that would cover one before it. The list below the map has all names."""
+
+
 def _draw_leaflet(widget: models.Map, drawing: Drawing) -> None:
     """Draw the map with the images of the server that the application named."""
     media = drawing.media
@@ -186,6 +205,7 @@ def _draw_leaflet(widget: models.Map, drawing: Drawing) -> None:
         chart.run_map_method(
             "fitBounds", points, {"padding": [40, 40], "maxZoom": 14, "animate": False}
         )
+        chart.client.run_javascript(_FREE_NAMES % chart.id)
 
     chart.on("init", show)
 

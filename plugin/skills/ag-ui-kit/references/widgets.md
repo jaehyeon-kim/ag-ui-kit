@@ -452,7 +452,7 @@ Points with two numbers each, to show whether one depends on the other.
 ```python
 ScatterChart(
     title="Weight and price",
-    unit="EUR",
+    unit="USD",
     series=[
         PointSeries(
             name="Parcels",
@@ -483,7 +483,7 @@ ScatterChart(
   "title": "Weight and price",
   "x_label": "Weight in kg",
   "y_label": "Price",
-  "unit": "EUR",
+  "unit": "USD",
   "series": [
     {
       "name": "Parcels",
@@ -1168,6 +1168,73 @@ Columns(
   "widths": [
     1,
     2
+  ]
+}
+```
+
+## Carousel
+
+Small cards in a row that moves sideways, such as products to choose from.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `slides` | `list[list[Widget]]` | required | The widgets of each small card, from left to right |
+
+```python
+Carousel(
+    slides=[
+        [
+            Section(
+                title="Linen shirt",
+                text="$52.00",
+            ),
+            Button(
+                id="shirt",
+                label="Choose the shirt",
+            ),
+        ],
+        [
+            Section(
+                title="Wool scarf",
+                text="$48.00",
+            ),
+            Button(
+                id="scarf",
+                label="Choose the scarf",
+            ),
+        ],
+    ],
+)
+```
+
+```json
+{
+  "type": "carousel",
+  "slides": [
+    [
+      {
+        "type": "section",
+        "title": "Linen shirt",
+        "text": "$52.00"
+      },
+      {
+        "type": "button",
+        "id": "shirt",
+        "label": "Choose the shirt"
+      }
+    ],
+    [
+      {
+        "type": "section",
+        "title": "Wool scarf",
+        "text": "$48.00"
+      },
+      {
+        "type": "button",
+        "id": "scarf",
+        "label": "Choose the scarf"
+      }
+    ]
   ]
 }
 ```

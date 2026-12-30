@@ -1,31 +1,26 @@
 """`ag-ui-kit serve`: the chat with an agent as a web page, from settings alone."""
 
 import os
-import re
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
 
 import typer
 
-from ag_ui_kit.cli._common import read_file, refuse, show_line
+from ag_ui_kit.cli._common import (
+    HEADER_NAME,
+    check_address,
+    read_file,
+    read_headers,
+    refuse,
+    show_line,
+)
 from ag_ui_kit.client import ConversationStore
 from ag_ui_kit.client.agent import shown_address
 from ag_ui_kit.client.errors import AgUiKitError, MissingExtraError
+from ag_ui_kit.config import KEEP_RUNNING
 
 _PASSWORD = "AG_UI_KIT_PASSWORD"
-_HEADERS = "AG_UI_KIT_HEADERS"
-# RFC 9110, sections 5.1 and 5.5: a name is a token, and a value has no control character
-_HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-_HEADER_VALUE = re.compile(r"[\x21-\x7e](?:[\t\x20-\x7e]*[\x21-\x7e])?")
-# A run sets these itself, and another value would break it
-_OWN_HEADERS = {
-    "accept",
-    "connection",
-    "content-length",
-    "content-type",
-    "transfer-encoding",
-}
 # The examples --help prints after the options
 _EPILOG = """
 [bold underline]Examples:[/bold underline]\n
@@ -47,7 +42,7 @@ def register(app: typer.Typer) -> None:
     app.command("serve", rich_help_panel="Chat", epilog=_EPILOG)(_serve)
 
 
-def _serve(
+def _serve(  # noqa: C901
     agent: Annotated[
         str,
         typer.Argument(
@@ -126,6 +121,15 @@ def _serve(
             envvar="AG_UI_KIT_USERS",
         ),
     ] = None,
+    user_header: Annotated[
+        str | None,
+        typer.Option(
+            help="Header in which a login proxy names the user, such as "
+            "X-Forwarded-User. Only the addresses in the variable FORWARDED_ALLOW_IPS "
+            "then reach the chat.",
+            envvar="AG_UI_KIT_USER_HEADER",
+        ),
+    ] = None,
     allow_no_login: Annotated[
         bool,
         typer.Option(
@@ -142,31 +146,67 @@ def _serve(
             envvar="AG_UI_KIT_CONVERSATIONS",
         ),
     ] = None,
+    keep_days: Annotated[
+        float | None,
+        typer.Option(
+            help="Days without a change after which a conversation is deleted, also a "
+            "pinned one. Without it, none is.",
+            envvar="AG_UI_KIT_KEEP_DAYS",
+        ),
+    ] = None,
+    keep_running: Annotated[
+        float,
+        typer.Option(
+            help="Seconds that the agent works on when no page shows its conversation. "
+            "0 ends a run with its page.",
+            envvar="AG_UI_KIT_KEEP_RUNNING",
+            min=0,
+        ),
+    ] = KEEP_RUNNING,
+    times: Annotated[
+        bool,
+        typer.Option(
+            "--times",
+            help="Show when each message was written.",
+            envvar="AG_UI_KIT_TIMES",
+        ),
+    ] = False,
+    notices: Annotated[
+        bool,
+        typer.Option(
+            help="Let the browser say that an answer is ready while the user looks at "
+            "another window.",
+            envvar="AG_UI_KIT_NOTICES",
+        ),
+    ] = True,
 ) -> None:
     """Serve a chat with the AG-UI agent at URL as a web page.
 
     Each option can also be set by the variable that its line names. The
     agent may start later than the chat. A login comes from the variable
-    AG_UI_KIT_PASSWORD or from a file of users, and each user sees only
-    their own conversations. Needs the web extra.
+    AG_UI_KIT_PASSWORD, from a file of users or from a proxy in front of
+    the chat, and each user sees only their own conversations. Needs the
+    web extra.
     """
     _check_address(agent)
     try:
         from nicegui import app as page_server
 
         from ag_ui_kit import web
-        from ag_ui_kit.web import login
+        from ag_ui_kit.web import login, proxy_login
         from ag_ui_kit.web.app import is_this_computer
     except (ImportError, MissingExtraError):
         refuse(str(MissingExtraError("ag-ui-kit serve", "web")))
     try:
-        headers = _read_headers(headers_file)
+        headers = read_headers(headers_file)
         passwords = _read_passwords(user, users)
+        if user_header is not None:
+            _check_user_header(user_header, passwords)
         is_open = not is_this_computer(host)
-        if is_open and not passwords and not allow_no_login:
+        if is_open and not (passwords or user_header or allow_no_login):
             raise ValueError(
                 f"other computers can reach {host}, and there is no login. Set the "
-                f"variable {_PASSWORD}, or --users. With --allow-no-login, or "
+                f"variable {_PASSWORD}, --users or --user-header. With --allow-no-login, or "
                 "AG_UI_KIT_ALLOW_NO_LOGIN=true, everybody who reaches the port uses the "
                 "agent"
             )
@@ -175,25 +215,37 @@ def _serve(
             dark=web.Colors(**_read_colors("--dark-colors", dark_colors)),
             mode=cast(Literal["light", "dark", "system"], mode),
         )
-        brand = web.Brand(logo=logo, icon=logo)
-        store = None if conversations is None else ConversationStore(conversations)
-        page = login.draw_page(title or "Chat", theme, logo)
+        brand = web.Brand() if logo is None else web.Brand(logo=logo, icon=logo)
+        store = None
+        if conversations is not None:
+            store = ConversationStore(conversations, keep_days=keep_days)
+        elif keep_days is not None:
+            raise ValueError("--keep-days needs --conversations, which names the file")
+        page = login.draw_page(title or "Chat", theme, str(brand.logo))
+        proxies = None if user_header is None else proxy_login.TrustedAddresses.take()
     except (ValueError, OSError, AgUiKitError) as error:
         refuse(str(error))
     show_line(
         f"Starting the chat with the agent at {shown_address(agent)} on port {port}. "
         "Ctrl+C stops it."
     )
-    if passwords:
+    if proxies is not None:
+        show_line(f"Login: from the header {user_header}, sent by {proxies.text}.")
+    elif passwords:
         show_line(f"Login: needed, for {len(passwords)} user(s).")
     elif is_open:
         show_line("Login: none. Everybody who reaches the port uses the agent.")
-    page_server.add_middleware(
-        login.Gate,
-        passwords=passwords,
-        page=page,
-        accepts=None if is_open or allow_no_login else is_this_computer,
-    )
+    if proxies is not None and user_header is not None:
+        page_server.add_middleware(
+            proxy_login.ProxyGate, user_header=user_header, trusted=proxies
+        )
+    else:
+        page_server.add_middleware(
+            login.Gate,
+            passwords=passwords,
+            page=page,
+            accepts=None if is_open or allow_no_login else is_this_computer,
+        )
     web.run(
         agent,
         headers=headers,
@@ -201,7 +253,10 @@ def _serve(
         theme=theme,
         brand=brand,
         conversations=store,
-        user=login.user_of_page if passwords else lambda: _EVERYBODY,
+        user=login.user_of_page if passwords or proxies else lambda: _EVERYBODY,
+        keep_running=keep_running,
+        times=times,
+        notices=notices,
         host=host,
         port=port,
         show=False,
@@ -210,23 +265,12 @@ def _serve(
 
 def _check_address(agent: str) -> None:
     """Refuse what is no address, and one that would show a password to every user."""
-    if not agent.lower().startswith(("http://", "https://")):
-        refuse(
-            f"{shown_address(agent)!r} is not an address. Start it with http:// or https://"
-        )
-    try:
-        parts = urlsplit(agent)
-        has_login = "@" in parts.netloc
-        host = parts.hostname
-    except ValueError:
-        has_login, host = False, None
-    if has_login:
+    check_address(agent)
+    if "@" in urlsplit(agent).netloc:
         refuse(
             "the address of the agent holds a user name or a password, which the chat "
             "would show in an error. Leave them out"
         )
-    if not host:
-        refuse(f"{shown_address(agent)!r} names no computer")
 
 
 def _read_colors(option: str, text: str | None) -> dict[str, Any]:
@@ -248,33 +292,15 @@ def _read_colors(option: str, text: str | None) -> dict[str, Any]:
     return found
 
 
-def _read_headers(file: Path | None) -> dict[str, str]:
-    """Read the headers for the agent. No message holds a part of a line, because a wrong one
-    may be the token alone."""
-    text = os.environ.get(_HEADERS, "")
-    place = f"the variable {_HEADERS}"
-    if file is not None:
-        if text.strip():
-            raise ValueError(
-                f"--headers-file names the headers, so leave out {_HEADERS}"
-            )
-        text, place = read_file(file), str(file)
-    found: dict[str, str] = {}
-    for number, line in enumerate(text.split("\n"), start=1):
-        if not line.strip() or line.startswith("#"):
-            continue
-        name, _, value = line.partition(":")
-        name, value = name.strip(), value.strip(" \t\r")
-        if not _HEADER_NAME.fullmatch(name) or not _HEADER_VALUE.fullmatch(value):
-            raise ValueError(f"line {number} of {place} is not a header, Name: value")
-        if name.lower() in _OWN_HEADERS:
-            raise ValueError(f"line {number} of {place} is a header that the chat sets")
-        if name.lower() in {other.lower() for other in found}:
-            raise ValueError(f"line {number} of {place} names a header a second time")
-        found[name] = value
-    if file is not None and not found:
-        raise ValueError(f"{file} holds no header. Write a line Name: value for each")
-    return found
+def _check_user_header(name: str, passwords: dict[str, str]) -> None:
+    """Refuse what is no name of a header, and a second kind of login."""
+    if not HEADER_NAME.fullmatch(name):
+        raise ValueError(f"--user-header has {name!r}, which is no name of a header")
+    if passwords:
+        raise ValueError(
+            "--user-header leaves the login to a proxy, so leave out --user, --users and "
+            f"{_PASSWORD}"
+        )
 
 
 def _read_passwords(user: str | None, users: Path | None) -> dict[str, str]:

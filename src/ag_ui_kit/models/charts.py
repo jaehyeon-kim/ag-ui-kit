@@ -201,7 +201,7 @@ class ScatterChart(Chart):
         "title": "Weight and price",
         "x_label": "Weight in kg",
         "y_label": "Price",
-        "unit": "EUR",
+        "unit": "USD",
         "series": [
             {
                 "name": "Parcels",

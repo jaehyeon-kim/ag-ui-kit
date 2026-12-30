@@ -10,6 +10,7 @@ from typing import Any
 from markdown_it.token import Token
 from textual.app import App, ComposeResult
 from textual.await_complete import AwaitComplete
+from textual.content import Content
 from textual.widget import Widget
 from textual.widgets import Markdown
 from textual.widgets._markdown import MarkdownFence, MarkdownTable
@@ -69,6 +70,36 @@ class CodeBlock(MarkdownFence, can_focus=True):
         labels = markdown.labels if isinstance(markdown, SafeMarkdown) else Labels()
         self._copied = labels.copied
         self._bindings.bind("c", "copy_code", labels.copy_code)
+
+    @classmethod
+    def highlight(
+        cls, code: str, language: str, ansi: bool = False, dark: bool = False
+    ) -> Content:
+        """
+        Colour the code, and the lines of a `diff`, for which Textual has no colour.
+
+        Args:
+            code (str): The code.
+            language (str): Its language, empty for none.
+            ansi (bool): Whether the terminal shows its own colours.
+            dark (bool): Whether they are those of a dark terminal.
+
+        Returns:
+            Content: The code with its colours.
+        """
+        content = super().highlight(code, language, ansi=ansi, dark=dark)
+        if language != "diff":
+            return content
+        start = 0
+        for line in content.plain.split("\n"):
+            end = start + len(line)
+            if colour := {"-": "error", "+": "success"}.get(line[:1]):
+                own = {"error": "ansi_red", "success": "ansi_green"}[colour]
+                content = content.stylize(
+                    own if ansi else f"$text-{colour}", start, end
+                )
+            start = end + 1
+        return content
 
     def action_copy_code(self) -> None:
         """Copy the code."""

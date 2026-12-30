@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 from terminal_screen import screen_text
-from textual.events import Resize
+from textual.events import Key, Resize
 from textual.widget import Widget
 from textual.widgets import Button, Label, Static
 
@@ -184,6 +184,8 @@ async def test_a_rating_is_shown_and_taken_back():
         await _send(app, pilot)
         await _keys(app, pilot, "ctrl+o", "minus")
         assert app.query(".rating").only_one(Static).render().plain == "Bad answer"
+        # The box for a comment has the keys now
+        await _keys(app, pilot, "escape")
         await _keys(app, pilot, "plus")
         await _keys(app, pilot, "plus")
         assert not app.query(".rating")
@@ -480,3 +482,49 @@ async def test_the_focus_stays_away_from_the_chat_while_the_agent_works():
         await _idle(app, pilot)
         assert "FoldLine" not in seen
         assert isinstance(app.focused, MessageBox)
+
+
+async def test_enter_twice_gives_a_comment_once():
+    got = []
+    app = ChatApp(
+        ScriptedAgent([say("One.")]),
+        on_rating=lambda item, session: got.append(item.comment),
+    )
+    async with app.run_test(size=(80, 24)) as pilot:
+        await _send(app, pilot)
+        await _keys(app, pilot, "ctrl+o", "minus")
+        await _keys(app, pilot, *"short")
+        for _ in range(2):
+            app.post_message(Key("enter", "\r"))
+        await _idle(app, pilot)
+    assert got == ["", "short"]
+
+
+async def test_tab_goes_to_the_question_after_a_screen_was_closed():
+    script = [say("One."), say("Two."), ask_approval("pay")]
+    app = ChatApp(ScriptedAgent(script), inspector=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        for _ in script:
+            await _send(app, pilot)
+        await _keys(app, pilot, "f12")
+        await _keys(app, pilot, "escape")
+        await _keys(app, pilot, "tab")
+        assert app.focused.widget_id == "approve"
+
+
+@pytest.mark.parametrize("is_narrow_from_the_start", [True, False])
+@pytest.mark.parametrize("width", [4, 9, 16])
+async def test_a_very_narrow_window_does_not_end_the_chat(
+    width, is_narrow_from_the_start
+):
+    """The box and its text are still there when the window is wide again."""
+    app = ChatApp(ScriptedAgent([say(CODE), ask_approval("pay")]))
+    size = (width, 6) if is_narrow_from_the_start else (80, 24)
+    async with app.run_test(size=size) as pilot:
+        for _ in range(2):
+            await _send(app, pilot)
+        await pilot.resize_terminal(width, 6)
+        await pilot.pause(0.05)
+        await pilot.resize_terminal(80, 24)
+        await pilot.pause(0.05)
+        assert "Approve" in screen_text(app)

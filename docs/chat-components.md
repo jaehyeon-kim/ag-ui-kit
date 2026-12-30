@@ -1,19 +1,21 @@
 # Chat Components
 
-A chat has parts around the cards, such as the message box, the list of conversations and the question of an approval. This page shows each of them with its code. [Widgets](widgets/index.md) does the same for what stands inside a card.
+The components of a chat are the parts around the cards: the window, the message box, and the entries of an answer, such as a tool call. The options of `web.run` and `terminal.run` turn them on. For the parts inside a card, see [Widgets](widgets/index.md).
 
-Each example makes an `agent` and its `options`. `web.run(agent, **options)` opens it in the browser, and `terminal.run(agent, **options)` in the terminal. The files are in [`docs/snippets/chat-components`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/docs/snippets/chat-components), and each takes the channel to open:
+Each example defines an `agent` and its `options`, for `web.run(agent, **options)` or `terminal.run(agent, **options)`. The files in [`docs/snippets/chat-components`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/docs/snippets/chat-components) take the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/chat-components/approval.py web
 uv run --all-extras python docs/snippets/chat-components/approval.py terminal
 ```
 
+---
+
 ## Window
 
 ### Page
 
-The chat fills the page or the terminal. It is the shortest way to open an agent, and [Web Channel](guides/web-channel.md) and [Terminal Channel](guides/terminal-channel.md) list all options.
+`web.run` fills a web page with the chat, and `terminal.run` the terminal. [Web Channel](guides/web-channel.md) and [Terminal Channel](guides/terminal-channel.md) list all options.
 
 === "Web"
 
@@ -39,7 +41,7 @@ On the web, Tab goes through the buttons and Enter sends the message. In the ter
 
 ### Side Panel and Pop-Up Button
 
-`web.chat` puts the chat into a page of your own. With `layout`, it needs no place there, because a button in the corner opens it. Use a side panel for a chat that stays open beside the work, and a pop-up for a short question.
+`web.chat` puts the chat into an existing NiceGUI page. `layout` sets its place: `"inline"`, the default, draws it where the call stands, and the two others open it with a button in the corner. A side panel fits a chat that stays open beside the work, and a pop-up a short question.
 
 With `"sidebar"`, the chat takes the right side of the window:
 
@@ -78,16 +80,16 @@ def pop_up():
     )
 ```
 
-Escape closes both, and the focus goes back to the button. The terminal has no panel, because the chat is the whole screen. To put it into an app of your own, see [Terminal Channel](guides/terminal-channel.md).
+Escape closes both, and the focus goes back to the button. The terminal has no panel, because the chat is the whole screen. [Embed the App](guides/terminal-channel.md#embed-the-app) shows the chat inside another Textual program.
 
 ### Conversation List
 
-With `conversations`, the chat keeps its messages in a file and lists the conversations, with the latest one first. Use it when the user comes back to earlier answers. [Conversations](guides/conversations.md) shows how each user gets their own list.
+`conversations` takes a `ConversationStore`, which keeps the messages in a file. The chat lists the conversations, with the pinned and then the latest ones first. The user can search them, save one as a file, and leave one while the agent works in it. [Conversations](guides/conversations.md) describes the store, and separate lists for several users.
 
 === "Web"
 
-    ![The list of two conversations beside the chat, with the button New conversation above it](assets/chat/conversations-light.png#only-light){ width="760" loading=lazy }
-    ![The list of two conversations beside the chat, with the button New conversation above it](assets/chat/conversations-dark.png#only-dark){ width="760" loading=lazy }
+    ![The list of two conversations beside the chat, with the button New conversation and a search box above it](assets/chat/conversations-light.png#only-light){ width="760" loading=lazy }
+    ![The list of two conversations beside the chat, with the button New conversation and a search box above it](assets/chat/conversations-dark.png#only-dark){ width="760" loading=lazy }
 
 === "Terminal"
 
@@ -113,11 +115,11 @@ options = {
 }
 ```
 
-On a narrow window, a button in the title bar opens the list. In the terminal, Ctrl+L shows it in place of the chat, the arrow keys choose, Enter opens a conversation, and N starts a new one.
+On a narrow window, a button in the title bar opens the list. The three dots of an entry open its menu. In the terminal, Ctrl+L shows the list in place of the chat, the arrow keys choose, Enter opens a conversation, N starts a new one, and the slash searches.
 
 ### Agent Chooser
 
-A mapping of names and agents gives the user a choice. Each agent has a conversation of its own. [Several Agents](guides/several-agents.md) shows more, such as agents that give work to others.
+A mapping of names to agents in place of one agent adds a list to the title bar. Each agent has a separate conversation. [Several Agents](guides/several-agents.md) covers headers for each agent, and agents that give work to others.
 
 === "Web"
 
@@ -143,7 +145,7 @@ On the web, the arrow keys move through the open list and Enter chooses. In the 
 
 ### Inspector
 
-The inspector shows the events that the agent sent, its tools and the shared state. Use it while you build an agent, and leave it out where others use the chat. [Inspector](guides/inspector.md) explains what it shows.
+`inspector=True` adds a panel with the events that the agent sent, its tools and the shared state. It is for the development of an agent, because it shows everything that the agent sends. [Inspector](guides/inspector.md) describes the panel.
 
 === "Web"
 
@@ -176,11 +178,23 @@ options = {
 
 On the web, a button in the title bar opens it. In the terminal, F12 opens it and Escape goes back to the chat.
 
+---
+
 ## Message Box
+
+`settings` takes a `Card` with lists and boxes, such as one for the model. A button beside the message box opens it, and F5 in the terminal. [Agent Settings](guides/web-channel.md#agent-settings) shows how the agent reads the values.
+
+=== "Web"
+
+    ![The user opens the settings beside the message box, chooses the thorough model and saves. The next answer comes from that model](assets/moving/settings-web.gif){ width="760" loading=lazy }
+
+=== "Terminal"
+
+    ![In a terminal, the user opens the settings with F5, chooses the thorough model and saves. The next answer comes from that model](assets/moving/settings-terminal.gif){ width="760" loading=lazy }
 
 ### Welcome Screen and Suggestions
 
-An empty chat greets the user. `Labels` holds the greeting and the line below it, and `suggestions` offers messages that one click sends. [Your Own Style](guides/your-own-style.md) shows how to draw a welcome of your own.
+An empty chat shows a greeting. `Labels` holds the greeting and the line below it, and `suggestions` offers messages that one click sends. A function in `parts` draws another greeting, see [Theme and Layout](guides/theme-and-layout.md#draw-a-part).
 
 === "Web"
 
@@ -229,7 +243,7 @@ In both channels, Tab or Shift+Tab goes to a suggestion and Enter sends it.
 
 ### Attachments
 
-With `attachments`, a message takes files. Name the types and the size that your agent can read. [Attachments](guides/attachments.md) shows what the agent gets.
+`attachments` lets a message take files. `Attachments` names the types, the size and the number of the files that the agent can read. [Attachments](guides/attachments.md) shows what the agent gets.
 
 === "Web"
 
@@ -257,7 +271,7 @@ On the web, the user presses the button Add files, drops a file on the message b
 
 ### Command Menu
 
-A slash at the start of the message box lists the commands of your application. Use them for steps that the user repeats, such as a new conversation. [Web Channel](guides/web-channel.md#commands-and-suggestions) shows what a command may return.
+`commands` takes a list of `Command`, which a slash at the start of the message box opens. A command calls a Python function, and a text that it returns is sent as a message. [Web Channel](guides/web-channel.md#commands-and-suggestions) lists what a command can return.
 
 === "Web"
 
@@ -297,7 +311,7 @@ The keys are the same in both channels: the arrow keys choose, Enter or Tab writ
 
 ### Voice
 
-`voice` adds a microphone to the message box, and a button below each answer that reads it aloud. Each works without the other. [Web Channel](guides/web-channel.md#speak-and-listen) says where the sound goes.
+`voice` takes a `web.Voice`. Its `transcribe` adds a microphone to the message box, and `read_aloud` a button below each answer that reads it aloud. Each works without the other. [Web Channel](guides/web-channel.md#speak-and-listen) says where the sound goes.
 
 ![The chat listens: the message box shows that a recording goes on, and the answer above has a button that reads it aloud](assets/chat/voice-light.png#only-light){ width="760" loading=lazy }
 ![The chat listens: the message box shows that a recording goes on, and the answer above has a button that reads it aloud](assets/chat/voice-dark.png#only-dark){ width="760" loading=lazy }
@@ -321,11 +335,33 @@ options = {
 
 Enter on the microphone starts and finishes a recording, and Escape discards it. The terminal has no microphone and does not read aloud, so `terminal.run` does not take this option.
 
+---
+
 ## Answer
+
+`on_rating` adds the buttons Good answer and Bad answer, and a bad rating can have a comment. [Ratings](guides/web-channel.md#ratings) shows the function behind them.
+
+=== "Web"
+
+    ![The user rates an answer as a bad one, writes that an order is missing, and the comment stands below the answer](assets/moving/ratings-web.gif){ width="760" loading=lazy }
+
+=== "Terminal"
+
+    ![In a terminal, the user goes to the answer, rates it as a bad one and writes that an order is missing](assets/moving/ratings-terminal.gif){ width="760" loading=lazy }
+
+`show_usage=True` adds a line with the [tokens](guides/web-channel.md#token-usage) of the answer, and `times=True` the time of each message.
+
+=== "Web"
+
+    ![On the web, the user asks which orders are late, and below the answer stands that it took 1 204 tokens, 1 180 in and 24 out](assets/moving/usage-web.gif){ width="760" loading=lazy }
+
+=== "Terminal"
+
+    ![In a terminal, the user asks which orders are late, and below the answer stands that it took 1 204 tokens, 1 180 in and 24 out](assets/moving/usage-terminal.gif){ width="760" loading=lazy }
 
 ### Reasoning
 
-What an agent thinks before it answers is one line, which opens. It needs no option: the line appears when the agent sends its thoughts.
+The thoughts of an agent before its answer are one line, which opens. The line needs no option, and appears when the agent sends the reasoning events of AG-UI.
 
 === "Web"
 
@@ -356,7 +392,7 @@ In both channels, Tab goes to the line and Enter opens or closes it.
 
 ### Tool Calls
 
-A call of a tool is one line with its name and its status, and it opens to the arguments and the result. A function that you register for the tool turns the result into a card, which stands below the line. [Cards and Widgets](guides/cards-and-widgets.md) shows how.
+A tool call is one line with the name of the tool and its status. It opens to the arguments and the result. A [card function](guides/cards-and-widgets.md) for the tool turns the result into a card below the line, and `cards` takes the registry with these functions.
 
 === "Web"
 
@@ -398,11 +434,56 @@ options = {
 }
 ```
 
-In both channels, Tab goes to the line of a call and Enter opens it.
+In both channels, Tab goes to the line of a call and Enter opens it. A call with a card has no line to open in the terminal.
+
+A call that the agent marks as failed has the word "failed" and no card. On the web, the line opens to the reason, and the terminal shows the reason below it. [Failed Tool Calls](guides/cards-and-widgets.md#failed-tool-calls) lists the marks:
+
+=== "Web"
+
+    ![The open call of list_orders with the word failed, its argument and the reason of the agent](assets/chat/failed_call-light.png#only-light){ width="760" loading=lazy }
+    ![The open call of list_orders with the word failed, its argument and the reason of the agent](assets/chat/failed_call-dark.png#only-dark){ width="760" loading=lazy }
+
+=== "Terminal"
+
+    ![The failed call in a terminal, with the reason below its line](assets/chat/failed_call-terminal.png){ width="760" loading=lazy }
+
+```python title="docs/snippets/chat-components/failed_call.py:example"
+from ag_ui_kit import Card, ComponentRegistry, ScriptedAgent, Table
+from ag_ui_kit.client.scripted import call_tool, say
+
+cards = ComponentRegistry()
+
+
+@cards.tool("list_orders")
+def list_orders(result):
+    """Draw the orders as a table. A failed call does not reach this function."""
+    return Card(widgets=[Table.from_records(result)])
+
+
+agent = ScriptedAgent(
+    [
+        [
+            call_tool(
+                "list_orders",
+                {"status": "late"},
+                result="",
+                error="The order service does not answer.",
+            ),
+            say("I cannot read the orders now."),
+        ]
+    ],
+    repeat=True,
+)
+options = {
+    "title": "Shop Assistant",
+    "cards": cards,
+    "suggestions": ["Which orders are late?"],
+}
+```
 
 ### Approval
 
-A tool that changes something can wait for the user. The chat asks, and the agent goes on after the answer. [Approvals](guides/approvals.md) shows a card of your own for the question, and one that asks for values.
+An approval is a question of the agent before a tool runs. The chat shows it when a run ends with an AG-UI interrupt, and the agent goes on after the answer. [Approvals](guides/approvals.md) covers a card function for the question, a form, and an A2UI card of the agent.
 
 === "Web"
 

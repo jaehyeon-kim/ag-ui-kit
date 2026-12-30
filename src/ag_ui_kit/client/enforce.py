@@ -3,6 +3,9 @@
 What the protocol does not describe is removed with a warning, because a newer agent may send
 it. A field the protocol does describe, holding a wrong value, is an error, because that is a
 defect of the agent. The rule is in the Processing Model page of the AG-UI specification.
+
+The one exception is `error` on `TOOL_CALL_RESULT`, which the draft of AG-UI 1.1 describes. The
+client keeps it, because nothing else says at once that a tool failed.
 """
 
 from __future__ import annotations
@@ -58,7 +61,13 @@ def parse_event(data: Any, warn: Warn) -> BaseEvent | None:
         )
         return None
     removed: list[str] = []
-    known = _strip(data, model, "", removed)
+    draft = _draft_fields(data, name)
+    known = _strip(
+        {key: value for key, value in data.items() if key not in draft},
+        model,
+        "",
+        removed,
+    )
     if known is _DROP:
         warn(
             f"dropped an event {name}, which holds a value that AG-UI {PROTOCOL_VERSION} "
@@ -69,6 +78,9 @@ def parse_event(data: Any, warn: Warn) -> BaseEvent | None:
         warn(
             f"removed {path} from {name}, which AG-UI {PROTOCOL_VERSION} does not describe"
         )
+    known.update(draft)
+    if draft.get("error") == "":
+        warn(f"{name} has an empty error, which gives no reason for the failure")
     try:
         # Strict, so that a number sent as text is an error and is not turned into a number
         event = model.model_validate_json(json.dumps(known), strict=True)
@@ -77,6 +89,17 @@ def parse_event(data: Any, warn: Warn) -> BaseEvent | None:
     if isinstance(event, RunStartedEvent):
         _check_version(event.protocol_version, warn)
     return event
+
+
+def _draft_fields(data: dict[str, Any], name: str) -> dict[str, Any]:
+    """Return the fields of the AG-UI 1.1 draft that the client keeps.
+
+    The models of AG-UI allow a field that they do not know, so the event carries it. A value
+    that is no text goes the way of every unknown field.
+    """
+    if name == "TOOL_CALL_RESULT" and isinstance(data.get("error"), str):
+        return {"error": data["error"]}
+    return {}
 
 
 @cache

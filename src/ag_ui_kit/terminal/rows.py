@@ -201,12 +201,14 @@ def _widths(
     columns = list(zip(*rows, strict=True))
     widths = [
         max(
-            least.get(number, 1),
-            *(cell_len(w) for cell in column for w in cell.plain.split()),
+            [
+                least.get(number, 1),
+                *(cell_len(w) for cell in column for w in cell.plain.split()),
+            ]
         )
         for number, column in enumerate(columns)
     ]
-    wanted = [max(1, *(cell.cell_len for cell in column)) for column in columns]
+    wanted = [max([1, *(cell.cell_len for cell in column)]) for column in columns]
     left = room - sum(widths) - gap * (len(columns) - 1)
     if left < 0 and len(rows) > 1:
         return []

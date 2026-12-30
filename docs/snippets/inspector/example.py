@@ -3,7 +3,7 @@
 from ag_ui.core import TextMessageEndEvent
 
 from ag_ui_kit import ScriptedAgent, web
-from ag_ui_kit.client.scripted import Step, call_tool, say, set_state
+from ag_ui_kit.client.scripted import Step, call_tool, report_usage, say, set_state
 
 ORDERS = [
     {"id": 1042, "customer": "Ana Souza", "days_late": 5},
@@ -16,6 +16,7 @@ agent = ScriptedAgent(
             call_tool("list_orders", {"status": "late"}, result=ORDERS),
             set_state({"orders": ORDERS}),
             say("Two orders are late. Order **1042** has waited longest."),
+            report_usage(1180, 24, model="small-model"),
         ],
         # The end of a message that never started
         [Step(lambda _: [TextMessageEndEvent(message_id="answer-2")])],

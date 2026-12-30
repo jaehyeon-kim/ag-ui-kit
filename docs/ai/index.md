@@ -1,15 +1,17 @@
 # AI Assistants
 
-Ask a coding assistant to "put my Pydantic AI agent in the terminal and show its orders as a table". It needs the rules of ag-ui-kit, and a way to check what it wrote. This section gives it both.
+ag-ui-kit has a skill, an MCP server and a plugin for AI coding assistants. The skill holds the rules for writing a chat and its cards, and the server checks the cards and the stream of an agent. The plugin installs both.
 
-| Part | What it gives the assistant | Page |
+| Part | What it is | Page |
 |---|---|---|
 | Agent skill | a folder, `skills/ag-ui-kit/`, of rules in the Agent Skills format | [Agent Skill](agent-skill.md) |
-| MCP server | `ag-ui-kit mcp`, with tools that list the widgets, check a card and check an agent's stream | [MCP Server](mcp-server.md) |
+| MCP server | `ag-ui-kit mcp`, with tools that list the widgets, check a card and check the stream of an agent | [MCP Server](mcp-server.md) |
 | Plugin | one install for Claude Code, Codex or Antigravity that adds the skill and the server | [Plugin](plugin.md) |
 | `llms.txt` | the pages of this site as text | below |
 
-Start with the plugin. Install the skill or the server alone when your tool has no plugins.
+The skill and the server also work alone, for a tool without plugins.
+
+---
 
 ## Documentation as Text
 
@@ -18,4 +20,4 @@ The site publishes two files, built from its menu:
 - [`llms.txt`](https://jaehyeon.me/ag-ui-kit/llms.txt) is an index of the pages with a link to each.
 - [`llms-full.txt`](https://jaehyeon.me/ag-ui-kit/llms-full.txt) holds every page in one file.
 
-Give an assistant one of them when its tool cannot install a skill.
+They suit an assistant whose tool cannot install a skill.

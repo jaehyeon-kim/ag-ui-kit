@@ -1,0 +1,277 @@
+# Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries since
+# Monday, and the routes of today, a Thursday, until late in the morning. The traffic gets slow, and
+# van 3 breaks down. All people and streets are invented.
+simulation:
+  sim_id: Dispatch
+  factor: 0  # as fast as the computer allows
+  random_seed: 7
+  logical_start_time: 2026-11-30T08:00:00
+
+# --8<-- [start:model]
+resources:
+  # Each van has one driver, who does one stop after the other
+  vans: {family: true, queue: priority}
+
+variables:
+  traffic: 1.0
+
+services:
+  # A stop takes 15 minutes on average: park, find the door, hand over, scan
+  handing_over: {dist: gamma, shape: 9, scale: 100}
+
+scenario:
+  # From 09:15 on Thursday, a drive takes longer
+  - {at: 73.25 hours, path: Dispatch.variables.traffic, value: 1.8}
+
+tasks:
+  plan:
+    payload: {}
+    attributes: [van, customer, street, lat, lon, due, note, video]
+    next: deliver
+  deliver:
+    resource: {of: vans, key: attr.van}
+    priority: 1
+    vars:
+      at_the_door: {gen: sample, service: handing_over}
+    service_time: attr.drive * 60 * registry["Dispatch.variables.traffic"] + at_the_door
+    payload: null
+    next: delivered
+  delivered:
+    payload: {}
+    attributes: [left_at, message, words]
+  # The driver calls, finishes the stop, and then the van waits for the workshop
+  report_breakdown:
+    payload: {}
+    attributes: [van, reason]
+    next: wait_for_workshop
+  wait_for_workshop:
+    resource: {of: vans, key: attr.van}
+    priority: 0
+    service_time: 8 hours
+    payload: null
+# --8<-- [end:model]
+  # The deliveries from Monday to Wednesday, between 08:00 and 17:00
+  on_duty:
+    payload: null
+    next: {when: [{condition: t < 259200 and t % 86400 < 32400, task: past_delivery}]}
+  past_delivery:
+    vars:
+      late: {gen: normal, mean: {gen: attr, name: late}, std: 9}
+      chance: {gen: repeat, times: 3, value: {gen: uniform, low: 0, high: 100}}
+    payload:
+      number: {gen: sequence, start: 1}
+      minutes_late: {gen: expr, expr: "int(max(0, late))"}
+      first_try: {gen: expr, expr: "int(chance[0] < attr.first_try)"}
+      photo: {gen: expr, expr: "int(chance[1] < attr.photo)"}
+      stars: {gen: switch, on: {gen: expr, expr: "chance[2] - attr.five_stars"},
+              cases: [{max: 0, value: 5}, {max: 12, value: 4}], default: 3}
+    attributes: [van, driver]
+
+arrivals:
+  since_monday:
+    # Each driver delivers a parcel every 22 minutes on average
+    gap: {gen: sample, dist: exponential, mean: 22 min}
+    spawn: on_duty
+    # late is in minutes, and below 0 in good time. The last three are chances in percent
+    keys:
+      van-1: {van: 1, driver: Maya Torres, late: -8, first_try: 94, photo: 97, five_stars: 85}
+      van-2: {van: 2, driver: Ben Carver, late: -2, first_try: 88, photo: 70, five_stars: 70}
+      van-3: {van: 3, driver: Leo Novak, late: -6, first_try: 97, photo: 88, five_stars: 90}
+      van-4: {van: 4, driver: Chloe Bennett, late: -10, first_try: 91, photo: 99, five_stars: 80}
+      van-5: {van: 5, driver: Sam Okafor, late: 5, first_try: 76, photo: 82, five_stars: 55}
+  breakdown:
+    first_at: 74.2 hours  # Thursday at 10:12
+    gap: 0
+    max_events: 1
+    spawn: report_breakdown
+    attributes: {van: 3, reason: The engine warning light is on and the van does not start.}
+  # --8<-- [start:stops]
+  stops:
+    first_at: 72 hours  # Thursday at 08:00
+    gap: 0
+    max_events: 1
+    spawn: plan
+    attributes:
+      note: null
+      video: null
+      message: null
+      words: null
+      left_at: {gen: weighted, options: {Front door: 5, Reception: 2, Parcel locker: 2}}
+    # drive is the way from the stop before, in minutes
+    keys:
+      # Van 1
+      101: {van: 1, customer: Ada Whitlow, street: 61 Larkwing Court,
+        lat: 39.7615, lon: -104.9713, drive: 7, due: "08:45"}
+      102: {van: 1, customer: Union Print Shop, street: 25 Cinder Path,
+        lat: 39.7666, lon: -104.9903, drive: 5, due: "09:00"}
+      103: {van: 1, customer: Marta Quill, street: 25 Quillfeather Street,
+        lat: 39.7622, lon: -105.0095, drive: 5, due: "09:30"}
+      104: {van: 1, customer: Seven Seas Books, street: 70 Cinder Path,
+        lat: 39.748, lon: -105.0132, drive: 5, due: "09:45"}
+      105: {van: 1, customer: Jonah Pell, street: 78 Old Kiln Road,
+        lat: 39.7313, lon: -105.0197, drive: 6, due: "10:00"}
+      106: {van: 1, customer: Old Mill Cafe, street: 80 Foxtail Lane,
+        lat: 39.7194, lon: -105.0054, drive: 5, due: "10:30"}
+      107: {van: 1, customer: City Clinic, street: 69 Quillfeather Street,
+        lat: 39.7249, lon: -104.9922, drive: 4, due: "10:45",
+        note: Use the loading dock behind the building, video: loading-dock.mp4}
+      108: {van: 1, customer: Nina Farrow, street: 32 Bramblegate,
+        lat: 39.7249, lon: -104.9778, drive: 4, due: "11:00"}
+      109: {van: 1, customer: Harbor Tea House, street: 58 Bramblegate,
+        lat: 39.732, lon: -104.9631, drive: 4, due: "11:15"}
+      110: {van: 1, customer: Carl Dunmore, street: 83 Hazelmoor Avenue,
+        lat: 39.7517, lon: -104.9619, drive: 7, due: "11:45"}
+      # Van 2
+      201: {van: 2, customer: Peter Vance, street: 60 Foxtail Lane,
+        lat: 39.7333, lon: -104.947, drive: 15, due: "08:45"}
+      202: {van: 2, customer: Green Door Yoga, street: 12 Millwheel Street,
+        lat: 39.7307, lon: -104.9675, drive: 5, due: "09:15"}
+      203: {van: 2, customer: Olga Brandt, street: 67 Hazelmoor Avenue,
+        lat: 39.7143, lon: -104.9759, drive: 6, due: "09:30"}
+      204: {van: 2, customer: Hilltop School, street: 15 Old Kiln Road,
+        lat: 39.7002, lon: -104.9719, drive: 5, due: "10:00",
+        note: Ring at the side gate}
+      205: {van: 2, customer: Tom Ashby, street: 10 Tinker Lane,
+        lat: 39.6908, lon: -104.9571, drive: 5, due: "10:15"}
+      206: {van: 2, customer: Lena Marsh, street: 28 Thistledown Avenue,
+        lat: 39.6915, lon: -104.9364, drive: 5, due: "10:30"}
+      207: {van: 2, customer: Bright Smile Dental, street: 92 Old Kiln Road,
+        lat: 39.6937, lon: -104.9184, drive: 5, due: "11:00"}
+      208: {van: 2, customer: Rosa Miller, street: 27 Cinder Path,
+        lat: 39.7035, lon: -104.9109, drive: 4, due: "11:15",
+        note: Third floor and no lift}
+      209: {van: 2, customer: Paper Moon Toys, street: 41 Juniper Steps,
+        lat: 39.7186, lon: -104.9179, drive: 5, due: "11:30"}
+      210: {van: 2, customer: Victor Hale, street: 17 Marlow Bend,
+        lat: 39.7261, lon: -104.9251, drive: 3, due: "11:45"}
+      # Van 3
+      301: {van: 3, customer: Irene Castell, street: 9 Larkwing Court,
+        lat: 39.771, lon: -105.0163, drive: 16, due: "08:45"}
+      302: {van: 3, customer: Fern and Pot, street: 73 Copperfield Row,
+        lat: 39.7845, lon: -105.0234, drive: 5, due: "09:15"}
+      303: {van: 3, customer: Hugo Lindqvist, street: 95 Cinder Path,
+        lat: 39.7891, lon: -105.035, drive: 3, due: "09:30"}
+      304: {van: 3, customer: North Gate Garage, street: 16 Old Kiln Road,
+        lat: 39.794, lon: -105.0508, drive: 4, due: "09:45"}
+      305: {van: 3, customer: Sara Oduya, street: 36 Amberley Row,
+        lat: 39.7798, lon: -105.0623, drive: 6, due: "10:15"}
+      306: {van: 3, customer: Blue Kettle Diner, street: 40 Thistledown Avenue,
+        lat: 39.7626, lon: -105.0743, drive: 7, due: "10:30"}
+      307: {van: 3, customer: Emil Novotny, street: 79 Foxtail Lane,
+        lat: 39.7588, lon: -105.0606, drive: 4, due: "10:45"}
+      308: {van: 3, customer: Wild Oak Framing, street: 20 Copperfield Row,
+        lat: 39.7527, lon: -105.0436, drive: 5, due: "11:15"}
+      309: {van: 3, customer: Grace Tillman, street: 80 Juniper Steps,
+        lat: 39.7544, lon: -105.0308, drive: 3, due: "11:30"}
+      310: {van: 3, customer: Silver Lane Hotel, street: 11 Quillfeather Street,
+        lat: 39.7615, lon: -105.0136, drive: 5, due: "11:45"}
+      # Van 4
+      401: {van: 4, customer: Dora Finch, street: 3 Bramblegate,
+        lat: 39.7628, lon: -104.9166, drive: 11, due: "08:45"}
+      402: {van: 4, customer: Second Spin Records, street: 18 Bramblegate,
+        lat: 39.7468, lon: -104.9225, drive: 6, due: "09:15"}
+      403: {van: 4, customer: Corner Bakery, street: 51 Marlow Bend,
+        lat: 39.732, lon: -104.9141, drive: 5, due: "09:30",
+        left_at: Neighbour, message: bakery.mp3,
+        words: "The bakery was closed, so I left the parcel at the hair salon next door. They are open until six."}
+      404: {van: 4, customer: Amir Haddad, street: 31 Amberley Row,
+        lat: 39.7273, lon: -104.8951, drive: 5, due: "09:45"}
+      405: {van: 4, customer: Eastside Vet, street: 22 Millwheel Street,
+        lat: 39.724, lon: -104.8755, drive: 5, due: "10:15"}
+      406: {van: 4, customer: Julia Renner, street: 89 Old Kiln Road,
+        lat: 39.7364, lon: -104.8624, drive: 5, due: "10:30"}
+      407: {van: 4, customer: Evergreen Pharmacy, street: 55 Tinker Lane,
+        lat: 39.753, lon: -104.8584, drive: 6, due: "10:45"}
+      408: {van: 4, customer: Oscar Bloom, street: 34 Copperfield Row,
+        lat: 39.7578, lon: -104.8712, drive: 4, due: "11:15"}
+      409: {van: 4, customer: Little Owl Nursery, street: 55 Amberley Row,
+        lat: 39.7698, lon: -104.8856, drive: 5, due: "11:30"}
+      410: {van: 4, customer: Paula Greer, street: 68 Marlow Bend,
+        lat: 39.7683, lon: -104.9052, drive: 5, due: "11:45"}
+      # Van 5
+      501: {van: 5, customer: Milo Santos, street: 18 Copperfield Row,
+        lat: 39.7247, lon: -105.0081, drive: 22, due: "09:00"}
+      502: {van: 5, customer: Copper Pan Kitchen, street: 80 Bramblegate,
+        lat: 39.7235, lon: -105.0263, drive: 5, due: "09:15"}
+      503: {van: 5, customer: Ruth Ellery, street: 28 Millwheel Street,
+        lat: 39.7149, lon: -105.0383, drive: 4, due: "09:45"}
+      504: {van: 5, customer: South Park Library, street: 59 Copperfield Row,
+        lat: 39.7063, lon: -105.0494, drive: 4, due: "10:00"}
+      505: {van: 5, customer: Ben Okoro, street: 49 Saddler Street,
+        lat: 39.6937, lon: -105.0494, drive: 4, due: "10:15"}
+      506: {van: 5, customer: Lucky Clover Florist, street: 48 Marlow Bend,
+        lat: 39.6822, lon: -105.0379, drive: 5, due: "10:30"}
+      507: {van: 5, customer: Ella Voss, street: 86 Millwheel Street,
+        lat: 39.6686, lon: -105.0188, drive: 7, due: "11:00"}
+      508: {van: 5, customer: Anvil Bike Works, street: 19 Bramblegate,
+        lat: 39.6797, lon: -105.0037, drive: 5, due: "11:15"}
+      509: {van: 5, customer: Theo Marchetti, street: 47 Millwheel Street,
+        lat: 39.6912, lon: -105.0045, drive: 4, due: "11:30"}
+      510: {van: 5, customer: Rosewood Hotel, street: 78 Foxtail Lane,
+        lat: 39.7032, lon: -105.0034, drive: 4, due: "12:00"}
+  # --8<-- [end:stops]
+
+run: {until: 75 hours}
+
+# --8<-- [start:egress]
+egress:
+  - type: Postgres
+    when: {expr: "record.task == 'plan'"}
+    config:
+      # odctl sets POSTGRES_DSN for every simulation of its desflow server
+      connection_dsn: ${POSTGRES_DSN}
+      table_policy: drop_and_create
+      tables:
+        dispatch.stops:
+          # event_id is the number of the stop
+          columns:
+            event_id: TEXT
+            van: INTEGER
+            customer: TEXT
+            street: TEXT
+            lat: DOUBLE PRECISION
+            lon: DOUBLE PRECISION
+            due: TEXT
+            note: TEXT
+            video: TEXT
+          primary_key: event_id
+  - type: Postgres
+    when: {expr: "record.task == 'delivered'"}
+    config:
+      connection_dsn: ${POSTGRES_DSN}
+      table_policy: drop_and_create
+      tables:
+        dispatch.deliveries:
+          columns:
+            event_id: TEXT
+            timestamp: TEXT
+            left_at: TEXT
+            message: TEXT
+            words: TEXT
+          primary_key: event_id
+# --8<-- [end:egress]
+  - type: Postgres
+    when: {expr: "record.task == 'report_breakdown'"}
+    config:
+      connection_dsn: ${POSTGRES_DSN}
+      table_policy: drop_and_create
+      tables:
+        dispatch.breakdowns:
+          columns: {van: INTEGER, timestamp: TEXT, reason: TEXT}
+          primary_key: van
+  - type: Postgres
+    when: {expr: "record.task == 'past_delivery'"}
+    config:
+      connection_dsn: ${POSTGRES_DSN}
+      table_policy: drop_and_create
+      tables:
+        dispatch.past_deliveries:
+          columns:
+            number: INTEGER
+            van: INTEGER
+            driver: TEXT
+            minutes_late: INTEGER
+            stars: INTEGER
+            first_try: INTEGER
+            photo: INTEGER
+          primary_key: number

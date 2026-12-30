@@ -12,6 +12,7 @@ The page builders are plain functions so the tests and the skill's generator can
 import json
 import sys
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from ag_ui_kit.models import list_widgets, widget_example
@@ -23,7 +24,13 @@ import widget_pages
 
 # The address of each page that moved or was removed, and the page that took its place, as a
 # path from the old page's folder. Each old address gets a page that opens the new one.
-MOVED_PAGES: dict[str, str] = {}
+MOVED_PAGES = {
+    "guides/your-own-style": "../theme-and-layout/",
+    "examples/shop-assistant": "../support-desk/",
+    "examples/simulation-agent": "../warehouse-operations/",
+    "examples/shop-operations": "../warehouse-operations/",
+    "examples/local-services-agent": "../",
+}
 
 
 def redirect(target: str) -> str:
@@ -66,15 +73,19 @@ def visible_commands() -> list[str]:
     List the commands that `ag-ui-kit --help` shows.
 
     Returns:
-        list[str]: The names, in the order of the help.
+        list[str]: The names, each group before its own commands.
     """
+    from typer.main import get_command
+
     from ag_ui_kit.cli import app
 
-    return [
-        command.name or command.callback.__name__  # type: ignore[union-attr]
-        for command in app.registered_commands
-        if not command.hidden
-    ]
+    root: Any = get_command(app)
+    names = []
+    for name, command in root.commands.items():
+        if not command.hidden:
+            names.append(name)
+            names += [f"{name} {part}" for part in getattr(command, "commands", ())]
+    return names
 
 
 def cli_reference() -> str:
@@ -94,7 +105,7 @@ def cli_reference() -> str:
     ]
     for name in ["", *visible_commands()]:
         command = f"ag-ui-kit {name}".strip()
-        args = [name, "--help"] if name else ["--help"]
+        args = [*name.split(), "--help"]
         lines += ["", f"## {command}", "", "```text", _help_text(args), "```"]
     return "\n".join(lines) + "\n"
 

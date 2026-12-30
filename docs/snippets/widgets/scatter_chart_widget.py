@@ -30,7 +30,7 @@ named_axes = ScatterChart(
     title="Weight and price",
     x_label="Weight in kg",
     y_label="Price",
-    unit="EUR",
+    unit="USD",
     series=[
         PointSeries(
             name="Parcels",
@@ -53,7 +53,7 @@ two_carriers = ScatterChart(
     title="Weight and price of two carriers",
     x_label="Weight in kg",
     y_label="Price",
-    unit="EUR",
+    unit="USD",
     series=[
         PointSeries(name="North Post", points=[Point(x=w, y=3 + w) for w in weights]),
         PointSeries(

@@ -1,4 +1,4 @@
-"""Use it for one picture. `Gallery` shows several in a row. The address starts with `https://`, or the picture stands in the card as a `data:` address. An address of a file on a disk is refused.
+"""Use it for one picture. `Gallery` shows several in a row. The address starts with `https://` or `http://`, or the picture stands in the card as a `data:` address. An address of a file on a disk is refused.
 
 Keyboard: It takes no focus. A screen reader reads `alt`.
 

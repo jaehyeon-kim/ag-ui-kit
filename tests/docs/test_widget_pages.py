@@ -59,12 +59,19 @@ CHAT_GUIDES = {
     "on_rating": "web-channel",
     "on_error": "web-channel",
     "user": "conversations",
+    "keep_running": "conversations",
+    "times": "web-channel",
+    "notices": "web-channel",
     "a2ui": "agent-interfaces",
     "apps": "agent-pages",
     "media": "web-channel",
-    "theme": "your-own-style",
-    "brand": "your-own-style",
-    "parts": "your-own-style",
+    "theme": "theme-and-layout",
+    "brand": "theme-and-layout",
+    "parts": "theme-and-layout",
+    "settings": "web-channel",
+    "forwarded_props": "web-channel",
+    "on_usage": "web-channel",
+    "show_usage": "web-channel",
 }
 # What stands in a conversation, with the heading or the guide that shows it
 ITEM_PARTS = {
@@ -195,9 +202,10 @@ def test_no_picture_is_left_over():
         f"{s}-{e.name}-{m}" for s, f in FILES.items() for e in f.examples for m in MODES
     }
     pictures = {path.stem for path in (DOCS / "assets" / "widgets").glob("*.png")}
-    # The parcels stand in the examples of the images
+    # The parcels stand in the examples of the images, and the clothes in the carousel
     parcels = {"parcel-front", "parcel-top", "parcel-label"}
-    assert pictures == names | parcels
+    clothes = {"shirt", "jacket", "scarf", "bag"}
+    assert pictures == names | parcels | clothes
 
 
 def test_each_widget_has_a_page_with_all_its_parts():

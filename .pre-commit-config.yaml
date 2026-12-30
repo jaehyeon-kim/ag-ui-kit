@@ -34,18 +34,21 @@ repos:
       - id: mypy
         # The hook runs in an environment of its own, so it needs the packages whose types
         # the code uses. A missing one is an error, not an `Any`.
-        additional_dependencies:
+        additional_dependencies: &types
           - ag-ui-protocol==1.0.0
           - httpx>=0.28.1
           - httpx-sse>=0.4.3
+          - hypothesis>=6.179.0
           - jsonpatch>=1.33
           - latex2mathml>=3.81.0,<4
           - mcp>=2.3.0,<3
           - mkdocs>=1.6.1,<2.0
           - mkdocs-gen-files>=0.6.1
           - nicegui>=4.2.0,<5
+          - psycopg[binary]>=3.2
           - pydantic-ai-slim[ag-ui,mcp,openai]>=2.84.0
           - pytest>=9.1.1
+          - pytest-playwright>=0.10.0
           - textual>=8.2.8,<9
           - textual-image>=0.12.0,<1
           - typer>=0.27.2,<1
@@ -54,4 +57,25 @@ repos:
         # All files each time, because a test module is found beside the one that imports
         # it only when both are checked.
         pass_filenames: false
-        args: [src, tests, scripts, examples]
+        args: [src, tests, scripts]
+      # Each example is an application of its own, with files of the same names
+      - id: mypy
+        name: mypy, examples/support_desk
+        additional_dependencies: *types
+        pass_filenames: false
+        args: [examples/support_desk]
+      - id: mypy
+        name: mypy, examples/warehouse_operations
+        additional_dependencies: *types
+        pass_filenames: false
+        args: [examples/warehouse_operations]
+      - id: mypy
+        name: mypy, examples/delivery_dispatch
+        additional_dependencies: *types
+        pass_filenames: false
+        args: [examples/delivery_dispatch]
+      - id: mypy
+        name: mypy, docker
+        additional_dependencies: *types
+        pass_filenames: false
+        args: [docker]

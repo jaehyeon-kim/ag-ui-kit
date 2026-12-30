@@ -1,10 +1,14 @@
-# Interfaces Made by the Agent
+# Agent Interfaces
 
-This guide shows a form that the agent makes while it talks with a customer. [Cards and Widgets](cards-and-widgets.md) is for the cards that your application makes.
+An agent can describe an interface, such as a form with a chart, in [A2UI](https://a2ui.org/), a format in JSON. The option `a2ui` draws it in the chat with the [widgets](../widgets/index.md) of ag-ui-kit, on the web and in the terminal. This guide is about interfaces of the agent. For cards that the application makes, see [Cards and Widgets](cards-and-widgets.md).
 
-## Let the Agent Draw
+---
 
-An agent describes an interface with [A2UI](https://a2ui.org/), a format in JSON. The chat draws nothing of it until you pass `A2UI`:
+<a id="let-the-agent-draw"></a>
+
+## Turn On A2UI
+
+`web.run` and `terminal.run` take an `A2UI` as `a2ui`. Without it, nothing of an interface is drawn:
 
 ```python title="docs/snippets/agent-interfaces/example.py:web" hl_lines="1 8"
 interfaces = A2UI()
@@ -26,23 +30,28 @@ if __name__ in {"__main__", "__mp_main__"}:
 
     ![In a terminal, the customer asks to return an order. The agent shows a form and a tab with a chart of the refund. The customer looks at the chart, writes what happened and sends the form, and the agent answers with the pick-up day](../assets/moving/agent-interfaces-terminal.gif)
 
-`terminal.run` takes `a2ui` as well.
+| Option of `A2UI` | Default | What it does |
+|---|---|---|
+| `tool` | `False` | Offers the agent the tool `render_a2ui`, for an agent that does not know A2UI. The description of the tool is part of each request |
+| `catalog` | `None` | The widgets and the functions that the tool offers, as a [`Catalog`](widget-catalog.md). Without it, the tool describes the general components of A2UI |
+| `picture_hosts` | `()` | The servers whose pictures, videos and sounds are loaded, such as `images.example.com`. One of another server is a link |
+| `agent_values` | `False` | Lets a value and a check of a card call a [function of the agent](catalog-functions.md#call-a-function-of-the-agent). Each call starts a run |
 
-The chat uses its own [widgets](../widgets/index.md): the tabs, the boxes and the chart above are the same ones that a card of your application has. So the form has the colours of your [`Theme`](your-own-style.md). In the terminal, the user writes a date as `2026-12-30` and a time as `14:30`. A text that is no date turns red, and the button sends no date.
+---
 
-## Where an Interface Comes From
+<a id="where-an-interface-comes-from"></a>
 
-The chat draws the interface of any of these agents:
+## Sources of an Interface
 
-| The agent | What it needs |
+| Agent | What it needs |
 |---|---|
-| returns A2UI from a tool, under the key `a2ui_operations` | nothing more |
-| uses the A2UI middleware or toolkit of AG-UI | nothing more |
-| knows nothing of A2UI | `A2UI(tool=True)`, which offers it the tool `render_a2ui` |
+| returns A2UI from a tool, under the key `a2ui_operations` | `A2UI()` |
+| uses the A2UI middleware or toolkit of AG-UI | `A2UI()` |
+| does not know A2UI | `A2UI(tool=True)` |
 
-The first one gives you the most control, because your code writes the form and the model only chooses when to show it:
+With a tool that returns A2UI, the code of the agent writes the form, and the model only chooses when to show it:
 
-```python title="docs/snippets/agent-interfaces/agent.py:tool"
+```python title="docs/snippets/agent-interfaces/agent.py:tool" hl_lines="7 10"
 agent = Agent(
     FunctionModel(stream_function=answer),
     instructions="You help customers. Show the return form when one asks for it.",
@@ -55,13 +64,17 @@ def return_form():
     return FORM
 ```
 
-With `tool=True`, the model writes the whole interface. [Widget Catalog](widget-catalog.md) offers it the widgets of ag-ui-kit by their own names. The description of the tool is part of each request, and a small model makes mistakes in it. The chat returns a mistake to the agent, which can then try again.
+With `tool=True`, the model writes the whole interface. The chat returns a mistake to the agent, which can then try again. A small model makes such mistakes often, and a catalog with few widgets helps it.
 
-## Describe a Form
+---
 
-`FORM` holds a flat list of components. The one with the id `root` stands at the top, and the others are named by their ids. `Tabs` holds the form and a chart, and `{"@path": "/note"}` connects an input to the data:
+<a id="describe-a-form"></a>
 
-```python title="docs/snippets/agent-interfaces/form.py:form"
+## Components
+
+`FORM` of the example holds a flat list of components. The one with the id `root` stands at the top, and the others are named by their ids. `Tabs` holds the form and a chart, and `{"@path": "/note"}` connects a box to the data:
+
+```python title="docs/snippets/agent-interfaces/form.py:form" hl_lines="51 69 83 86 90"
 COMPONENTS = [
     {
         "id": "root",
@@ -160,15 +173,15 @@ FORM = {
 }
 ```
 
-The chat reads A2UI 1.0 and 0.9, which writes `path`, `call` and `checks` without the sign `@`. It draws every component of the [basic catalog](https://a2ui.org/specification/v1.0-a2ui/). Some look different from a page made for A2UI:
+The chat reads A2UI 1.0 and 0.9. Version 0.9 writes `path`, `call` and `checks` without the sign `@`. The chat draws every component of the [basic catalog](https://a2ui.org/specification/v1.0-a2ui/):
 
-| Component | What the chat shows |
+| Component | What the chat draws |
 |---|---|
 | `Tabs` | [`Tabs`](../widgets/layout/tabs.md) |
 | `Modal` | a [`Collapsible`](../widgets/layout/collapsible.md) with the words of its button |
 | `Row` | one line, a row of buttons and boxes, or [`Columns`](../widgets/layout/columns.md) where the parts are longer |
 | `TextField` | an `Input`, a `NumberInput` or a `PasswordInput`, by its `variant` |
-| `DateTimeInput` | a `DateInput` or a `TimeInput` |
+| `DateTimeInput` | a `DateInput` or a `TimeInput`. In the terminal, a date is typed as `2026-12-30` and a time as `14:30` |
 | `CheckBox` | a `Checkbox` |
 | `ChoicePicker` | a `Select`, with a search when it is `filterable` |
 | `Slider` | a `Slider` |
@@ -177,13 +190,17 @@ The chat reads A2UI 1.0 and 0.9, which writes `path`, `call` and `checks` withou
 | `Table` and the charts of another catalog, such as `BarChart`, `DonutChart` or `GaugeChart` | the [widget](../widgets/index.md) for it, from its `rows`, `data` or `value` |
 | any other component | its title, its values and its button |
 
-A card holds a container inside a container. What lies deeper is drawn below its title.
+A card holds a container inside a container. What lies deeper is drawn below its title. The colours come from the `Theme` of the chat.
 
-## What the Agent Gets
+---
 
-A pressed button sends the values that its `context` names. The chat first runs the `@checks` of those inputs, and shows the message of a check that fails. The agent gets a message of the user with the name of the button and the values:
+<a id="what-the-agent-gets"></a>
 
-```python title="docs/snippets/agent-interfaces/example.py:action"
+## Answer to the Agent
+
+A button with an `event` sends the values that its `context` names. The chat first runs the `@checks` of those boxes, and shows the message of a check that fails. The agent then gets a message of the user, which holds the name of the event and the values as JSON:
+
+```python title="docs/snippets/agent-interfaces/example.py:action" hl_lines="3 4"
 def booked(run_input):
     """Read the pressed button from the user's last message."""
     _, _, text = run_input.messages[-1].content.partition("A2UI user action:\n")
@@ -191,20 +208,39 @@ def booked(run_input):
     return say(f"Thank you. We collect order 1042 on **{context['date']}**.")
 ```
 
-A number is sent as a number, and an empty number, date or time as `null`. The values come from the user, so check them again in the agent before you act on them. The names of these buttons never reach the `actions` of your application.
+- **Types:** a number is sent as a number, and an empty number, date or time as `null`.
+- **Checks in the agent:** the values come from the user, so the agent has to check them again before it acts on them.
+- **`actions`:** the names of these buttons do not reach the `actions` of the application.
 
-## What an Interface May Do
+A button with a `functionCall` runs a function in place of the event, see [Catalog Functions](catalog-functions.md). An A2UI card can also ask for an [approval](approvals.md#a2ui-card-of-the-agent).
+
+---
+
+<a id="what-an-interface-may-do"></a>
+
+## Security and Limits
 
 The text of an interface can come from a document or a web page that the model read. The chat treats it as untrusted:
 
-- **No code:** every text is shown as text, and a link opens only `http` and `https` addresses.
-- **Pictures, videos and sounds:** one from a server is a link, because its address can carry data out of the chat. `A2UI(picture_hosts=["images.example.com"])` loads those of a server that you trust.
-- **Size:** an interface with more than 1,000 components, 50 levels or 1 MB is refused, and the chat says why.
-- **Passwords:** a password that the user types goes to the agent with the button, as every value does. Ask for none that matters outside your application. The saved [conversation](conversations.md) and the [inspector](inspector.md) hold the message without it, and its box is empty after the click. If the agent repeats it in a text of its own, that text is kept.
+- **No code:** a text is shown as text, and a link opens only `http` and `https` addresses.
+- **Pictures, videos and sounds:** one from a server is a link, because its address can carry data out of the chat. `picture_hosts` names the servers to load from.
+- **Passwords:** a password goes to the agent with the button, as every value does. The saved [conversation](conversations.md) and the [inspector](inspector.md) hold the message without it, and the box is empty after the click. A text in which the agent repeats the password is saved as it is.
+
+| Limit | Value |
+|---|---|
+| Interfaces in one place of the chat | 20 |
+| Components of an interface | 1,000 |
+| Components inside each other | 50 |
+| Characters of JSON for one place, with all changes | 1 MB |
+| Texts, boxes, buttons and rows that are drawn | 500 |
+
+An interface over a limit is refused, and the chat says why.
+
+---
 
 ## Runnable Example
 
-[`example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/agent-interfaces/example.py) in `docs/snippets/agent-interfaces` holds the chat with a scripted agent. [`agent.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/agent-interfaces/agent.py) is the same agent with Pydantic AI, and `form.py` is the form of both:
+[`docs/snippets/agent-interfaces/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/agent-interfaces/example.py) holds the chat with a scripted agent. [`agent.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/agent-interfaces/agent.py) is the same agent with Pydantic AI, and `form.py` is the form of both:
 
 ```bash
 uv run --all-extras python docs/snippets/agent-interfaces/example.py

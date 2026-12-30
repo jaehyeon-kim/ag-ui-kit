@@ -6,20 +6,37 @@ import os
 import pytest
 from ag_ui.core import AgentCapabilities
 from terminal_screen import screen_text
+from textual import events
+from textual.screen import ModalScreen
+from textual.widgets import Button as PlainButton
 from textual.widgets import Input
 
-from ag_ui_kit import Attachments, Command, ScriptedAgent
+from ag_ui_kit import (
+    Attachments,
+    Card,
+    Command,
+    ComponentRegistry,
+    ConversationStore,
+    Option,
+    ScriptedAgent,
+    Select,
+)
 from ag_ui_kit.client.items import MessageItem
-from ag_ui_kit.client.scripted import ask_approval, fail, say
+from ag_ui_kit.client.scripted import ask_approval, call_tool, fail, say
+from ag_ui_kit.models import Button, Rating
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.box import (
     EditBox,
     FileLine,
     MessageBox,
+    PathBox,
     WaitingLine,
     _as_typed,
     paths_for,
 )
+from ag_ui_kit.terminal.cards import CardButton
+from ag_ui_kit.terminal.cards.forms import CardBoxes, Stars
+from ag_ui_kit.terminal.channel import SaidView
 
 HOSTILE = "\x1b]0;title\x07[@click=app.quit]x[/]"
 
@@ -328,7 +345,7 @@ async def test_a_path_is_completed_and_the_file_is_sent(tmp_path):
         await pilot.pause()
         assert app.focused is _box(app)
         assert "late.txt · 4 B" in screen_text(app)
-        await pilot.press("enter")
+        await pilot.press("end", "enter")
         await _idle(app, pilot)
         assert not app.query(FileLine)
         assert "+ late.txt · 4 B" in screen_text(app)
@@ -425,7 +442,7 @@ async def test_files_of_a_failed_run_come_back(tmp_path):
         await pilot.press(*"First", "enter")
         await pilot.pause(0.05)
         await _add(app, pilot, tmp_path / "a.txt")
-        await pilot.press("enter")
+        await pilot.press("end", "enter")
         await pilot.pause(0.05)
         assert "a.txt" in screen_text(app)
         assert not app.query(FileLine)
@@ -457,3 +474,330 @@ def test_a_dropped_file_of_a_network_drive():
 @pytest.mark.parametrize("begun", ["/no/such/folder/a", "a\0b/c", "~nobody-here/x"])
 def test_a_path_that_cannot_be_read_lists_nothing(begun):
     assert paths_for(begun) == []
+
+
+async def test_enter_twice_adds_a_file_once(tmp_path):
+    (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+    app = ChatApp(
+        ScriptedAgent([]), attachments=Attachments(types=["text/plain"], max_count=1)
+    )
+    async with app.run_test(size=(100, 24)) as pilot:
+        await pilot.press("ctrl+p")
+        box = app.query_one(PathBox)
+        box._input.value = str(tmp_path / "a.txt")
+        await pilot.pause(0.1)
+        for _ in range(2):
+            app.post_message(events.Key("enter", "\r"))
+        async with asyncio.timeout(10):
+            while box.display:
+                await pilot.pause(0.02)
+        await pilot.pause(0.1)
+        assert [file.name for file in app._files] == ["a.txt"]
+
+
+async def test_enter_twice_in_a_changed_message():
+    app = ChatApp(ScriptedAgent([say("One."), say("Two.")]))
+    async with app.run_test(size=(100, 24)) as pilot:
+        await pilot.press("H", "i", "enter")
+        async with asyncio.timeout(10):
+            while len(app.session.items) < 2 or app.session.status != "idle":
+                await pilot.pause(0.02)
+        (said,) = app.query(SaidView)
+        said.focus()
+        await pilot.press("enter")
+        async with asyncio.timeout(10):
+            while not said.query(EditBox):
+                await pilot.pause(0.02)
+        await pilot.press("end")
+        await pilot.pause(0.05)
+        for _ in range(2):
+            app.post_message(events.Key("enter", "\r"))
+        async with asyncio.timeout(10):
+            # The chat is empty for a moment, between the old message and the new one
+            while [item.text for item in app.session.items][-1:] != ["Two."]:
+                await pilot.pause(0.02)
+
+
+@pytest.mark.parametrize("size", [40, 100])
+async def test_a_table_with_a_column_without_words(size):
+    """Its first head is empty, as in most tables that compare things."""
+    text = "| | Bike | Car |\n|---|---|---|\n| | 2 | 4 |\n"
+    app = ChatApp(ScriptedAgent([say(text)], delay=0.01))
+    async with app.run_test(size=(size, 24)) as pilot:
+        await pilot.press("H", "i", "enter")
+        async with asyncio.timeout(10):
+            while len(app.session.items) < 2 or app.session.status != "idle":
+                await pilot.pause(0.02)
+        await pilot.pause(0.05)
+        assert "Bike" in screen_text(app)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a link needs a right on Windows")
+def test_a_link_to_itself_does_not_hide_the_files(tmp_path):
+    (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "loop").symlink_to("loop")
+    names = [os.path.basename(path) for path in paths_for(f"{tmp_path}{os.sep}")]
+    assert names == ["a.txt", "loop"]
+
+
+def _press(app, *keys):
+    """Send keys in one piece, as from a slow connection."""
+    for key in keys:
+        app.post_message(events.Key(key, key if len(key) == 1 else None))
+
+
+async def test_a_command_that_arrives_in_one_piece_runs():
+    """The list still belongs to the text before."""
+    ran = []
+    commands = [
+        Command(
+            name=name,
+            description=name,
+            run=lambda session, text, name=name: ran.append(name),
+        )
+        for name in ("address", "new")
+    ]
+    app = ChatApp(ScriptedAgent([]), commands=commands)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.press("slash")
+        await pilot.pause(0.05)
+        _press(app, *"new", "enter")
+        await _until(pilot, lambda: ran)
+        assert (ran, _box(app).text) == (["new"], "")
+
+
+@pytest.mark.parametrize("key", ["delete", "enter"])
+async def test_a_key_twice_on_a_waiting_message(key):
+    agent = _SlowAgent([say("One.")])
+    app = ChatApp(agent)
+    async with app.run_test(size=(80, 24), notifications=True) as pilot:
+        for text in ("First", "Second"):
+            await pilot.press(*text, "enter")
+            await pilot.pause(0.05)
+        await pilot.press("ctrl+b")
+        _press(app, key, key)
+        await _until(pilot, lambda: not app.session.waiting)
+        await pilot.pause(0.05)
+        assert not list(app._notifications)
+        agent.go.set()
+        await _idle(app, pilot)
+
+
+async def _with_a_draft(app, pilot):
+    """Two turns, and a message that the user has begun to write."""
+    for text in ("one", "two"):
+        await app.session.send(text)
+    _box(app).write("half a dra")
+    await pilot.pause(0.05)
+
+
+async def _edit_a_message(app, pilot, path):
+    app.query(SaidView).last().focus()
+    await pilot.press("enter")
+    await _until(pilot, lambda: app.query(EditBox))
+    app.query_one(EditBox).text = "two agai"
+    await pilot.press("end", "n")
+    return lambda: "two again" in _texts(app)
+
+
+async def _open_a_message(app, pilot, path):
+    app.query(SaidView).first().focus()
+    return lambda: app.query(EditBox)
+
+
+async def _open_a_conversation(app, pilot, path):
+    await app.session.new()
+    await pilot.pause(0.05)
+    _box(app).text = "half a dra"
+    await pilot.press("ctrl+l")
+    await _until(pilot, lambda: app.screen.focused is not None and app.screen.is_modal)
+    return lambda: not app.screen.is_modal
+
+
+async def _name_a_file(app, pilot, path):
+    await pilot.press("ctrl+p")
+    app.query_one(PathBox)._input.value = str(path)
+    await pilot.pause(0.1)
+    return lambda: not app.query_one(PathBox).display
+
+
+async def _take_an_earlier_message(app, pilot, path):
+    await pilot.press("f3")
+    await _until(pilot, lambda: app.screen.focused is not None and app.screen.is_modal)
+    return lambda: not app.screen.is_modal
+
+
+def _card(widget, kind):
+    """Press Enter on a control of a card, which starts a run."""
+
+    async def prepare(app, pilot, path):
+        app.session.cards.tool("find")(lambda result: Card(widgets=[widget]))
+        await app.session.send("card")
+        await _until(pilot, lambda: app.query(kind))
+        await pilot.pause(0.05)
+        control = app.query(kind).first()
+        if isinstance(control, CardBoxes):
+            control.highlighted = 0
+        elif isinstance(control, Stars):
+            control.show(3)
+        count = len(app.session.items)
+        control.focus()
+        await _until(pilot, lambda: app.focused is control)
+        return lambda: len(app.session.items) >= count + 2
+
+    return prepare
+
+
+_press_a_button = _card(Button(id="go", label="Go on"), CardButton)
+_choose_from_a_list = _card(
+    Select(
+        id="size", label="Size", options=[Option(value="a", label="A")], look="list"
+    ),
+    CardBoxes,
+)
+_give_stars = _card(Rating(id="stars", label="Stars"), Stars)
+
+
+def _answer(run):
+    """Answer with a card when the user asks for one."""
+    if run.messages[-1].content == "card":
+        return [call_tool("find", result="x"), say("Here.")]
+    return say("Answer.")
+
+
+def _texts(app):
+    return [getattr(item, "text", "") for item in app.session.items]
+
+
+def _enter(app):
+    app.post_message(events.Key("enter", "\r"))
+
+
+@pytest.mark.parametrize(
+    "prepare",
+    [
+        _edit_a_message,
+        _open_a_message,
+        _open_a_conversation,
+        _name_a_file,
+        _take_an_earlier_message,
+        _press_a_button,
+        _choose_from_a_list,
+        _give_stars,
+    ],
+)
+async def test_a_second_quick_enter_reaches_nothing_else(
+    prepare, tmp_path, monkeypatch
+):
+    path = tmp_path / "a.txt"
+    path.write_text("x", encoding="utf-8")
+    app = ChatApp(
+        ScriptedAgent([_answer], repeat=True),
+        conversations=ConversationStore(tmp_path / "chats.db"),
+        attachments=Attachments(),
+        cards=ComponentRegistry(),
+    )
+    async with app.run_test(size=(100, 30)) as pilot:
+        await _with_a_draft(app, pilot)
+        has_moved = await prepare(app, pilot, path)
+        _enter(app)
+        monkeypatch.setattr(
+            "ag_ui_kit.terminal.app._SECOND_ENTER", 60
+        )  # a slow computer
+        await _until(pilot, has_moved)
+        await _until(pilot, lambda: app.session.status == "idle")
+        count, draft = len(app.session.items), _box(app).text
+        for _ in range(3):  # a key that is held down
+            _enter(app)
+            await pilot.pause(0.05)
+        await _until(pilot, lambda: app.session.status == "idle")
+        assert (len(app.session.items), _box(app).text) == (count, draft)
+
+
+async def test_a_second_enter_that_no_widget_took_reaches_nothing_else():
+    """The app looks for a binding of what has the focus by then."""
+    app = ChatApp(ScriptedAgent([say("Answer.")], repeat=True))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await _with_a_draft(app, pilot)
+        said = app.query(SaidView)
+        said.first().focus()
+        await _until(pilot, lambda: app.focused is said.first())
+        # What the first Enter was on, while the next one is on its way
+        app._last_enter = (0, app.query_one("#message", MessageBox))
+        app._last_enter[1].display = False
+        key = events.Key("enter", "\r")
+        key._set_forwarded()
+        app.post_message(key)
+        await pilot.pause(0.1)
+        assert not app.query(EditBox)
+
+
+async def test_a_second_quick_enter_presses_nothing_on_another_screen(monkeypatch):
+    pressed = []
+
+    class Dialog(ModalScreen[None]):
+        def compose(self):
+            yield PlainButton("Delete")
+
+        def on_button_pressed(self):
+            pressed.append(True)
+
+    command = Command(
+        name="open",
+        description="Open",
+        run=lambda session, text: app.push_screen(Dialog()) and None,
+    )
+    app = ChatApp(ScriptedAgent([]), commands=[command])
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.press("slash", *"open")
+        await pilot.pause(0.05)
+        _enter(app)
+        monkeypatch.setattr(
+            "ag_ui_kit.terminal.app._SECOND_ENTER", 60
+        )  # a slow computer
+        await _until(pilot, lambda: app.screen.is_modal and app.focused is not None)
+        for _ in range(3):
+            _enter(app)
+            await pilot.pause(0.05)
+        assert not pressed
+
+
+async def test_a_key_that_is_held_down_starts_the_time_again(monkeypatch):
+    """The terminal repeats the key for longer than the half second."""
+    clock = [100.0]
+    monkeypatch.setattr("ag_ui_kit.terminal.app.monotonic", lambda: clock[0])
+    app = ChatApp(ScriptedAgent([say("Answer.")], repeat=True))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await _with_a_draft(app, pilot)
+        has_moved = await _edit_a_message(app, pilot, None)
+        _enter(app)
+        await _until(pilot, has_moved)
+        await _until(pilot, lambda: app.session.status == "idle")
+        count = len(app.session.items)
+        for _ in range(5):
+            clock[0] += 0.3
+            _enter(app)
+            await pilot.pause(0.02)
+        assert (len(app.session.items), _box(app).text) == (count, "half a dra")
+
+
+@pytest.mark.parametrize("by", ["time", "another key", "a paste", "a click"])
+async def test_a_later_enter_sends_the_draft(by, monkeypatch):
+    app = ChatApp(ScriptedAgent([say("Answer.")], repeat=True))
+    async with app.run_test(size=(100, 30)) as pilot:
+        await _with_a_draft(app, pilot)
+        has_moved = await _edit_a_message(app, pilot, None)
+        _enter(app)
+        await _until(pilot, has_moved)
+        await _until(pilot, lambda: app.session.status == "idle")
+        if by == "time":
+            monkeypatch.setattr("ag_ui_kit.terminal.app._SECOND_ENTER", 0)
+        elif by == "a paste":
+            app.post_message(events.Paste("w"))
+        elif by == "a click":
+            await pilot.click(_box(app))
+        else:
+            await pilot.press("w")
+        _enter(app)
+        said = "half a dra" if by in ("time", "a click") else "half a draw"
+        await _until(pilot, lambda: said in _texts(app))

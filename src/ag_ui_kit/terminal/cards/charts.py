@@ -391,7 +391,7 @@ class _Axes:
                 mark = _MARKS[owner % len(_MARKS)]
                 self._marks.setdefault((y // 4, x // 2), (mark, owner))
 
-    def draw_lines(self, *, fills: bool) -> None:
+    def draw_lines(self, *, fills: bool) -> None:  # noqa: C901
         """Join the points that follow each other."""
         zero = self._place((self.left, max(self.bottom, min(0.0, self.top))))[1]
         for owner, (_, line) in enumerate(self.series):

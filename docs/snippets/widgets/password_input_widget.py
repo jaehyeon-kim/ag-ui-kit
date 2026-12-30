@@ -1,4 +1,4 @@
-"""Use it for a text that nobody else should see, such as the code of a voucher. The box is empty again after a click. `Input` shows what is typed.
+"""Use it for a secret text, such as the code of a voucher. The box is empty again after a click. `Input` shows what is typed.
 
 Keyboard: Tab goes to the box.
 

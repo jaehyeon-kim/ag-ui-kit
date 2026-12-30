@@ -136,13 +136,14 @@ nav:
       - Approvals: guides/approvals.md
       - Agent Interfaces: guides/agent-interfaces.md
       - Widget Catalog: guides/widget-catalog.md
+      - Catalog Functions: guides/catalog-functions.md
       - Agent Pages: guides/agent-pages.md
       - Front-End Tools: guides/front-end-tools.md
       - Conversations: guides/conversations.md
       - Several Agents: guides/several-agents.md
       - Attachments: guides/attachments.md
       - Web Channel: guides/web-channel.md
-      - Your Own Style: guides/your-own-style.md
+      - Theme and Layout: guides/theme-and-layout.md
       - Terminal Channel: guides/terminal-channel.md
       - Run in Docker: guides/run-in-docker.md
       - Inspector: guides/inspector.md
@@ -183,6 +184,7 @@ nav:
           - widgets/layout/index.md
           - Divider: widgets/layout/divider.md
           - Columns: widgets/layout/columns.md
+          - Carousel: widgets/layout/carousel.md
           - Tabs: widgets/layout/tabs.md
           - Collapsible: widgets/layout/collapsible.md
       - Forms:
@@ -210,10 +212,9 @@ nav:
           - Map: widgets/media/map.md
   - Examples:
       - examples/index.md
-      - Shop Assistant: examples/shop-assistant.md
-      - Simulation Agent: examples/simulation-agent.md
-      - Local Services Agent: examples/local-services-agent.md
-      - Shop Operations: examples/shop-operations.md
+      - Support Desk: examples/support-desk.md
+      - Warehouse Operations: examples/warehouse-operations.md
+      - Delivery Dispatch: examples/delivery-dispatch.md
   - AI Assistants:
       - ai/index.md
       - Plugin: ai/plugin.md

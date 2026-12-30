@@ -1,6 +1,6 @@
 [project]
 name = "ag-ui-kit"
-version = "0.4.0"
+version = "0.5.0"
 description = "Chat interfaces for AI agents in Python, on the web and in the terminal: tool results as tables, charts and forms, approvals, attachments and saved conversations, with any agent that serves AG-UI."
 readme = "README.md"
 authors = [
@@ -103,15 +103,15 @@ dev = [
     "ruff>=0.17.8",
     # Checks the import contracts in [tool.importlinter], in the lint job.
     "import-linter>=2.18",
-    # The agents of examples/ and their tests: `ag-ui` for the endpoint, `mcp` for the
-    # tools of desflow and odctl, `openai` for a local Ollama model.
+    # The agents of examples/, of docker/ and of the guides: `ag-ui` for the endpoint,
+    # `mcp` for the tools of an MCP server, `openai` for a model of Ollama.
     "pydantic-ai-slim[ag-ui,mcp,openai]>=2.84.0",
     # Serves the example agents.
     "uvicorn>=0.38.0",
-    # The Simulation Agent and Shop Operations start `desflow mcp`, with its Kafka sink.
-    "desflow[mcp,kafka]>=1.11.0,<2",
-    # The Local Services Agent and Shop Operations start `odctl mcp`.
-    "odctl[mcp]>=1.15.0,<2",
+    # Runs the simulations of examples/ in their tests, without a server.
+    "desflow>=1.11.0,<2",
+    # The examples read and write their PostgreSQL database.
+    "psycopg[binary]>=3.2",
     # Docs site.
     "mike>=2.2.0",
     "mkdocs>=1.6.1,<2.0",
@@ -122,10 +122,14 @@ dev = [
     # The docs tests read mkdocs.yml.
     "pyyaml>=6.0.2",
     "types-pyyaml>=6.0.12",
+    # Makes up the actions and the texts of tests/random.
+    "hypothesis>=6.179.0",
+    # Opens the web chat in Google Chrome, for tests/browser.
+    "pytest-playwright>=0.10.0",
 ]
 # What the image adds to the `web` extra, for the Shop Assistant in it. `dev` has both
 # packages too.
-image = ["pydantic-ai-slim[ag-ui,openai]>=2.84.0", "uvicorn>=0.38.0"]
+image = ["pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0", "uvicorn>=0.38.0"]
 # One framework each, for tests/docs/test_frameworks.py, which runs an agent of each in an
 # environment of its own. CrewAI is not here, because its integration needs a FastAPI
 # below 0.116, which the `web` and `mcp` extras refuse.
@@ -159,7 +163,22 @@ conflicts = [
 # installs on any Python 3.11.
 environments = ["python_full_version >= '3.11.5'"]
 
+[tool.ruff]
+# Each example is an application of its own, which imports its own files
+src = [".", "src", "examples/*"]
+
+[tool.ruff.lint]
+# C901 refuses a function with too many branches. The functions that were above the limit
+# before it came are marked with `noqa`, and RUF100 reports a mark that is no longer needed.
+extend-select = ["C901", "RUF100"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
 [tool.ruff.lint.per-file-ignores]
+# A test or a script lists its cases one after the other
+"tests/*" = ["C901"]
+"scripts/*" = ["C901"]
 # Each check imports a module to prove the extra installs it, and some imports come after
 # the lines that prove the core works without it.
 "scripts/install_checks/*" = ["E402", "F401"]
@@ -169,7 +188,7 @@ mypy_path = ["src"]
 # Agents of the skill's evaluation, several of them with the same name.
 # The agents of tests/docs/frameworks import packages that only their groups install.
 # mypy takes one `conftest`, which is that of tests/docs.
-exclude = ["^scripts/skill/", "^tests/unit/conftest\\.py$", "^tests/docs/frameworks/.*_agent\\.py$"]
+exclude = ["^scripts/skill/", "^tests/(unit|random|browser)/conftest\\.py$", "^tests/docs/frameworks/.*_agent\\.py$"]
 
 [[tool.mypy.overrides]]
 # The library is typed in full, so a caller's type checker can rely on it.
@@ -182,6 +201,11 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 # Only tests import them, and they ship no types.
 module = ["jsonschema", "markdown"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# An example of the docs imports it, and its test puts a stand-in in its place.
+module = ["langfuse"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from docs_helpers import FENCE, REPO, load
+from docs_helpers import FENCE, REPO, app_folder, load
 from nicegui import app as nicegui_app
 from textual.widgets import Button, Tab
 from textual.worker import Worker
@@ -81,8 +81,8 @@ def run_file(path: Path, *arguments: str, monkeypatch: pytest.MonkeyPatch) -> li
         monkeypatch.syspath_prepend(path.parent)
         runpy.run_path(str(path), run_name="__main__")
     else:
-        module = ".".join(path.relative_to(REPO).with_suffix("").parts)
-        runpy.run_module(module, run_name="__main__")
+        with app_folder(path.parent):
+            runpy.run_path(str(path), run_name="__main__")
     return opened
 
 

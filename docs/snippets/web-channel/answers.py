@@ -19,10 +19,12 @@ agent = ScriptedAgent(
 
 # --8<-- [start:answers]
 labels = Labels(
+    language="de",
     welcome="Womit kann ich helfen?",
     placeholder="Nachricht schreiben",
     good_answer="Gute Antwort",
     bad_answer="Schlechte Antwort",
+    rating_comment="Was war falsch? (freiwillig)",
     thought_briefly="Kurz nachgedacht",
     tools_used="{count} Werkzeuge benutzt",
     tools={"list_orders": "Bestellungen lesen"},
@@ -35,8 +37,8 @@ def forward(message, session):
 
 
 def rated(message, session):
-    """Keep what the user thinks of an answer: up, down or None."""
-    print(message.rating, message.text)
+    """Keep what the user thinks of an answer: up, down or None, and why."""
+    print(message.run_id, message.rating, message.comment)
 
 
 def report(error):

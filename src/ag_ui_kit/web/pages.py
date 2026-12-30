@@ -10,9 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -24,12 +23,19 @@ from nicegui.events import GenericEventArguments
 
 from ag_ui_kit.client.a2ui import web_address
 from ag_ui_kit.client.apps import is_origin, title_of
-from ag_ui_kit.client.errors import AgUiKitError, PageError
-from ag_ui_kit.client.items import ActivityItem
+from ag_ui_kit.client.errors import AgUiKitError, PageError, PageStateError
+from ag_ui_kit.client.items import ActivityItem, Attachment
 from ag_ui_kit.client.labels import fill
+from ag_ui_kit.client.page_requests import download_of, state_of, visible_text
 from ag_ui_kit.client.session import ChatSession
-from ag_ui_kit.config import MAX_PAGE_CALLS, MAX_PAGE_HEIGHT, MAX_PAGE_TEXT
-from ag_ui_kit.web.elements import switch
+from ag_ui_kit.config import (
+    MAX_PAGE_CALLS,
+    MAX_PAGE_HEIGHT,
+    MAX_PAGE_TEXT,
+    MAX_VIEW_STATE,
+    PAGE_GOODBYE,
+)
+from ag_ui_kit.web.elements import icon_button, switch
 
 _log = logging.getLogger("ag_ui_kit.web")
 
@@ -39,13 +45,9 @@ _MAX_SERVERS = 100
 _MAX_REFUSALS = 3
 """How often a user says no before the page is not heard any more."""
 
-# Signs that Python calls printable and that nobody sees. A message could carry words in them.
-_UNSEEN = re.compile(
-    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0e\uffa0"
-    "\U000e0100-\U000e01ef]"
-)
-# This one makes a picture of the sign before it, so it stays behind one that is seen
-_EMOJI_SIGN = re.compile("(?:^|(?<=[\\s\ufe0f]))\ufe0f+")
+_INVALID = -32602
+_NOT_NOW = -32603
+"""The errors for a state that is never saved, and for one that a later try may save."""
 
 
 def content_policy(connects_to: list[str], loads_from: list[str]) -> str:
@@ -144,21 +146,40 @@ class PageView:
         self._item = item
         self._labels = session.labels
         self._calls = 0
+        self._waits_for_result = False
         self._refusals = refusals
         self._refuse_open: Callable[[], None] | None = None
+        self._unsaved: list[int] = []
+        self._state: dict[str, Any] = {}
+        self._told = ""
         title = title_of(item, session.labels)
-        with ui.column().classes("agk-app") as self._root:
+        # In full screen the browser puts a dialog above all else, without loading it again
+        with ui.element("dialog").classes("agk-app") as self._root:
+            self._root.props("open").props["aria-label"] = title
             with ui.row().classes("agk-app-title"):
                 ui.icon("sym_r_web_asset").props("aria-hidden=true")
                 ui.label(title).classes("agk-app-name")
                 ui.label(self._labels.page_note).classes("agk-small")
+                for name, icon, label in (
+                    ("larger", "sym_r_open_in_full", self._labels.page_larger),
+                    ("smaller", "sym_r_close_fullscreen", self._labels.page_smaller),
+                ):
+                    button = icon_button(icon, label).classes(f"agk-app-{name}")
+                    is_larger = json.dumps(name == "larger")
+                    button.on(
+                        "click",
+                        js_handler=f"(event) => agk.fillFrom(event, {is_larger})",
+                    )
             self._line = ui.row().classes("agk-notice-line agk-app-line")
             self._line.props("role=status")
             self._place = ui.element("div").classes("agk-app-place")
             self._question = ui.column().classes("agk-app-question")
             self._question.props("role=status").set_visibility(False)
+            self._context = ui.column().classes("agk-app-context")
+            self._context.set_visibility(False)
         self._place.on("page", self._hear, js_handler="(event) => emit(event.detail)")
         self._title = title
+        self._draw_context()
         self._load()
 
     def _load(self) -> None:
@@ -190,8 +211,39 @@ class PageView:
             "result": page.result,
             "hasTools": page.is_app and apps is not None and bool(apps.allowed_tools),
             "tallest": MAX_PAGE_HEIGHT,
+            "hasResult": page.has_result,
+            "fullScreen": apps is not None and apps.full_screen,
+            "modes": page.display_modes,
+            "prefersFullScreen": page.prefers_full_screen,
+            "hasContext": page.has_context,
+            "stateLimit": MAX_VIEW_STATE if page.is_app else 0,
+            "state": self._item.view_state,
         }
+        self._waits_for_result = not page.has_result
         self._run("openPage", settings)
+        self.show_status()
+
+    def show_status(self) -> None:
+        """Show what the agent gets, and tell an app without a result how the run ended."""
+        # The same app in another window may have changed it
+        self._draw_context()
+        # A run that waits for an answer of the user can still bring the result
+        if not self._waits_for_result or self._session.status != "idle":
+            return
+        self._waits_for_result = False
+        reason = "" if self._session._ended_well else "The run ended before the result."
+        self._run("endCall", reason)
+
+    async def close(self) -> None:
+        """Let the page save its work, for a short time, before it is removed."""
+        self._close_question()
+        if self._place.is_deleted or not self._place.client.has_socket_connection:
+            return
+        code = f"return await agk.closePage(getHtmlElement({self._place.id}), {PAGE_GOODBYE})"
+        try:
+            await self._place.client.run_javascript(code, timeout=PAGE_GOODBYE * 2)
+        except TimeoutError:
+            _log.debug("a page did not say in time that it can be removed")
 
     def _run(self, name: str, *values: Any) -> None:
         """Call a function of `chat.js` for the place of the page."""
@@ -257,8 +309,96 @@ class PageView:
                 self._ask(key, self._labels.page_send, text)
             else:
                 self._refuse(key, "a message holds text, and not too much of it")
+        elif method == "ui/download-file":
+            self._download(key, params)
+        elif method == "ui/update-model-context":
+            await self._take_context(key, params)
+        elif method == "ui/set-view-state":
+            await self._save_state(key, params)
         else:
             self._refuse(key, "the chat does not do this", code=-32601)
+
+    def _download(self, key: int, params: dict[str, Any]) -> None:
+        """Ask the user whether a page may give them a file."""
+        try:
+            files, link = download_of(params)
+        except PageError as error:
+            self._refuse(key, str(error))
+            return
+        address = web_address(link) if link else ""
+        if address:
+            self._ask(key, self._labels.page_download, address, address=address)
+        elif files:
+            names = "\n".join(f"{file.name} ({_size(file.size)})" for file in files)
+            self._ask(key, self._labels.page_download, names, files=files)
+        else:
+            self._refuse(key, "this address is not one of the web")
+
+    async def _take_context(self, key: int, params: dict[str, Any]) -> None:
+        """Keep what a page tells the agent, and show the user what it is."""
+        try:
+            text = self._session.set_page_context(self._item, params)
+        except PageError as error:
+            self._refuse(key, str(error))
+            return
+        is_new = text != self._told
+        self._draw_context()
+        self._run("answerPage", key, {}, None)
+        if is_new:
+            # The other windows of the conversation show it too
+            await self._session._change(self._item)
+
+    def _draw_context(self) -> None:
+        """Show what the agent gets from the page now, with a button that ends it."""
+        text = self._session.page_context(self._item)
+        if text == self._told or self._context.is_deleted:
+            return
+
+        def stop() -> None:
+            self._session.stop_page_context(self._item)
+            self._draw_context()
+
+        self._told = text
+        self._context.clear()
+        self._context.set_visibility(bool(text))
+        with self._context:
+            ui.label(self._labels.page_context).classes("agk-small")
+            words = ui.label(text).classes("agk-text agk-app-words")
+            words.props("dir=auto tabindex=0")
+            button = ui.button(
+                self._labels.page_context_stop, color=None, on_click=stop
+            )
+            button.classes("agk-button agk-button-default").props("no-caps unelevated")
+
+    async def _save_state(self, key: int, params: dict[str, Any]) -> None:
+        """Keep the state of a page. One save serves all requests that came meanwhile."""
+        try:
+            state_of(params)
+        except PageError as error:
+            self._refuse(key, str(error), code=_INVALID)
+            return
+        is_saving = bool(self._unsaved)
+        self._unsaved.append(key)
+        self._state = params
+        if is_saving:
+            return
+        while self._unsaved:
+            keys, reason, code = list(self._unsaved), "", _NOT_NOW
+            try:
+                await self._session.save_page_state(self._item, self._state)
+            except PageError as error:
+                reason = str(error)
+                code = _NOT_NOW if isinstance(error, PageStateError) else _INVALID
+            except Exception as error:  # noqa: BLE001 - the store of the application
+                _log.exception("the state of a page could not be saved")
+                reason = "the conversation is not saved"
+                await self._session.report(error)
+            for saved in keys:
+                self._unsaved.remove(saved)
+                if reason:
+                    self._refuse(saved, reason, code=code)
+                else:
+                    self._run("answerPage", saved, {}, None)
 
     async def _call(self, key: int, params: dict[str, Any]) -> None:
         """Call a tool for the page, if the application allows it."""
@@ -286,7 +426,15 @@ class PageView:
         """Tell the page that it does not get what it asked for."""
         self._run("answerPage", key, None, {"code": code, "message": reason})
 
-    def _ask(self, key: int, question: str, text: str, *, address: str = "") -> None:
+    def _ask(
+        self,
+        key: int,
+        question: str,
+        text: str,
+        *,
+        address: str = "",
+        files: Sequence[Attachment] = (),
+    ) -> None:
         """Ask the user, because a page can send a message without a click."""
         refusals = self._refusals[self._item.id]
         if self._refuse_open is not None or refusals >= _MAX_REFUSALS:
@@ -301,7 +449,9 @@ class PageView:
         def agree() -> None:
             self._close_question()
             self._run("answerPage", key, {}, None)
-            if not address:
+            for file in files:
+                self._root.client.download(file.data, file.name, file.media_type)
+            if not address and not files:
                 work = self._send(text)
                 background_tasks.create(work, name="ag-ui-kit page")
 
@@ -316,6 +466,7 @@ class PageView:
                 no = ui.button(self._labels.cancel, color=None, on_click=refuse)
                 no.classes("agk-button agk-button-default").props("no-caps unelevated")
                 word = self._labels.open_link if address else self._labels.send
+                word = self._labels.save if files else word
                 yes = ui.button(word, color=None, on_click=agree)
                 yes.classes("agk-button agk-button-primary agk-app-yes")
                 yes.props("no-caps unelevated")
@@ -342,6 +493,11 @@ class PageView:
         self._question.set_visibility(False)
 
 
+def _size(count: int) -> str:
+    """Write the size of a file as people read it."""
+    return f"{count} B" if count < 1000 else f"{count / 1000:.1f} kB"
+
+
 def _message(params: dict[str, Any]) -> str:
     """Return the text of a message that a page wrote, or nothing for one that is refused."""
     content = params.get("content")
@@ -351,11 +507,5 @@ def _message(params: dict[str, Any]) -> str:
         if not isinstance(part, dict) or part.get("type") != "text":
             return ""
         texts.append(str(part.get("text", "")))
-    # What the user cannot see, the agent does not get
-    text = "".join(
-        sign for sign in "\n".join(texts) if sign.isprintable() or sign == "\n"
-    )
-    text = _EMOJI_SIGN.sub("", _UNSEEN.sub("", text))
-    # Empty lines would push the end of a text out of the sight of the user
-    text = "\n".join(line.strip() for line in text.split("\n") if line.strip())
+    text = visible_text("\n".join(texts))
     return text if len(text) <= MAX_PAGE_TEXT else ""

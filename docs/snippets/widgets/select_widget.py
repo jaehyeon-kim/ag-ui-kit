@@ -1,4 +1,4 @@
-"""Use it when the user picks from what you offer. `Input` takes any text, `Checkbox` a yes or no, and `Rating` a number of stars.
+"""Use it for an answer from a fixed list of options. `Input` takes any text, `Checkbox` a yes or no, and `Rating` a number of stars.
 
 Keyboard: Tab goes to the menu, Enter or Space opens it, and the arrow keys go through the options. In a list, Tab goes to each option, and Space ticks it.
 

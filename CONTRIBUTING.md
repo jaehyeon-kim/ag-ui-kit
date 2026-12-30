@@ -12,12 +12,14 @@ cd ag-ui-kit
 uv sync --all-extras
 ```
 
-A plain `uv sync` removes the extras, and the tests of the channels then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`. No test needs Docker, a browser, a model or the network. `tests/unit/test_web_scripts.py` runs the scripts of the web page in [Node](https://nodejs.org/), and is skipped without it. `tests/docs/test_frameworks.py` installs each agent framework in an environment of its own, so its first run downloads packages.
+A plain `uv sync` removes the extras, and the tests of the channels then fail to import, so pass `--all-extras` to every `uv sync` and `uv run`. No test needs Docker, a model or the network. `tests/browser` needs [Google Chrome](https://www.google.com/chrome/). `tests/unit/test_web_scripts.py` runs the scripts of the web page in [Node](https://nodejs.org/), and is skipped without it. `tests/docs/test_frameworks.py` installs each agent framework in an environment of its own, so its first run downloads packages.
 
 ## Tests
 
 ```bash
 uv run --all-extras pytest tests/unit tests/terminal tests/conformance -q -n auto  # the package
+uv run --all-extras pytest tests/random -q -n logical                              # random actions and text
+uv run --all-extras pytest tests/browser -q -n logical                             # the web chat in Google Chrome
 uv run --all-extras pytest tests/docs -q -n auto                                   # pages, snippets, examples, skill and plugin
 uvx pre-commit run --all-files                                                     # ruff, ruff format, mypy, whitespace, YAML
 uv run --all-extras lint-imports                                                   # the import contract in pyproject.toml
@@ -31,6 +33,8 @@ Run the tests of the package in full once before you push or open a pull request
 
 - **An interface** is tested with `ScriptedAgent`, and an agent of `examples/` with Pydantic AI's `FunctionModel`. No test calls a real model.
 - **The web channel** is tested with NiceGUI's simulated user, and the terminal channel with Textual's `run_test`. Neither shows how a page looks, so also look at a change in a browser or a terminal.
+- **A real browser** runs in `tests/browser`, for what a simulated one cannot show: the focus, the keys, two tabs, and whether each widget fits a narrow card. A test there also fails on an error in the console of the page or in the log of the server. Run these tests alone, because a browser test keeps an event loop open, and an async test in the same process then fails.
+- **Random tests** in `tests/random` make up the order of the actions and the texts with [Hypothesis](https://hypothesis.readthedocs.io/). They make the same ones in each run. When one finds a fault, write its shortest case as a normal test too.
 - **The streams** of `tests/conformance` come from the AG-UI repository and are never edited. `tests/conformance/README.md` names the commit.
 
 ## Rules
@@ -39,10 +43,12 @@ Run the tests of the package in full once before you push or open a pull request
 - **Text is never code.** Text from an agent or a tool is set as text. In the browser it never becomes HTML, except Markdown, which NiceGUI sanitizes. In the terminal it is never markup and holds no control characters. A new place that shows text gets a test with hostile text.
 - **Protocol.** `ag-ui-protocol` is pinned. Raise it together with the streams of the same release.
 - **Extras.** `web`, `terminal` and `mcp` are optional, so import a toolkit only in its own folder or inside a command. `scripts/install_checks/` has a check for each extra.
-- **Python modules.** Settings that more than one module uses go in `config.py`, with the reason for the value. Models go in `models.py`, and names used only inside a module start with `_`.
+- **Python modules.** Settings that more than one module uses go in `config.py`, with the reason for the value. Models go in `models/`, and names used only inside a module start with `_`.
 - **Public API.** `tests/unit/public_api.txt` holds the signature of every public name. After a change on purpose, run `uv run --all-extras python scripts/public_api.py`, and describe a break in the Changelog.
+- **Short functions.** Ruff refuses a function with a complexity above 10 (`C901`). Split a new one. The older ones are marked with `noqa: C901`, and a mark goes when its function is split.
 - **Docstrings.** The first sentence says what a function does. `Args`, `Returns` and `Raises` follow. The docstring of a command is its help, so its lines have at most 72 characters. A comment gives a reason.
 - **Errors.** A message names the file or the value, says what is wrong and what to do.
+- **Examples.** A folder of `examples/` is an application of its own. It imports only its own files and the packages of its `requirements.txt`, and `src/ag_ui_kit/cli/examples.py` lists its files, so that `ag-ui-kit examples get` downloads it. `model.py` is the same in each. Together the examples use every widget, which `tests/docs/test_examples_widgets.py` checks.
 - **Docs with every feature.** A feature carries its page, its example and its place in the skill. `tests/docs/test_feature_docs.py` reads every command, option, widget, extra and MCP tool from the code and fails on one without them.
 - **Generated files follow the code.** Run `uv run --all-extras python scripts/gen_skill.py` after a change to `scripts/skill/`, a widget, a command, an example that the skill shows, or a public docstring. Every docs build runs `scripts/gen_pages.py`.
 
@@ -61,7 +67,7 @@ A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a f
 
 ## Write the Docs
 
-- **Code blocks are copies of files.** A block labelled `title="examples/..."` or `title="docs/snippets/..."` matches that file, or the section of it that the label names. The file marks a section with `# --8<-- [start:name]` and `# --8<-- [end:name]`. Change the file, then copy it into the page.
+- **Code blocks are copies of files.** A block labelled `title="examples/..."`, `title="docker/..."` or `title="docs/snippets/..."` matches that file, or the section of it that the label names. The file marks a section with `# --8<-- [start:name]` and `# --8<-- [end:name]`. Change the file, then copy it into the page.
 - **Code runs.** A test runs every file and compares its output with the page. `DOCS_OUTPUTS=<folder> uv run --all-extras pytest tests/docs` writes the output of each example into the folder, to bring a page up to date.
 - **Pictures.** `scripts/still_pictures.py` takes those of the widgets and of the page Chat Components, in light and dark and in the terminal. It needs Google Chrome. A test fails when an example has changed since its picture. `scripts/moving_pictures.py` records the animations and takes the pictures in `docs/assets/images/`, apart from `widget-catalog.png`, which is taken by hand from a browser. Each diagram is a `.drawio` file with the image that `scripts/diagrams.py` exports from it.
 - **Page size.** A page has at most 10 `##` headings and 15 headings below its title.
@@ -69,7 +75,7 @@ A channel is a subclass of `Channel` in `src/ag_ui_kit/channels/base.py`, in a f
 
 ## Pull Requests
 
-Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the strict docs build, the docs tests and the validation of the plugin. `image.yml` builds, scans and starts the Docker image. The check `checks-passed` of `pull-request.yml` needs all of them. A pull request merges only when it is up to date with `main`, so the merged code is the code that was checked. The merge starts `pipeline.yml`, which runs the unit, terminal and conformance tests on one version of Python and the strict docs build, and then deploys the docs. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
+Work on a branch from `main` and open a pull request against `main`. `checks.yml` runs the style and type checks, the import contract, the install checks, the tests on Python 3.11 to 3.14 and on Windows, the random tests and the browser tests on one version of Python, the strict docs build, the docs tests and the validation of the plugin. `image.yml` builds, scans and starts the Docker image. The check `checks-passed` of `pull-request.yml` needs all of them. A pull request merges only when it is up to date with `main`, so the merged code is the code that was checked. The merge starts `pipeline.yml`, which builds the docs in strict mode and deploys them. It runs no other test, because they would see the same code again. Describe each change of behaviour in the pull request, and add it to the Changelog (`docs/about/changelog.md`).
 
 ## Releases
 
@@ -77,7 +83,7 @@ The maintainer releases. These steps are written down so that each release is th
 
 1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Write the version into `docs/snippets/run-in-docker/compose.yaml` and its page. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
 2. When the instructions of the skill changed, evaluate it once, as `scripts/skill/evals/README.md` describes. A run costs money.
-3. Run the four examples on both channels, installed from the built wheel, with a real model, desflow, odctl and Docker.
+3. Run the three examples on both channels, each in an environment with its `requirements.txt` and the built wheel, with a real model and the services of `odctl up desflow-lite`.
 4. Merge the pull request when `checks-passed` is green. The merge deploys the docs, as the minor version with the name `latest`, so wait until `pipeline.yml` is green too.
 5. Tag the merge commit and publish the GitHub release, whose text is the section of the Changelog:
 

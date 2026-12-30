@@ -53,12 +53,12 @@ services:
 TALK = """
 import asyncio, os, sys
 from ag_ui_kit import ChatSession, ConversationStore
-from ag_ui_kit.cli.serve import _read_headers
+from ag_ui_kit.cli._common import read_headers
 from ag_ui_kit.client.items import MessageItem
 async def talk():
     store = ConversationStore(os.environ["AG_UI_KIT_CONVERSATIONS"])
     session = ChatSession(
-        sys.argv[1], conversations=store, user="ann", headers=_read_headers(None)
+        sys.argv[1], conversations=store, user="ann", headers=read_headers(None)
     )
     await session.send("Which orders are late?")
     print([i.text for i in session.items if isinstance(i, MessageItem)][-1])
@@ -274,21 +274,27 @@ def check_env(project: Project) -> None:
     """
     guide = (ROOT / "docs/guides/run-in-docker.md").read_text(encoding="utf-8")
     blocks = re.findall(r"```bash\n(COMPOSE_PATH_SEPARATOR=.*?)```", guide, re.DOTALL)
-    expect("the guide combines its files twice", len(blocks), lambda n: n == 2)
+    expect("the guide combines its files", len(blocks), lambda n: n == 3)
     folder = project.folder / "guide"
     shutil.copytree(FILES, folder)
     # The second one goes on with the token of the first
     settings = ""
-    for block in blocks:
-        settings += re.sub(r"'.*'", f"'{HARD}'", block)
-        (folder / ".env").write_text(settings)
-        place = ("--project-name", project.name, "--project-directory", str(folder))
+    place = ("--project-name", project.name, "--project-directory", str(folder))
+
+    def read(block: str) -> dict[str, Any]:
+        """Return the services as Compose reads them with an `.env`."""
+        (folder / ".env").write_text(block)
         # Compose looks for the files that `.env` names in the folder that it runs in
         found = project.docker(
             *("compose", *place, "config", "--format", "json"), folder=folder
         )
-        chat = json.loads(found)["services"]["chat"]["environment"]
-        # Compose writes each dollar twice, as its own files need it
+        services: dict[str, Any] = json.loads(found)["services"]
+        return services
+
+    # Compose writes each dollar twice, as its own files need it
+    for block in blocks[:2]:
+        settings += re.sub(r"'.*'", f"'{HARD}'", block)
+        chat = read(settings)["chat"]["environment"]
         values = {name: str(text).replace("$$", "$") for name, text in chat.items()}
         line = values["AG_UI_KIT_HEADERS"].partition("\n")[0]
         expect(
@@ -300,6 +306,17 @@ def check_env(project: Project) -> None:
         "so does the password",
         values["AG_UI_KIT_PASSWORD"],
         lambda text: text == HARD,
+    )
+    services = read(re.sub(r"'.*'", f"'{HARD}'", blocks[2]))
+    expect(
+        "and the hash of the login proxy",
+        services["proxy"]["environment"]["PASSWORD_HASH"].replace("$$", "$"),
+        lambda text: text == HARD,
+    )
+    expect(
+        "behind the login proxy the chat has no port",
+        services["chat"].get("ports"),
+        lambda ports: not ports,
     )
 
 

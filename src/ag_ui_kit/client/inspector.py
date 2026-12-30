@@ -14,7 +14,13 @@ from typing import Any, Literal
 
 from ag_ui.core import BaseEvent
 
-from ag_ui_kit.client.json_text import is_too_deep, load_json, replace_texts
+from ag_ui_kit.client.json_text import (
+    is_too_deep,
+    load_json,
+    replace_halves,
+    replace_texts,
+)
+from ag_ui_kit.client.usage import Usage
 from ag_ui_kit.config import (
     MAX_INSPECTED_RUNS,
     MAX_INSPECTED_SIZE,
@@ -94,7 +100,8 @@ def text_of(event: BaseEvent) -> str:
     Returns:
         The JSON text.
     """
-    value = json.loads(event.model_dump_json(by_alias=True))
+    # A script can hold half of an emoji, which Pydantic's own JSON refuses
+    value = replace_halves(event.model_dump(mode="json", by_alias=True))
     for name, info in type(event).model_fields.items():
         if getattr(event, name) is None and not info.is_required():
             value.pop(info.serialization_alias or info.alias or name, None)
@@ -117,6 +124,8 @@ class InspectedEvent:
     """The JSON as the agent sent it."""
     piece_of: str = ""
     """The id of the text that it adds a piece to, or an empty text."""
+    is_error: bool = False
+    """Whether it says that the run or a tool failed."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -134,6 +143,11 @@ class InspectedLine:
     def type(self) -> str:
         """The type of the events."""
         return self.events[0].type
+
+    @property
+    def is_error(self) -> bool:
+        """Whether the event says that the run or a tool failed."""
+        return self.events[0].is_error
 
     @property
     def seconds(self) -> float:
@@ -180,6 +194,8 @@ class InspectedRun:
     """How it ended, empty while it goes."""
     error: str = ""
     """Why it failed."""
+    usage: Usage | None = None
+    """The tokens that it took, None until it ends."""
     left_out: int = 0
     """How many events were not kept, because the run passed the limit on its size."""
     size: int = 0
@@ -319,7 +335,7 @@ class Inspector:
             return
         if self.hidden:
             data = replace_texts(data, self.hidden)
-        kind, about, piece_of = _read(data)
+        kind, about, piece_of, is_error = _read(data)
         event = InspectedEvent(
             number=len(run.events) + 1,
             seconds=(self._clock() - run.started).total_seconds(),
@@ -327,6 +343,7 @@ class Inspector:
             about=about,
             text=data,
             piece_of=piece_of,
+            is_error=is_error,
         )
         size = _size_of(event)
         while (
@@ -363,16 +380,20 @@ def _size_of(event: InspectedEvent) -> int:
     return sys.getsizeof(event) + sum(map(sys.getsizeof, parts)) + _IN_LIST
 
 
-def _read(data: str) -> tuple[str, str, str]:
-    """Return the type of an event, what it is about, and what it is a piece of."""
+def _read(data: str) -> tuple[str, str, str, bool]:
+    """Return the type of an event, what it is about, what it is a piece of, and whether it
+    says that something failed."""
     try:
         value = None if is_too_deep(data) else load_json(data)
     except ValueError:
         value = None
     kind = value.get("type") if isinstance(value, dict) else None
     if not isinstance(value, dict) or not isinstance(kind, str):
-        return NOT_JSON, data[:_MAX_ABOUT], ""
+        return NOT_JSON, data[:_MAX_ABOUT], "", False
+    error = value.get("error") if kind == "TOOL_CALL_RESULT" else None
     about = next((value[key] for key in _ABOUT if value.get(key)), "")
+    if isinstance(error, str) and error:
+        about = error
     if isinstance(about, dict) and isinstance(about.get("type"), str):
         about = about["type"]
     if not isinstance(about, str):
@@ -382,6 +403,7 @@ def _read(data: str) -> tuple[str, str, str]:
         kind[:80],
         about[: _MAX_ABOUT + 1],
         piece_of if isinstance(piece_of, str) else "",
+        kind == "RUN_ERROR" or isinstance(error, str),
     )
 
 

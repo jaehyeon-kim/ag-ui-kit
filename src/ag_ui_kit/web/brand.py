@@ -16,6 +16,9 @@ _ADDRESS = re.compile(
 )
 _PICTURES = frozenset({".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".webp"})
 _INITIALS = re.compile(r"[^\s\"\\<>./]{1,3}")
+OWN = "ag-ui-kit"
+"""Stands for the icon of this package, where a picture is asked for."""
+_OWN_ICON = Path(__file__).with_name("icon.png")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -23,7 +26,8 @@ class Brand:
     """The logo of an application and the pictures of the speakers. Every value is optional.
 
     A picture is the path of a file on the server, or an address that starts with https://,
-    http:// or data:image/. Only the named file is served, never its folder.
+    http:// or data:image/. Only the named file is served, never its folder. The logo and
+    the icon are those of ag-ui-kit until they are set, and None shows none.
 
     Example:
         ```python
@@ -32,11 +36,11 @@ class Brand:
         ```
     """
 
-    logo: str | Path | None = None
+    logo: str | Path | None = "ag-ui-kit"
     """The picture before the title, and above the greeting of an empty chat."""
     logo_dark: str | Path | None = None
     """The logo in dark mode, when the first one cannot be seen on a dark ground."""
-    icon: str | Path | None = None
+    icon: str | Path | None = "ag-ui-kit"
     """The icon of the browser tab, for `web.run`: a picture, an emoji or up to three letters."""
     assistant: str | Path | None = None
     """What stands beside the answers: a picture, or up to three letters."""
@@ -53,9 +57,10 @@ class Brand:
         for name in ("logo", "logo_dark", "icon", "assistant", "user"):
             value = getattr(self, name)
             may_be_text = name in ("icon", "assistant", "user")
-            if value is not None and not (may_be_text and _is_text(value)):
-                _check_picture(name, value)
-        if self.logo_dark is not None and self.logo is None:
+            if value in (None, OWN) or (may_be_text and _is_text(value)):
+                continue
+            _check_picture(name, value)
+        if self.logo_dark is not None and self.logo in (None, OWN):
             raise ValueError("logo_dark needs logo, which the light mode shows")
 
     def variables(self) -> dict[str, str]:
@@ -81,16 +86,27 @@ class Brand:
         return " ".join(f"agk-with-{name}" for name in names)
 
 
-def favicon(brand: Brand) -> str | Path | None:
-    """Return the icon of the browser tab, in a form that NiceGUI takes.
+def favicon(brand: Brand | None = None) -> str | Path:
+    """Return the icon of the browser tab for a page of your own, such as one with `web.chat`.
+
+    `web.run` sets the icon itself.
 
     Args:
-        brand: The signs of the application.
+        brand: The signs of the application. Without it, the icon is that of ag-ui-kit.
 
     Returns:
         An address, a file, or a text as a drawing, because NiceGUI draws one character only.
-        None when there is no icon.
+
+    Example:
+        ```python
+        ui.run(favicon=web.favicon())
+        ```
     """
+    brand = brand or Brand()
+    if brand.icon is None:
+        return "data:,"  # an empty icon, because NiceGUI shows its own without one
+    if brand.icon == OWN:
+        return _OWN_ICON
     if not isinstance(brand.icon, str) or not _is_text(brand.icon):
         return brand.icon
     size = 100
@@ -115,7 +131,19 @@ def address(picture: str | Path) -> str:
     """
     if isinstance(picture, str) and _ADDRESS.fullmatch(picture):
         return picture
-    return _serve(Path(picture).resolve())
+    return _serve(file_of(picture).resolve())
+
+
+def file_of(picture: str | Path) -> Path:
+    """Return the file of a picture that is no address.
+
+    Args:
+        picture: The path of a file, or the name of this package for its icon.
+
+    Returns:
+        The file.
+    """
+    return _OWN_ICON if picture == OWN else Path(picture)
 
 
 @cache

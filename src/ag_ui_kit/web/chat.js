@@ -93,10 +93,19 @@ window.agk ??= {
         link.target = "_blank";
         link.rel = "noopener noreferrer";
       }
+      for (const place of area.querySelectorAll("time.agk-time:empty")) {
+        const date = new Date(place.dateTime);
+        const isToday = date.toDateString() === new Date().toDateString();
+        const time = { hour: "2-digit", minute: "2-digit" };
+        const day = isToday ? {} : { year: "numeric", month: "short", day: "numeric" };
+        place.textContent = date.toLocaleString([], { ...day, ...time });
+        place.title = date.toLocaleString();
+      }
     };
     new MutationObserver(add).observe(area, { childList: true, subtree: true });
     add();
     window.agk.followCursor();
+    window.agk.hearTabs();
   },
 
   // Takes files that the user drops on a chat or pastes into it
@@ -136,6 +145,89 @@ window.agk ??= {
     event.preventDefault();
     event.stopPropagation();
     emit(event.key);
+  },
+
+  // Brings the last message back with the key Up in an empty box, and scrolls the chat with
+  // Page Up and Page Down, for which the user would otherwise leave the box
+  boxKey(event, emit) {
+    if (event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === "ArrowUp" && !event.target.value && !event.target.readOnly) {
+      event.preventDefault();
+      return emit();
+    }
+    const way = { PageUp: -1, PageDown: 1 }[event.key];
+    if (!way) return;
+    event.preventDefault();
+    const area = event.target.closest(".agk-chat").querySelector(".agk-area");
+    area.scrollBy({ top: way * area.clientHeight * 0.85 });
+  },
+
+  // Shows the button that asks for notices, while the browser has no answer of the user
+  offerNotices(button) {
+    const canAsk = window.isSecureContext && window.Notification?.permission === "default";
+    button?.toggleAttribute("data-offered", !!canAsk);
+  },
+  async allowNotices(button) {
+    await Notification.requestPermission();
+    window.agk.offerNotices(button);
+  },
+
+  // Keeps when another tab had a conversation in front. Its message can come before this tab
+  // hears of the answer itself.
+  heard: {},
+  hearTabs() {
+    if (window.agk.tabs) return;
+    window.agk.tabs = new BroadcastChannel("ag-ui-kit");
+    window.agk.tabs.addEventListener("message", ({ data }) => {
+      window.agk.heard[data] = Date.now();
+    });
+  },
+
+  // Says that something happened in a conversation, unless the user has the chat in front, in
+  // this tab or in another one
+  async notice(place, { title, text, conversation }) {
+    const isInFront = () => !document.hidden && document.hasFocus();
+    window.agk.hearTabs();
+    if (isInFront()) return window.agk.tabs.postMessage(conversation);
+    const start = Date.now() - 500;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (window.agk.heard[conversation] >= start || isInFront()) return;
+    window.agk.markTab();
+    if (window.Notification?.permission !== "granted") return;
+    try {
+      const notice = new Notification(title, { body: text, tag: conversation });
+      notice.onclick = () => {
+        window.focus();
+        notice.close();
+        place.dispatchEvent(new CustomEvent("notice", { detail: conversation }));
+      };
+    } catch {
+      // Chrome on Android shows none that comes from a page, so only the title says it
+    }
+  },
+
+  // Puts a sign before the title of the tab until the user is back. The chat may change the
+  // title meanwhile.
+  mark: null,
+  markTab() {
+    if (window.agk.mark) return;
+    const sign = "\u25CF ";
+    const show = () => {
+      if (!document.title.startsWith(sign)) document.title = sign + document.title;
+    };
+    show();
+    window.agk.mark = new MutationObserver(show);
+    window.agk.mark.observe(document.head, { childList: true, subtree: true, characterData: true });
+    const end = () => {
+      if (document.hidden || !document.hasFocus()) return;
+      window.removeEventListener("focus", end);
+      document.removeEventListener("visibilitychange", end);
+      window.agk.mark.disconnect();
+      window.agk.mark = null;
+      if (document.title.startsWith(sign)) document.title = document.title.slice(sign.length);
+    };
+    window.addEventListener("focus", end);
+    document.addEventListener("visibilitychange", end);
   },
 
   // Records what the user says, until a second press, the time limit or Escape, which discards
@@ -350,9 +442,104 @@ window.agk ??= {
     place.replaceChildren(frame);
     const entry = { place, frame, page, isReady: false, waiting: new Map() };
     pages.set(frame.contentWindow, entry);
+    const app = place.closest(".agk-app");
+    const leave = () => window.agk.fillWindow(window.agk.pageAt(place), false);
+    if (app.classList.contains("agk-app-full")) window.agk.setFull(app, false);
+    window.agk.offerFull(entry);
+    // The Escape key, when the chat has the focus and not the page
+    app.oncancel = (event) => {
+      event.preventDefault();
+      leave();
+    };
+    app.onclose = () => app.open || leave();
     setTimeout(() => {
       if (!entry.isShown && frame.isConnected) window.agk.tellPlace(entry, { state: "failed" });
     }, 15000);
+  },
+
+  pageAt(place) {
+    return [...window.agk.pages.values()].find((entry) => entry.place === place);
+  },
+
+  // Tells whether a page may fill the window. A page says itself which modes it has, and one
+  // that says nothing may ask for each.
+  mayFill({ page, modes }) {
+    const known = page.modes ?? modes;
+    return Boolean(page.fullScreen && (!known || known.includes("fullscreen")));
+  },
+
+  // Shows the button for the full screen, when the page says that it is made for it
+  offerFull(entry) {
+    const known = entry.page.modes ?? entry.modes;
+    const isMade = known?.includes("fullscreen") || entry.page.prefersFullScreen;
+    const app = entry.place.closest(".agk-app");
+    app.classList.toggle("agk-app-fills", Boolean(isMade) && window.agk.mayFill(entry));
+  },
+
+  fillFrom(event, isLarge) {
+    const place = event.currentTarget.closest(".agk-app").querySelector(".agk-app-place");
+    window.agk.fillWindow(window.agk.pageAt(place), isLarge);
+  },
+
+  // Puts a page above all else or back into the chat. A frame that moves to another place of
+  // the document loads again, and a dialog that opens stays where it is.
+  setFull(app, isLarge) {
+    const around = app.parentElement;
+    around.style.minHeight = isLarge ? `${app.offsetHeight}px` : "";
+    app.classList.toggle("agk-app-full", isLarge);
+    app.setAttribute("role", isLarge ? "dialog" : "group");
+    if (app.open) app.close();
+    if (isLarge) app.showModal();
+    else app.setAttribute("open", "");
+  },
+
+  fillWindow(entry, isLarge) {
+    if (!entry || Boolean(entry.isLarge) === isLarge) return;
+    if (isLarge && !window.agk.mayFill(entry)) return;
+    entry.isLarge = isLarge;
+    window.agk.setFull(entry.place.closest(".agk-app"), isLarge);
+    if (isLarge) entry.frame.style.height = "";
+    else window.agk.sizePage(entry);
+    const params = window.agk.modeOf(entry);
+    if (entry.isReady) {
+      window.agk.sendPage(entry, { method: "ui/notifications/host-context-changed", params });
+    }
+  },
+
+  modeOf(entry) {
+    const { frame, page } = entry;
+    const width = frame.clientWidth;
+    return {
+      displayMode: entry.isLarge ? "fullscreen" : "inline",
+      availableDisplayModes: window.agk.mayFill(entry) ? ["inline", "fullscreen"] : ["inline"],
+      containerDimensions: entry.isLarge
+        ? { width, height: frame.clientHeight }
+        : { width, maxHeight: page.tallest },
+    };
+  },
+
+  // Tells an app how its tool call has ended, once it listens
+  endCall(place, reason) {
+    const entry = window.agk.pageAt(place);
+    if (!entry) return;
+    entry.ending = reason
+      ? { method: "ui/notifications/tool-cancelled", params: { reason } }
+      : { method: "ui/notifications/tool-result", params: entry.page.result };
+    if (entry.isReady) window.agk.sendPage(entry, entry.ending);
+  },
+
+  // Asks an app to save its work, and waits for its answer or until the time is over
+  closePage(place, seconds) {
+    const entry = window.agk.pageAt(place);
+    if (!entry?.isReady || !entry.page.isApp) return null;
+    entry.leaving ??= new Promise((resolve) => {
+      const id = `agk-${(window.agk.requests += 1)}`;
+      entry.goodbye = { id, resolve: () => resolve(null) };
+      const params = { reason: "The page is removed from the chat" };
+      window.agk.sendPage(entry, { id, method: "ui/resource-teardown", params });
+      setTimeout(entry.goodbye.resolve, seconds * 1000);
+    });
+    return entry.leaving;
   },
 
   tellPlace(entry, detail) {
@@ -368,6 +555,7 @@ window.agk ??= {
       const { data } = event;
       if (!entry || event.origin !== "null" || data?.jsonrpc !== "2.0") return;
       if (typeof data.method === "string") window.agk.hearPage(entry, data);
+      else if (entry.goodbye && data.id === entry.goodbye.id) entry.goodbye.resolve();
     });
     for (const name of ["click", "auxclick"]) {
       document.addEventListener(name, (event) => window.agk.pressAnswer(event), true);
@@ -436,7 +624,7 @@ window.agk ??= {
 
   // Gives the frame of a page the height that it asked for, but not below an open question
   sizePage(entry) {
-    if (entry.height && !entry.asking) entry.frame.style.height = `${entry.height}px`;
+    if (entry.height && !entry.asking && !entry.isLarge) entry.frame.style.height = `${entry.height}px`;
   },
 
   sendPage(entry, message) {
@@ -454,7 +642,11 @@ window.agk ??= {
       send({ method: "ui/notifications/sandbox-resource-ready", params: { html, theme } });
       return window.agk.tellPlace(entry, { state: "open" });
     }
+    if (method === "ui/notifications/ag-ui-kit-escape") {
+      return window.agk.fillWindow(entry, false);
+    }
     if (method === "ui/notifications/sandbox-closed") {
+      window.agk.fillWindow(entry, false);
       window.agk.pages.delete(frame.contentWindow);
       frame.remove();
       return window.agk.tellPlace(entry, { state: "closed" });
@@ -469,28 +661,43 @@ window.agk ??= {
       entry.isReady = true;
       if (!page.isApp) return;
       send({ method: "ui/notifications/tool-input", params: { arguments: page.arguments } });
-      return send({ method: "ui/notifications/tool-result", params: page.result });
+      if (page.hasResult) {
+        return send({ method: "ui/notifications/tool-result", params: page.result });
+      }
+      return entry.ending && send(entry.ending);
     }
     // Any other message without an id wants no answer
     if (typeof id !== "string" && typeof id !== "number") return;
     if (method === "ping") return send({ id, result: {} });
-    if (method === "ui/request-display-mode") return send({ id, result: { mode: "inline" } });
+    if (method === "ui/request-display-mode") {
+      // The browser counts a click in a frame for the pages around it too. The focus says that
+      // the click was in this page and not in the chat.
+      const isUsed = navigator.userActivation?.isActive && document.activeElement === frame;
+      if (params?.mode === "inline") window.agk.fillWindow(entry, false);
+      if (params?.mode === "fullscreen" && isUsed) window.agk.fillWindow(entry, true);
+      return send({ id, result: { mode: window.agk.modeOf(entry).displayMode } });
+    }
     if (method === "ui/initialize") {
       const csp = { connectDomains: page.connectsTo, resourceDomains: page.loadsFrom };
+      const modes = params?.appCapabilities?.availableDisplayModes;
+      entry.modes = Array.isArray(modes) ? modes : null;
+      window.agk.offerFull(entry);
       const result = {
         protocolVersion: "2026-01-26",
         hostInfo: { name: "ag-ui-kit", version: "1" },
         hostCapabilities: {
           openLinks: {},
+          downloadFile: {},
           message: { text: {} },
+          ...(page.hasContext ? { updateModelContext: { text: {}, structuredContent: {} } } : {}),
+          ...(page.stateLimit ? { viewState: { maxBytes: page.stateLimit } } : {}),
           ...(page.hasTools ? { serverTools: {} } : {}),
           sandbox: { csp, permissions: {} },
         },
         hostContext: {
           ...window.agk.lookFor(entry),
-          displayMode: "inline",
-          availableDisplayModes: ["inline"],
-          containerDimensions: { width: frame.clientWidth, maxHeight: page.tallest },
+          ...window.agk.modeOf(entry),
+          ...(page.stateLimit ? { viewState: page.state } : {}),
           locale: navigator.language,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           platform: "web",
@@ -498,12 +705,20 @@ window.agk ??= {
       };
       return send({ id, result });
     }
-    const asked = ["tools/call", "ui/open-link", "ui/message"];
+    const asked = ["tools/call", "ui/open-link", "ui/message", "ui/download-file"];
+    if (page.hasContext) asked.push("ui/update-model-context");
+    if (page.stateLimit) asked.push("ui/set-view-state");
     if (!asked.includes(method)) {
       return send({ id, error: { code: -32601, message: "The chat does not do this" } });
     }
     if (entry.waiting.size >= 8) {
       return send({ id, error: { code: -32000, message: "Too many requests are open" } });
+    }
+    if (method === "ui/set-view-state") {
+      const size = new TextEncoder().encode(JSON.stringify(params?.state ?? null)).length;
+      if (size > page.stateLimit) {
+        return send({ id, error: { code: -32602, message: "The state is too large" } });
+      }
     }
     const key = (window.agk.requests += 1);
     entry.waiting.set(key, id);

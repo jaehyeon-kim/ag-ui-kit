@@ -9,7 +9,7 @@ from pydantic import Field
 from referencing import Registry, Resource
 
 from ag_ui_kit import A2UI, Catalog, ChatSession, CustomWidget, Labels, ScriptedAgent
-from ag_ui_kit.client.a2ui import ACTION_PREFIX, Interfaces, new_surface
+from ag_ui_kit.client.a2ui import ACTION_PREFIX, Interfaces, UserAction, new_surface
 from ag_ui_kit.client.a2ui_values import InterfaceError
 from ag_ui_kit.client.catalog import CATALOG_ID
 from ag_ui_kit.client.items import ActivityItem, ToolItem
@@ -72,7 +72,7 @@ def _as_components(widget: dict[str, Any], found: list[dict[str, Any]]) -> str:
     part = {"id": name, "component": classes[widget["type"]]}
     found.append(part)
     for key, value in widget.items():
-        if key == "columns" and widget["type"] == "columns":
+        if key == "slides" or (key == "columns" and widget["type"] == "columns"):
             value = [[_as_components(w, found) for w in column] for column in value]
         elif key == "tabs":
             value = [
@@ -151,6 +151,7 @@ def test_the_catalog_says_what_may_stand_in_what() -> None:
     assert set(parts["Button"]["allowedParents"]) == {
         "Card",
         "Columns",
+        "Carousel",
         "Tabs",
         "Collapsible",
         "Actions",
@@ -169,6 +170,12 @@ def test_the_application_chooses_the_widgets() -> None:
     assert (
         "'a' (BarChart), field component: expected one of Card, Header, Table" in reason
     )
+
+
+def test_tabs_that_are_no_list_are_refused() -> None:
+    tabs = _part("a", "Tabs", tabs={"label": "One", "widgets": ["b"]})
+    reason = _refusal(_root("a"), tabs, _part("b", "Text", text="x"))
+    assert "'a' (Tabs)" in reason
 
 
 class _Seats(CustomWidget):
@@ -195,7 +202,7 @@ def test_a_widget_of_the_application_can_be_offered() -> None:
     ("settings", "error"),
     [
         ({"widgets": []}, "at least one"),
-        ({"widgets": [_Seats]}, "Give yours an id"),
+        ({"widgets": [_Seats]}, "Set `id` of the catalog"),
         ({"widgets": [Header, Header]}, "are named 'Header'"),
         ({"widgets": ["table"]}, "not the class of a widget"),
     ],
@@ -341,7 +348,7 @@ def test_a_button_sends_the_answer_of_every_box() -> None:
     count, code, go, no = card.actions()
     assert (go.checks, no.checks) == (True, False)  # type: ignore[union-attr]
     pressed = shown.act(go.id, {count.id: 6, code.id: "secret"})
-    assert pressed is not None
+    assert isinstance(pressed, UserAction)
     assert pressed.text == "Order"
     sent = _action(pressed.content)
     assert sent["name"] == "order"
@@ -353,7 +360,7 @@ def test_a_button_sends_the_answer_of_every_box() -> None:
     assert card is not None
     assert getattr(card.actions()[0], "value", None) == 6
     pressed = shown.act(no.id, {count.id: None, code.id: ""})
-    assert pressed is not None
+    assert isinstance(pressed, UserAction)
     assert _action(pressed.content)["name"] == "no"
 
 

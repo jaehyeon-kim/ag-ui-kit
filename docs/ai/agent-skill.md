@@ -1,20 +1,22 @@
 # Agent Skill
 
-The skill gives an AI coding assistant the rules of ag-ui-kit, so that it writes a chat and its cards without guessing. It is a folder in the [Agent Skills](https://agentskills.io/) format, which Claude Code, Codex and other assistants read.
-
-Ask for example:
+The agent skill is a folder of rules and references for ag-ui-kit in the [Agent Skills](https://agentskills.io/) format, which Claude Code, Codex and other assistants read. An assistant loads it when a request is about a chat for a Python agent, such as:
 
 > Put my Pydantic AI agent in the terminal, and show the result of its tool list_orders as a table.
 
-The assistant loads the skill when a request is about a chat for a Python agent. The skill then leads it through five steps:
+---
+
+## Steps
+
+The skill sets the order of the work:
 
 1. Give the agent an address that speaks AG-UI.
 2. Open a chat with it, without cards.
 3. Add a card for each result that is better seen as a table or a form.
 4. Test the cards with a scripted agent, without a model.
-5. Tell you the two commands to start.
+5. Name the two commands that start the agent and the chat.
 
-The card it writes has this form:
+A card that follows the skill has this form:
 
 ```python title="docs/snippets/cards-and-widgets/example.py:card"
 cards = ComponentRegistry()
@@ -46,6 +48,8 @@ def orders(result):
     )
 ```
 
+---
+
 ## Files
 
 The folder is [`skills/ag-ui-kit`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/skills/ag-ui-kit) in the repository:
@@ -61,16 +65,18 @@ The folder is [`skills/ag-ui-kit`](https://github.com/jaehyeon-kim/ag-ui-kit/tre
 
 The last three files are generated from the code, so they list what the release has.
 
+---
+
 ## Install
 
 The [plugin](plugin.md) installs the skill for Claude Code, Codex and Antigravity. For another tool, copy the folder into the place where the tool looks for skills. These lines copy it for Claude Code, for every project:
 
 ```bash
-git clone --depth 1 https://github.com/jaehyeon-kim/ag-ui-kit
+git clone --depth 1 --branch "v$(ag-ui-kit --version)" https://github.com/jaehyeon-kim/ag-ui-kit
 mkdir -p ~/.claude/skills
 cp -R ag-ui-kit/skills/ag-ui-kit ~/.claude/skills/
 ```
 
 To install it for one project, copy it to `.claude/skills/` in that project. In Claude Code, `/skills` lists the loaded skills.
 
-The skill does not install ag-ui-kit. Your project needs the package, as [Getting Started](../getting-started.md#install) shows.
+The skill does not install ag-ui-kit. The project needs the [package](../getting-started.md#install).

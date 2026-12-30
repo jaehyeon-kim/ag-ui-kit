@@ -76,6 +76,8 @@ def test_every_option_has_a_variable(
         "HOST": "127.0.0.2",
         "PORT": "8099",
         "CONVERSATIONS": str(tmp_path / "chats.db"),
+        "KEEP_DAYS": "30",
+        "KEEP_RUNNING": "60",
     }
     options = [
         word
@@ -83,8 +85,8 @@ def test_every_option_has_a_variable(
         for word in (f"--{name.lower().replace('_', '-')}", value)
     ]
     for arguments, settings in (
-        ([AGENT, *options], {}),
-        ([], {"AGENT": AGENT, **values}),
+        ([AGENT, *options, "--times", "--no-notices"], {}),
+        ([], {"AGENT": AGENT, **values, "TIMES": "true", "NOTICES": "false"}),
     ):
         started.clear()
         result = _serve(*arguments, **settings)
@@ -104,6 +106,12 @@ def test_every_option_has_a_variable(
         assert chat["theme"].mode == "dark"
         assert chat["brand"].logo == str(logo)
         assert chat["conversations"].path == tmp_path / "chats.db"
+        assert chat["conversations"]._keep_days == 30
+        assert (chat["keep_running"], chat["times"], chat["notices"]) == (
+            60,
+            True,
+            False,
+        )
         assert chat["show"] is False
 
 
@@ -111,18 +119,32 @@ def test_an_empty_variable_is_none(started: list[dict[str, Any]]) -> None:
     """A Compose file passes an empty text for a variable that nobody set."""
     names = (
         "HEADERS HEADERS_FILE TITLE LOGO COLORS DARK_COLORS MODE HOST PORT USER "
-        "USERS PASSWORD ALLOW_NO_LOGIN CONVERSATIONS"
+        "USERS PASSWORD USER_HEADER ALLOW_NO_LOGIN CONVERSATIONS KEEP_DAYS "
+        "KEEP_RUNNING TIMES NOTICES"
     )
     result = _serve(AGENT=AGENT, **dict.fromkeys(names.split(), ""))
     assert result.exit_code == 0, result.output
     gate, chat = started
     assert gate["passwords"] == {}
     assert chat["headers"] == {}
+    assert (chat["keep_running"], chat["times"], chat["notices"]) == (3600, False, True)
     assert (chat["host"], chat["port"], chat["conversations"]) == (
         "127.0.0.1",
         8080,
         None,
     )
+
+
+def test_the_days_need_a_file(started: list[dict[str, Any]], tmp_path: Path) -> None:
+    """Otherwise the user would take the conversations for kept, or for deleted."""
+    refused = _serve(AGENT, "--keep-days", "30")
+    assert refused.exit_code == 2
+    assert "--keep-days needs --conversations" in refused.stderr
+    file = str(tmp_path / "chats.db")
+    refused = _serve(AGENT, "--conversations", file, "--keep-days", "0")
+    assert refused.exit_code == 2
+    assert "Give days above 0" in refused.stderr
+    assert not started
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.5", "my-computer"])
@@ -257,7 +279,8 @@ app(["serve", "http://127.0.0.1:9/"])
             "AG_UI_KIT_HEADERS": f"Authorization: Bearer {PASSWORD}",
         },
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert done.returncode == 1
@@ -277,6 +300,8 @@ def test_the_scheme_of_an_address_may_have_capitals(
     ("arguments", "words"),
     [
         (["shop:8000"], "is not an address"),
+        (["http://shop:99999/"], "is not an address"),
+        (["http://1.2.3.999/"], "is not an address"),
         (["http://"], "names no computer"),
         ([AGENT, "--colors", "main=#ffffff"], "one of primary, page"),
         ([AGENT, "--colors", "primary=teal"], "Write the colour as #rrggbb"),
@@ -339,6 +364,19 @@ async def test_nothing_is_sent_without_the_login() -> None:
         assert (await browser.delete("/")).status_code == 401
         health = await browser.get("/health")
         assert (health.status_code, health.json()) == (200, {"status": "ok"})
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+async def test_the_login_page_keeps_the_mode_of_the_chat(mode: str) -> None:
+    async with _browser(_gate()) as browser:
+        browser.headers["accept"] = "text/html"
+        assert "<html data-mode" not in (await browser.get("/")).text
+        browser.cookies.set("agk-mode", mode)
+        assert f'<html data-mode="{mode}"' in (await browser.get("/")).text
+        browser.cookies.clear()
+        # Anything else that stands in the cookie never reaches the page
+        browser.cookies.set("agk-mode", "x><b>")
+        assert "<html data-mode" not in (await browser.get("/")).text
 
 
 async def test_the_right_password_opens_the_chat() -> None:
@@ -532,8 +570,9 @@ async def test_another_site_cannot_use_the_login() -> None:
         del browser.headers["sec-fetch-site"]
         origin = {"origin": "http://chat:8080"}
         assert (await browser.post("/x", headers=origin)).text == "in: ann"
-        origin = {"origin": "http://evil"}
-        assert (await browser.post("/x", headers=origin)).status_code == 401
+        for address in ("http://evil", "http://["):
+            origin = {"origin": address}
+            assert (await browser.post("/x", headers=origin)).status_code == 401
 
 
 @pytest.mark.parametrize("other", ['g_state={"i_l":0}', "a[b]=1", "bad name=1", "x"])
@@ -754,6 +793,21 @@ async def test_a_chat_without_a_login_has_no_log_out(
         assert (await user.http_client.get("/health")).json() == {"status": "ok"}
 
 
+@pytest.mark.parametrize(("mode", "count"), [("system", 1), ("dark", 0)])
+async def test_a_chosen_mode_leaves_no_button_to_change_it(
+    mode: str, count: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _chat(tmp_path, monkeypatch, MODE=mode) as user:
+        await user.open("/")
+        await user.should_see("How can I help?")
+        with user:
+            names = [
+                button.props.get("aria-label")
+                for button in ElementFilter(kind=ui.button)
+            ]
+        assert names.count("Light or dark") == count
+
+
 async def test_no_page_shows_a_header(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -803,3 +857,17 @@ async def test_the_agent_may_start_later(
         transports[0]._transport = httpx.ASGITransport(app=served)
         user.find("Try again").click()
         await user.should_see(kind=ui.markdown, content="Two orders are late.")
+
+
+def test_each_user_of_a_login_proxy_has_conversations_of_their_own(
+    started: list[dict[str, Any]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page asks for the user of its request, as it does behind the login page."""
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "127.0.0.1")
+    result = _serve(
+        AGENT=AGENT,
+        USER_HEADER="X-Forwarded-User",
+        CONVERSATIONS=str(tmp_path / "chats.db"),
+    )
+    assert result.exit_code == 0, result.output
+    assert started[-1]["user"] is login.user_of_page

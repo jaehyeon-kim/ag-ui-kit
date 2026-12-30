@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, ClassVar, Literal
 
+from ag_ui_kit.client.usage import Usage
 from ag_ui_kit.config import MAX_FILE_NAME_LENGTH
 from ag_ui_kit.models import Card
 
@@ -80,6 +82,9 @@ class Item:
     """The value behind the card, such as the parsed result of a tool."""
     subagent: str = ""
     """The id of the `SubagentItem` that it belongs to, empty for the agent itself."""
+    run_id: str = ""
+    """The run that brought it, as the agent and its trace name it. It is empty for what the
+    user wrote, and in conversations from before version 0.5.0."""
 
 
 @dataclass(kw_only=True)
@@ -95,11 +100,18 @@ class MessageItem(Item):
     """Whether the text is complete."""
     rating: Literal["up", "down"] | None = None
     """What the user thinks of the answer."""
+    comment: str = ""
+    """What the user wrote about a rating of `down`."""
+    time: datetime | None = None
+    """When it began, or None in conversations from before version 0.5.0."""
     attachments: tuple[Attachment, ...] = ()
     """The files that the user sent with it."""
     pressed: bool = False
     """Whether the user pressed a button of an interface in place of writing. `text` is then
     what the button says, and the message cannot be changed."""
+    usage: Usage | None = None
+    """The tokens of the runs that led to the answer. The last message of an answer has
+    them."""
 
 
 @dataclass(kw_only=True)
@@ -181,6 +193,8 @@ class ActivityItem(Item):
     """Progress the agent reports. `name` is its type and `data` its content."""
 
     kind = "activity"
+    view_state: Any = None
+    """What an MCP app keeps for the next time that it is shown. The agent never gets it."""
 
 
 @dataclass(kw_only=True)
@@ -195,7 +209,8 @@ class ApprovalItem(Item):
     status: Literal[
         "open", "approved", "denied", "answered", "cancelled", "expired"
     ] = "open"
-    """`answered` is a form the user has sent."""
+    """`answered` is a form that the user has sent, or a button of the agent's card that neither
+    approves nor denies."""
     controls: Card = field(default_factory=lambda: Card(widgets=[]))
     """The buttons, or the answer once it is given. `card` ends with the same widgets, so a
     channel shows `controls` only below a component it draws in place of the card."""

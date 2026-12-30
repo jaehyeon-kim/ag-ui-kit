@@ -43,6 +43,9 @@
     color-scheme: dark;
   }
   .agk {
+    /* The colour of a text is dark, and looks brown on a bar or a star. An area needs less
+       contrast than a text, 3 to 1 */
+    --agk-warning-area: color-mix(in srgb, var(--agk-warning) 58%, #ffb020);
     --agk-sans: var(
       --agk-font,
       system-ui,
@@ -255,7 +258,7 @@
   .agk-panel-popup {
     right: 20px;
     bottom: 20px;
-    width: var(--agk-panel-width, 400px);
+    width: min(calc(100vw - 40px), var(--agk-panel-width, 400px));
     height: min(var(--agk-panel-height, 640px), calc(100dvh - 40px));
     border-radius: var(--agk-corner-large);
   }
@@ -268,7 +271,11 @@
       border-radius: 0;
     }
   }
-  .agk-title > .agk-button-quiet {
+  .agk-title-buttons {
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
     margin: -4px -6px -4px auto;
   }
   /* The choice between agents looks like the title, until the pointer comes near. Its
@@ -362,6 +369,35 @@
   .agk-history-none {
     padding: 4px 10px;
   }
+  .agk-history .agk-history-search {
+    flex: none;
+    width: auto;
+    margin: 0 8px;
+  }
+  .agk-history-foot {
+    flex: none;
+    padding: 6px 8px;
+    border-top: 1px solid var(--agk-border);
+  }
+  .agk-history .agk-history-many {
+    width: 100%;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .agk-history-title .agk-history-pin {
+    order: -1;
+    margin-right: 6px;
+    color: var(--agk-muted);
+    font-size: 16px;
+  }
+  .agk-history-title .q-btn__content:has(.agk-history-agent) .agk-history-pin {
+    position: absolute;
+    right: 0;
+    margin: 0;
+  }
+  .agk-history-title .q-btn__content:has(.agk-history-agent):has(.agk-history-pin) {
+    padding-right: 20px;
+  }
   .agk-history-line {
     display: flex;
     flex: none;
@@ -390,6 +426,22 @@
   .agk-history-title .q-btn__content:has(.agk-history-agent) .block {
     align-self: flex-start;
     max-width: 100%;
+  }
+  .agk-history-title .q-btn__content:has(.agk-history-sign) {
+    padding-right: 16px;
+  }
+  .agk-history-sign {
+    position: absolute;
+    top: calc(50% - 4px);
+    right: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--agk-warning-area);
+  }
+  .agk-history-running {
+    background: var(--agk-primary);
+    animation: agk-pulse 1.4s ease-in-out infinite;
   }
   .agk-history-agent {
     width: 100%;
@@ -427,7 +479,7 @@
   /* The buttons take no room before they show, so that a title has the whole line */
   @media (hover: hover) {
     .agk-history-line:not(.agk-history-change, .agk-history-now, :hover, :focus-within)
-      .agk-icon-button {
+      .agk-icon-button:not([aria-expanded="true"]) {
       position: absolute;
       opacity: 0;
       pointer-events: none;
@@ -531,6 +583,11 @@
     flex: 0 0 auto;
     min-height: 36px;
     padding: 0 12px;
+  }
+  /* Quasar makes them paler, and their words would have too little contrast */
+  .agk-inspector-tabs .q-tab--inactive,
+  .agk-tabs .q-tab--inactive {
+    opacity: 1;
   }
   .agk-inspector-tabs .q-tab--active {
     color: var(--agk-accent);
@@ -917,6 +974,36 @@
     margin: -4px 0 0 -7px;
     transition: opacity 0.12s;
   }
+  .agk-comment,
+  .agk-comment-box {
+    flex: 0 0 100%;
+    margin-left: 7px;
+  }
+  .agk-comment-box {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    max-width: 30rem;
+  }
+  .agk-comment-box .agk-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .agk-comment {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .agk-time {
+    display: block;
+    min-height: 20px;
+  }
+  .agk-user > .agk-time {
+    flex: 0 0 100%;
+    text-align: right;
+  }
+  .agk-notices:not([data-offered]) {
+    display: none;
+  }
   .agk-busy .agk-message-actions {
     visibility: hidden;
   }
@@ -943,6 +1030,11 @@
     min-height: 30px;
     padding: 0 8px;
     font-size: 13px;
+  }
+
+  .agk-message-actions .agk-usage {
+    padding-left: 8px;
+    color: var(--agk-muted);
   }
 
   /* A picture or letters beside the first item of each speaker, when the brand has them */
@@ -1353,6 +1445,14 @@
   .agk-icon-button .q-icon {
     font-size: 20px;
   }
+  /* The sign is what a click brings: the sun in dark mode, and otherwise the moon */
+  .agk-mode-button .agk-sun,
+  .body--dark .agk-mode-button .q-icon:not(.agk-sun) {
+    display: none;
+  }
+  .body--dark .agk-mode-button .agk-sun {
+    display: inline-flex;
+  }
   .agk-button-quiet {
     background: transparent;
     color: var(--agk-muted);
@@ -1374,7 +1474,8 @@
   .agk-button:focus-visible,
   .agk-call-line:focus-visible,
   .agk-copy:focus-visible,
-  .agk-markdown a:focus-visible {
+  .agk-markdown a:focus-visible,
+  .agk-input .q-field__focusable-action:focus-visible {
     outline: none;
     box-shadow:
       0 0 0 2px var(--agk-surface),
@@ -1551,6 +1652,33 @@
     height: 36px;
     border-radius: min(18px, var(--agk-corner-large));
   }
+  /* The settings: a button that says what is chosen, and the card above the box */
+  .agk-settings {
+    width: 100%;
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+  .agk-settings-button {
+    flex: none;
+    max-width: min(40%, 16rem);
+    min-width: 0;
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .agk-settings-button .q-btn__content {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .agk-settings-button .q-icon {
+    flex: none;
+    font-size: 20px;
+  }
+  .agk-settings-button .block {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .agk-chat[data-dropping] .agk-composer {
     border-color: var(--agk-accent);
     background: color-mix(in srgb, var(--agk-accent) 10%, var(--agk-surface));
@@ -1669,9 +1797,16 @@
 
   /* A page of the agent, in a frame with an edge that is always there */
   .agk-app {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     box-sizing: border-box;
     gap: 0;
     width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    color: inherit;
     overflow: hidden;
     border: 1px solid var(--agk-border);
     border-radius: var(--agk-corner);
@@ -1703,6 +1838,31 @@
   .agk-app-title .agk-small {
     flex: none;
   }
+  /* The buttons show when the page can fill the window, and while it does */
+  .agk-app-larger,
+  .agk-app-smaller {
+    display: none;
+  }
+  .agk-app-fills:not(.agk-app-full) .agk-app-larger,
+  .agk-app-full .agk-app-smaller {
+    display: inline-flex;
+  }
+  .agk-app-full {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .agk-app-full .agk-app-place {
+    flex: 1;
+    min-height: 0;
+  }
+  .agk-app-full .agk-app-place iframe {
+    height: 100%;
+  }
   .agk-app-line {
     padding: 12px 14px;
     border-radius: 0;
@@ -1721,7 +1881,8 @@
     outline: 2px solid var(--agk-accent);
     outline-offset: -2px;
   }
-  .agk-app-question {
+  .agk-app-question,
+  .agk-app-context {
     gap: 6px;
     width: 100%;
     padding: 12px 14px;
@@ -2121,7 +2282,7 @@
     color: var(--agk-success);
   }
   .agk-bar-warning {
-    color: var(--agk-warning);
+    color: var(--agk-warning-area);
   }
   .agk-bar-danger {
     color: var(--agk-danger);
@@ -2170,33 +2331,33 @@
     --agk-event: var(--agk-success);
   }
   .agk-timeline .agk-event-warning {
-    --agk-event: var(--agk-warning);
+    --agk-event: var(--agk-warning-area);
   }
   .agk-timeline .agk-event-danger {
     --agk-event: var(--agk-danger);
   }
-  .agk-timeline .q-timeline__subtitle {
-    margin: 0;
+  /* Quasar draws both also when they are empty, the title as a heading */
+  .agk-timeline :is(.q-timeline__subtitle, .q-timeline__title) {
+    display: none;
+  }
+  .agk-event-time {
     color: var(--agk-muted);
     font-size: 13px;
-    font-weight: 400;
     line-height: 20px;
-    letter-spacing: normal;
-    opacity: 1;
-    text-transform: none;
   }
-  .agk-timeline .q-timeline__title {
-    margin: 0;
+  .agk-event-title {
     font-size: 15px;
     font-weight: 500;
     line-height: 22px;
-    letter-spacing: normal;
   }
   .agk-timeline .q-timeline__content {
     display: flex;
     flex-flow: column nowrap;
     gap: 0;
     padding-bottom: 16px;
+  }
+  .agk-timeline .q-timeline__entry--icon .q-timeline__content {
+    padding-top: 8px;
   }
   .agk-timeline .q-timeline__entry:last-child .q-timeline__content {
     padding-bottom: 0;
@@ -2318,7 +2479,7 @@
     gap: 4px;
   }
 
-  /* Columns, tabs and parts that open */
+  /* Columns, carousels, tabs and parts that open */
   .agk-columns-place {
     width: 100%;
     container-type: inline-size;
@@ -2331,6 +2492,71 @@
   @container (max-width: 480px) {
     .agk-columns {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .agk-carousel {
+    width: 100%;
+    container-type: inline-size;
+  }
+  .agk-slides {
+    display: flex;
+    flex-flow: row nowrap;
+    gap: 12px;
+    padding: 2px !important;
+    margin: 0 !important;
+    overflow-x: auto;
+    list-style: none;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .agk-slides:focus-visible {
+    outline: 2px solid var(--agk-accent);
+    border-radius: var(--agk-corner-small);
+  }
+  .agk-slide {
+    display: flex;
+    flex: none;
+    width: 200px;
+    padding: 12px;
+    border: 1px solid var(--agk-border);
+    border-radius: var(--agk-corner-small);
+    scroll-snap-align: start;
+  }
+  /* The buttons of all small cards stand on one line */
+  .agk-slide > .agk-column-widgets > :is(.agk-button, .agk-actions):last-child {
+    margin-top: auto;
+  }
+  .agk-slide .agk-figure,
+  .agk-slide .agk-picture {
+    width: 100%;
+  }
+  .agk-slide .agk-picture {
+    height: 120px;
+    object-fit: cover;
+  }
+  .agk-slide-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 4px;
+  }
+  .agk-carousel-1 .agk-slide-buttons {
+    display: none;
+  }
+  /* Nothing to move where every small card is seen */
+  @container (min-width: 416px) {
+    .agk-carousel-2 .agk-slide-buttons {
+      display: none;
+    }
+  }
+  @container (min-width: 628px) {
+    .agk-carousel-3 .agk-slide-buttons {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .agk-slides {
+      scroll-behavior: smooth;
     }
   }
   .agk-column-widgets,
@@ -2616,7 +2842,7 @@
     text-shadow: none;
   }
   .agk-rating .q-rating__icon--active {
-    color: var(--agk-warning);
+    color: var(--agk-warning-area);
   }
   .agk-rating .q-rating__icon-container:focus-visible {
     border-radius: 6px;
@@ -2638,6 +2864,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .agk-history-running,
     .agk-working span,
     .agk-voice-listening::before,
     .agk-mic-working .q-icon,

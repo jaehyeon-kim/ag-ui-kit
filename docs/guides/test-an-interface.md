@@ -1,12 +1,44 @@
 # Test an Interface
 
-A language model answers in other words each time and costs money, so a test should not call one. This guide tests a card, an approval and a form of a shop with a scripted agent. It builds on [Cards and Widgets](cards-and-widgets.md) and [Approvals](approvals.md).
+ag-ui-kit has three parts for tests: `ScriptedAgent` plays an agent without a model, `ChatSession` is the chat without a screen, and `ag-ui-kit check` finds the events of a saved answer that break a rule of AG-UI. None of them calls a model. This guide builds on [Cards and Widgets](cards-and-widgets.md) and [Approvals](approvals.md).
 
-## Test a Card
+---
 
-A `ScriptedAgent` does the same in every test. Its list has one entry for each run, and each entry is a list of steps such as `call_tool` and `say`. A `ChatSession` is the chat without a screen:
+## Scripted Agent
 
-```python title="docs/snippets/test-an-interface/test_orders.py:card"
+`ScriptedAgent` takes a list with one entry for each run. An entry is a step, a list of steps, or a function that takes the `RunAgentInput` and returns one of these. It stands in place of the address in `web.run`, `terminal.run` and `ChatSession`.
+
+| Option or attribute | Default | What it does |
+|---|---|---|
+| `repeat` | `False` | Whether the first entry follows the last one. Without it, a run more than the script has ends with an error |
+| `delay` | `0.0` | Seconds before each event, to watch a text arrive |
+| `capabilities` | `None` | What the agent says it supports |
+| `inputs` | | The requests so far, to check in a test |
+| `app` | | The same script as an ASGI application, for a test over HTTP |
+
+The steps come from `ag_ui_kit.client.scripted`:
+
+| Step | What the agent does |
+|---|---|
+| `say(text)`, `think(text)` | streams an answer, or its thoughts |
+| `call_tool(name, arguments, result=...)` | calls a tool of its own. `error="..."` makes the call fail |
+| `call_frontend_tool(name, arguments)` | calls a [front-end tool](front-end-tools.md), and ends the run |
+| `ask_approval(name, arguments)`, `finish_tool(result)` | asks for an approval, and returns the result in the next run |
+| `set_state(state)`, `patch_state(operations)` | sends the [shared state](shared-state.md), or a change of it |
+| `show_activity(type, content)` | sends an activity |
+| `delegate(name, steps)` | lets a [sub-agent](several-agents.md) do some steps |
+| `report_usage(input_tokens, output_tokens)` | reports the tokens at the end of the run |
+| `fail(message)` | ends the run with an error |
+
+---
+
+<a id="test-a-card"></a>
+
+## Tests with a Session
+
+`session.items` of a `ChatSession` is what a channel draws, from top to bottom. This test compares the card with the result of the tool:
+
+```python title="docs/snippets/test-an-interface/test_orders.py:card" hl_lines="4 5 10"
 async def test_the_orders_become_a_table():
     """The numbers of the card are those of the tool."""
     result = [{"id": 1042, "days_late": 5}]
@@ -20,13 +52,11 @@ async def test_the_orders_become_a_table():
     assert answer.text == "One."
 ```
 
-`session.items` is what a channel draws, from top to bottom.
+<a id="test-an-approval"></a>
 
-## Test an Approval
+The answer to an approval starts a run of its own, so the script has a second entry. The buttons have the ids `approve` and `deny`:
 
-The user's answer starts a run of its own, so the script has a second entry. `agent.inputs` holds what each run received:
-
-```python title="docs/snippets/test-an-interface/test_orders.py:approval"
+```python title="docs/snippets/test-an-interface/test_orders.py:approval" hl_lines="4 11 13"
 async def test_deny_reaches_the_agent():
     """The second run brings the user's answer."""
     agent = ScriptedAgent(
@@ -42,13 +72,15 @@ async def test_deny_reaches_the_agent():
     assert agent.inputs[1].resume[0].payload == {"approved": False}
 ```
 
-The buttons have the ids `approve` and `deny`.
+---
 
-## Test a Form
+<a id="test-a-form"></a>
 
-The chat checks the boxes of a card before it takes a click, so a `ChatSession` alone does not test that. Press the buttons in a `ChatApp` of `ag_ui_kit.terminal`, the chat of the terminal, which `run_test` starts without a screen. The chat on the web follows the same rules:
+## Tests with a Channel
 
-```python title="docs/snippets/test-an-interface/test_orders.py:form"
+A channel checks the boxes of a card before it takes a click, which a `ChatSession` alone does not. `ChatApp` of `ag_ui_kit.terminal` is the chat of the terminal, and `run_test` starts it without a screen. The web follows the same rules:
+
+```python title="docs/snippets/test-an-interface/test_orders.py:form" hl_lines="6 8 23 28 30"
 @cards.tool("plan_form")
 def plan_form(result):
     """Ask for the day of the next shift."""
@@ -85,15 +117,23 @@ async def test_only_cancel_works_without_a_day():
         assert agent.inputs[1].messages[-1].content == "Cancel"
 ```
 
-The function of a button in `actions` runs only after the check, so the function needs no check of its own.
+A function in `actions` runs only after the check, so it needs no check of its own.
 
-## Test the Agent Too
+---
 
-The other side is an agent that runs without its model. In Pydantic AI, that is a `FunctionModel` with a `stream_function`, because the AG-UI adapter streams the model's answer. The four [examples](../examples/index.md) are tested this way.
+<a id="test-the-agent-too"></a>
 
-## Find the Event That Breaks a Rule
+## Tests of an Agent
 
-When a chat stops with an error of the protocol, save the agent's answer and check it. This one has two mistakes: a text without its start, and a tool call without its end:
+An agent runs without its model too. In Pydantic AI, a `FunctionModel` with a `stream_function` takes the place of the model, because the AG-UI adapter streams the answer. The [examples](../examples/index.md) are tested this way. `HttpAgent(url, transport=httpx.ASGITransport(app))` reaches the application of the agent without a server.
+
+---
+
+<a id="find-the-event-that-breaks-a-rule"></a>
+
+## Check a Stream
+
+`ag-ui-kit check` reads the Server-Sent Events of one run from a file and checks them against the rules of AG-UI. This file has two mistakes, a text without its start and a tool call without its end:
 
 ```text title="docs/snippets/test-an-interface/broken.sse"
 data: {"type": "RUN_STARTED", "threadId": "t1", "runId": "r1"}
@@ -124,9 +164,15 @@ Error: event 4: Cannot send 'TEXT_MESSAGE_CONTENT': No active text message found
 Error: event 5: Cannot send 'RUN_FINISHED' while tool calls are still active: c1
 ```
 
-The last lines name each broken rule and the number of its event. A tool call without a result is not an error by itself, because the interface answers the calls of its own tools. The command ends with exit code 1 when it finds an error, so a CI job can use it.
+The last lines name each broken rule and the number of its event. A tool call without a result is not an error by itself, because the chat answers the calls of its own tools.
 
-This request saves an answer of your own agent. It runs the agent, its tools and its model:
+| Exit code | Meaning |
+|---|---|
+| 0 | The stream follows the rules |
+| 1 | A rule is broken |
+| 2 | The file cannot be read |
+
+`--json` prints the result as a JSON document, and `check_stream(text)` returns it in Python. This request saves the answer of a running agent. It runs the agent, its tools and its model:
 
 ```bash
 curl --no-buffer http://127.0.0.1:8000/ \
@@ -134,6 +180,10 @@ curl --no-buffer http://127.0.0.1:8000/ \
   -d '{"threadId": "t1", "runId": "r1", "state": {}, "messages": [{"id": "m1", "role": "user", "content": "Which orders are late?"}], "tools": [], "context": [], "forwardedProps": {}}' \
   > answer.sse
 ```
+
+The [Inspector](inspector.md) saves the events of a run from the chat.
+
+---
 
 ## Runnable Example
 

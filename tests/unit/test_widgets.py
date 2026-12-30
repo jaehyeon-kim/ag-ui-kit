@@ -92,6 +92,7 @@ MEANINGS = {
     "rows": "the lines of a table",
     "search": "whether a list has a box that filters it",
     "series": "the rows of numbers of a chart",
+    "slides": "the small cards of a carousel",
     "source": "where a link or an arrow comes from",
     "stacked": "whether series stand on each other",
     "status": "how far a task is",
@@ -269,6 +270,7 @@ SETTINGS: dict[str, dict[str, list[Any]]] = {
         "route": [False, True],
     },
     "divider": {},
+    "carousel": {"slides": [[_WIDGET[0], _WIDGET[1]], [_WIDGET[1], _WIDGET[0]]]},
     "columns": {
         "columns": [[_WIDGET[0], _WIDGET[1]], [_WIDGET[1], _WIDGET[0]]],
         "widths": [None, [2, 1]],
@@ -953,7 +955,12 @@ async def test_a_password_for_the_agent_is_not_kept(tmp_path: Path) -> None:
     lines = "".join(line.details() + line.about for r in runs for line in r.lines())
     assert "MESSAGES_SNAPSHOT" in events
     assert "A2UI user action" in found[1]
-    for place in (shown, found[1], events, lines):
+    files = [
+        (await session.export(session.thread_id, form)).text
+        for form in ("markdown", "json")
+    ]
+    assert store.list_conversations(search="hunter2") == []
+    for place in (shown, found[1], events, lines, *files):
         for part in ("hunter2", json.dumps(SECRET)[1:-1]):
             assert part not in place
     # Every form of the file, also the pages that SQLite has not used again

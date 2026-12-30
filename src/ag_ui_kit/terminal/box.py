@@ -3,7 +3,7 @@
 import asyncio
 import os
 import shlex
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import ClassVar
 
@@ -101,6 +101,7 @@ class MessageBox(TextArea):
         id: str | None = None,
         find_commands: Callable[[str], list[Command]] | None = None,
         choices: Choices | None = None,
+        earlier: Callable[[], Sequence[str]] | None = None,
     ) -> None:
         """
         Prepare the box.
@@ -112,6 +113,8 @@ class MessageBox(TextArea):
             find_commands (Callable[[str], list[Command]] | None): Returns the commands to
                 offer for a text.
             choices (Choices | None): The list that shows them.
+            earlier (Callable[[], Sequence[str]] | None): Returns the messages that the key
+                Up brings back, the oldest one first.
         """
         super().__init__(
             plain(text),
@@ -123,6 +126,12 @@ class MessageBox(TextArea):
         self._choices = choices
         # What the box held when the user closed the list, which stays closed for it
         self._closed_for: str | None = None
+        # The text that the list belongs to
+        self._offered_for = ""
+        self._earlier = earlier
+        # How many messages back the user has gone, and what the box held before
+        self._back = 0
+        self._begun = ""
 
     def on_mount(self) -> None:
         """Put the cursor behind the text."""
@@ -151,14 +160,41 @@ class MessageBox(TextArea):
             self.post_message(self.Submitted())
         elif event.key == "ctrl+j":
             self.insert("\n")
+        elif event.key in ("up", "down") and self._go_through(event.key):
+            pass
         else:
             return
         event.prevent_default()
         event.stop()
 
+    def _go_through(self, key: str) -> bool:
+        """Show an earlier message with Up in the first line, and a later one with Down."""
+        if self._earlier is None or not self.selection.is_empty:
+            return False
+        line = self.wrapped_document.location_to_offset(self.cursor_location).y
+        if line != (0 if key == "up" else self.wrapped_document.height - 1):
+            return False
+        messages = self._earlier()
+        if (
+            not self._back
+            or self._back > len(messages)
+            or (self.text != plain(messages[-self._back]))
+        ):
+            # What the user has changed is a message of its own
+            self._back, self._begun = 0, self.text
+        wanted = self._back + (1 if key == "up" else -1)
+        if not 0 <= wanted <= len(messages):
+            return False
+        self._back = wanted
+        self.write(messages[-wanted] if wanted else self._begun)
+        return True
+
     def _use_list(self, key: str) -> bool:
         """Pass a key to the open list of commands, and tell whether it took it."""
         choices = self._choices
+        if choices is not None and self._offered_for != self.text:
+            # The keys were faster than the message about the change
+            self._show_commands()
         if choices is None or choices.chosen is None:
             return False
         if choices.move(key):
@@ -178,6 +214,7 @@ class MessageBox(TextArea):
         """Offer the commands that begin with what is in the box."""
         if self._find_commands is None or self._choices is None:
             return
+        self._offered_for = self.text
         if self.text != self._closed_for:
             self._closed_for = None
         found = [] if self._closed_for else self._find_commands(self.text)
@@ -347,6 +384,8 @@ class PathBox(VerticalGroup):
         """How many files the message has with the next one."""
         # The text that the list belongs to
         self._listed: str | None = None
+        # A second Enter can arrive before the chat has closed the line
+        self._is_done = False
         self.display = False
 
     def compose(self) -> ComposeResult:
@@ -362,6 +401,7 @@ class PathBox(VerticalGroup):
     def open(self) -> None:
         """Show the line, and take the keys."""
         self.display = True
+        self._is_done = False
         self._input.value = ""
         self._input.focus()
         self._show_paths()
@@ -420,6 +460,8 @@ class PathBox(VerticalGroup):
     async def _take(self, event: Input.Submitted) -> None:
         """Open the chosen folder, or add the file."""
         event.stop()
+        if self._is_done:
+            return
         if self._listed != event.value:
             # The list still belongs to an earlier text, and would add another file
             await self._read(event.value)
@@ -438,6 +480,7 @@ class PathBox(VerticalGroup):
         except AttachmentError as error:
             self.app.notify(plain(str(error)), severity="warning", markup=False)
         else:
+            self._is_done = True
             self.post_message(self.Chosen(file))
 
 
@@ -458,7 +501,7 @@ def paths_for(begun: str) -> list[str]:
     try:
         with os.scandir(Path(folder).expanduser() if folder else ".") as entries:
             found = [
-                (entry.name, entry.is_dir())
+                (entry.name, _is_folder(entry))
                 for entry in entries
                 if entry.name.lower().startswith(name.lower())
                 and (name.startswith(".") or not entry.name.startswith("."))
@@ -472,6 +515,14 @@ def paths_for(begun: str) -> list[str]:
         os.path.join(folder, entry) + (os.sep if is_folder else "")
         for entry, is_folder in found
     ]
+
+
+def _is_folder(entry: os.DirEntry[str]) -> bool:
+    """Tell whether an entry is a folder. A link that leads nowhere is none."""
+    try:
+        return entry.is_dir()
+    except OSError:
+        return False
 
 
 def _as_typed(text: str) -> Path:

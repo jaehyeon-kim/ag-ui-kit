@@ -38,12 +38,12 @@ ASSETS = REPO / "docs" / "assets"
 NOTES = REPO / "tests" / "docs" / "pictures.json"
 SITE = "https://jaehyeon.me/ag-ui-kit/latest/"
 _COLOURS = 128
-_MANY = ("map", "image", "gallery")
+_MANY = ("map", "image", "gallery", "carousel")
 """The widgets whose pictures need more colours."""
 _PAGE_PORT = 8420
 # Another port than that of the moving pictures, so that both scripts can run at once
 moving_pictures._CHROME_PORT = 8421
-_COLUMNS = {"columns": 84}
+_COLUMNS = {"columns": 84, "carousel": 84}
 """How wide the terminal is for a widget that needs more than 64 columns of text."""
 
 _READY = """(() => {

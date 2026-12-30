@@ -200,7 +200,7 @@ class _Parser:
             self._refuse("a repetition ends before it begins")
         return least, most
 
-    def _part(self) -> _Ends:
+    def _part(self) -> _Ends:  # noqa: C901
         """Read a sign, a class, a group or a place."""
         value, size = self._value, len(self._value)
         if self._take("("):

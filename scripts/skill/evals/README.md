@@ -1,6 +1,6 @@
 # Evaluation of the Skill
 
-Five requests that a user would make, in the layout that `claude plugin eval` reads. A run starts paid model sessions, so it is made once before a release that changes the instructions, and never in CI. The skill does not ship this folder.
+Seven requests that a user would make, in the layout that `claude plugin eval` reads. A run starts paid model sessions, so it is made once before a release that changes the instructions, and never in CI. The skill does not ship this folder.
 
 | Case | What it asks |
 |---|---|
@@ -8,12 +8,14 @@ Five requests that a user would make, in the layout that `claude plugin eval` re
 | `agent-in-the-terminal` | put it in the terminal |
 | `result-as-a-card` | show a tool's result as a card, with a test |
 | `report-and-form` | show figures, a chart and a form that checks its boxes, with a test |
+| `function-behind-a-card` | let a card of the agent call two Python functions, one of them only from a button |
+| `question-from-a-script` | ask the agent one question in a scheduled job, and pass on its failures |
 | `broken-endpoint` | repair an endpoint whose stream breaks a rule |
 
 ## Run It
 
 1. Build the wheel with `uv build --wheel`.
-2. Copy `plugin/` to an empty folder outside the repository, and copy the five cases into its `evals/`.
+2. Copy `plugin/` to an empty folder outside the repository, and copy the seven cases into its `evals/`.
 3. Copy a Python that uv manages into `evals/py`, and install the wheel in it with `uv pip install --python evals/py/bin/python3.12 --break-system-packages "<wheel>[all]" "pydantic-ai-slim[ag-ui]" uvicorn pytest pytest-asyncio`. Each run gets a copy, because it cannot reach the home folder or the network.
 4. Run every case three times on Haiku, from the copied folder:
 

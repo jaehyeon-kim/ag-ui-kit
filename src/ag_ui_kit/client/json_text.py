@@ -32,7 +32,7 @@ def load_json(text: str) -> Any:
         RecursionError: The text is nested too deep. `is_too_deep` tells before.
     """
     value = json.loads(text)
-    return _replace_halves(value) if _HALF_PAIR.search(text) else value
+    return replace_halves(value) if _HALF_PAIR.search(text) else value
 
 
 def is_too_deep(text: str) -> bool:
@@ -96,13 +96,23 @@ def replace_texts(text: str, texts: Mapping[str, str]) -> str:
     return text
 
 
-def _replace_halves(value: Any) -> Any:
-    """Return a value whose texts and names can be written as UTF-8."""
+def replace_halves(value: Any) -> Any:
+    """Put U+FFFD in place of each half of a UTF-16 pair, which nobody can write as UTF-8.
+
+    A browser or a function of the application can bring one, for example when a text is cut
+    in the middle of an emoji.
+
+    Args:
+        value: A text, or lists and dictionaries that hold texts.
+
+    Returns:
+        A value whose texts and names can be written as UTF-8. Lists and dictionaries are new.
+    """
     if isinstance(value, str):
         # The first step joins two halves that stand beside each other
         return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
     if isinstance(value, list):
-        return [_replace_halves(entry) for entry in value]
+        return [replace_halves(entry) for entry in value]
     if isinstance(value, dict):
-        return {_replace_halves(k): _replace_halves(v) for k, v in value.items()}
+        return {replace_halves(k): replace_halves(v) for k, v in value.items()}
     return value

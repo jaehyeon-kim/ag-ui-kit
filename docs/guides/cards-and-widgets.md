@@ -1,10 +1,30 @@
 # Cards and Widgets
 
-The Shop Assistant has a tool, `list_orders`, that returns the late orders. This guide shows its result as a table and a chart, with a button. It builds on [Getting Started](../getting-started.md).
+A **card** is a list of [widgets](../widgets/index.md), such as a table, a chart or a form, which the chat draws in the conversation. A **card function** is a Python function that takes data of the agent and returns a `Card`. A `ComponentRegistry` holds the card functions, and the web and the terminal draw the same cards. This guide builds on [Getting Started](../getting-started.md).
 
-## What the Agent Returns
+---
 
-A scripted agent plays the Shop Assistant's part, so the file runs alone. In its first run it calls the tool and says one sentence:
+## Register a Card Function
+
+Each decorator of `ComponentRegistry` registers a function for one kind of data:
+
+| Decorator | The function takes | The card stands |
+|---|---|---|
+| `@cards.tool("list_orders")` | the result of the tool, parsed from JSON. A second parameter gets the arguments of the call | below the line of the tool call |
+| `@cards.state("/orders")` | the part of the [shared state](shared-state.md) at a JSON pointer. An empty pointer is the whole state | at the end of the conversation when the part first has a value, and then changes in place |
+| `@cards.activity("start_services")` | the content of an AG-UI activity of this type | where the activity arrived, and changes with the activity |
+| `@cards.approval("cancel_order")` | the arguments of a call that waits for an [approval](approvals.md) | above the buttons of the question |
+
+- **Result:** the function returns a `Card`, or `None` for no card.
+- **Without a function:** a tool call is one line that opens to its arguments and its result as JSON. An activity shows its content as fields, and state is not shown. The records that Pydantic AI keeps for itself, whose types begin with `pydantic_ai_`, are not shown either.
+- **Two functions for one name:** the second registration raises a `ValueError`.
+- **An error in the function:** the chat shows a notice with the reason in place of the card, writes the traceback to the logger `ag_ui_kit.client` and calls [`on_error`](web-channel.md#answers-and-texts). The run goes on.
+
+---
+
+## Draw the Result of a Tool
+
+The scripted agent of the example calls `list_orders`, which returns three orders:
 
 ```python title="docs/snippets/cards-and-widgets/example.py:script"
 ORDERS = [
@@ -13,7 +33,7 @@ ORDERS = [
     {"id": 1044, "customer": "Lena Fischer", "days_late": 2},
 ]
 
-# Plays the part of the agent. Your chat has the agent's address here.
+# Scripted agent for the example. Pass the URL of an AG-UI endpoint in its place.
 agent = ScriptedAgent(
     [
         [
@@ -26,13 +46,9 @@ agent = ScriptedAgent(
 )
 ```
 
-Your chat has the address of your agent in place of `agent`. Without a card, the chat shows the line `List orders` and the sentence. The orders appear only when the user opens the line, as JSON.
+The card function draws them as a table and a chart in two tabs, with a button below:
 
-## Draw the Result
-
-Register a function for the name of the tool. It takes the result and returns a card:
-
-```python title="docs/snippets/cards-and-widgets/example.py:card"
+```python title="docs/snippets/cards-and-widgets/example.py:card" hl_lines="4 8 9"
 cards = ComponentRegistry()
 
 
@@ -62,27 +78,31 @@ def orders(result):
     )
 ```
 
-`Table.from_records` turns a list of dictionaries into a table. `columns` picks the keys to show and names each column. `BarChart.from_records` draws the same list as a chart, and `LineChart` has it too. `labels` is the key that names the points. `series` picks the keys with numbers. The numbers come from the tool, so a model cannot change them.
+- `Table.from_records` turns a list of mappings into a table. `columns` picks the keys and names the columns. An empty list needs `columns`.
+- `BarChart.from_records` draws the same list as bars. `labels` is the key that names the points, and `series` picks the keys with numbers. `LineChart` and `RadarChart` have the same method. A missing number is a gap, and a value that is no number raises a `ValueError`.
+- [`Tabs`](../widgets/layout/tabs.md), [`Columns`](../widgets/layout/columns.md), [`Carousel`](../widgets/layout/carousel.md) and [`Collapsible`](../widgets/layout/collapsible.md) hold widgets. One of them can hold another, and that one holds no third.
 
-[`Tabs`](../widgets/layout/tabs.md) shows one of its parts at a time. [`Columns`](../widgets/layout/columns.md) and [`Collapsible`](../widgets/layout/collapsible.md) hold widgets too. One of them can hold another, and that one holds no third.
+The numbers come from the result of the tool, so the model cannot change them.
 
-Pass the registry to the chat as `cards`. In a web page:
+Pass the registry to the chat as `cards`:
 
-```python title="docs/snippets/cards-and-widgets/example.py:web"
-from ag_ui_kit import web
+=== "Web"
 
-web.run(agent, **options)
-```
+    ```python title="docs/snippets/cards-and-widgets/example.py:web"
+    from ag_ui_kit import web
 
-In a terminal:
+    web.run(agent, **options)
+    ```
 
-```python title="docs/snippets/cards-and-widgets/example.py:terminal"
-from ag_ui_kit import terminal
+=== "Terminal"
 
-terminal.run(agent, **options)
-```
+    ```python title="docs/snippets/cards-and-widgets/example.py:terminal"
+    from ag_ui_kit import terminal
 
-The question "Which orders are late?" now shows the table:
+    terminal.run(agent, **options)
+    ```
+
+The question "Which orders are late?" shows the card:
 
 ```text
 ┃ Which orders are late?
@@ -126,9 +146,13 @@ The tab "Chart" shows the same orders as bars:
   3 are late.
 ```
 
-## What a Button Does
+---
 
-A click sends the button's `value` as the user's next message. Without a value, it sends the label.
+<a id="what-a-button-does"></a>
+
+## Button Clicks
+
+A click on a [`Button`](../widgets/forms/button.md) sends its `value` as the next message of the user, or its `label` without a value:
 
 === "Web"
 
@@ -138,21 +162,24 @@ A click sends the button's `value` as the user's next message. Without a value, 
 
     ![In a terminal, the result of the tool becomes a card with a table, a tab opens a chart of the same orders, and Enter on a button asks the agent which order has waited longest](../assets/moving/tool-card-terminal.gif)
 
-## Ask with a Form
+With `actions`, a click calls a Python function instead. `actions` maps the `id` of a button to a function, sync or async, which takes the `Interaction` and the `ChatSession`:
 
-A card can hold boxes to fill in, with buttons that send or cancel:
+| Field of `Interaction` | What it holds |
+|---|---|
+| `widget_id` | the `id` of the button |
+| `value` | the `value` of the button |
+| `values` | the answers of all boxes of the card, by their ids |
+| `item_id` | the `id` of the entry of the chat that holds the card |
 
-=== "Web"
+The function sends a message with `session.send(text)`, or changes the state with `session.set_state(value)`. Without either, the agent does not hear of the click.
 
-    ![The user picks a reason in a form, types a note and presses Save, and the agent answers](../assets/moving/card-form-web.gif)
+---
 
-=== "Terminal"
+## Forms
 
-    ![In a terminal, the user picks a reason in a form, types a note and presses Save, and the agent answers](../assets/moving/card-form-terminal.gif)
+A card with [boxes](../widgets/forms/index.md) is a form. The button "Save" of this card calls `save_note`, and "Cancel" sends its value as a message:
 
-"Save" calls a function of yours in place of sending a message. Give the chat `actions`, a dictionary from the button's id to a function of the interaction and the session:
-
-```python title="docs/snippets/cards-and-widgets/action.py:action"
+```python title="docs/snippets/cards-and-widgets/action.py:action" hl_lines="15 16 36"
 NOTES = {}
 
 
@@ -191,13 +218,48 @@ async def save_note(interaction, session):
 actions = {"save-note": save_note}
 ```
 
-`interaction.values` holds what the user chose and typed in the other widgets of the card, by their ids. The answer of a `NumberInput` is a number, and an empty number, date or time is `None`. In a card without a button, a `Select`, a `Checkbox`, a `Rating` and a `Slider` send their answer at once, and a box to type in does not.
+=== "Web"
 
-A button first checks `required`, `min` and `max` of every box of the card, also in a closed tab. A box with a wrong answer says why, and nothing is sent. Cancel has `checks=False`, so it sends without the check.
+    ![The user picks a reason in a form, types a note and presses Save, and the agent answers](../assets/moving/card-form-web.gif)
 
-## Add a Widget of Your Own
+=== "Terminal"
 
-A card can hold a widget that ag-ui-kit does not have. Its model is a subclass of `CustomWidget`, with a type that has a point in its name. A function draws it, and `components.widget` registers the function:
+    ![In a terminal, the user picks a reason in a form, types a note and presses Save, and the agent answers](../assets/moving/card-form-terminal.gif)
+
+- **Checks:** a button first checks `required`, `min` and `max` of every box of the card, also in a closed tab. A box with a wrong answer shows the reason, and the click does nothing else. A button with `checks=False` skips the check.
+- **Types:** the answer of a `NumberInput` is a number. An empty number, date or time is `None`.
+- **Without a button:** a `Select`, a `Checkbox`, a `Rating` and a `Slider` send their answer at once. A box to type in needs a button.
+
+---
+
+## Failed Tool Calls
+
+A failed call has the word "failed" on its line. On the web, the line opens to the reason, and the terminal shows the reason below it. The card function is not called.
+
+=== "Web"
+
+    ![A failed call of list_orders with the reason of the agent, and the answer below it](../assets/chat/failed_call-light.png#only-light){ width="740" loading=lazy }
+    ![A failed call of list_orders with the reason of the agent, and the answer below it](../assets/chat/failed_call-dark.png#only-dark){ width="740" loading=lazy }
+
+=== "Terminal"
+
+    ![In a terminal, a failed call of list_orders with the reason of the agent, and the answer below it](../assets/chat/failed_call-terminal.png){ width="740" loading=lazy }
+
+The chat reads a failure only from a mark of the agent, never from the words of a result:
+
+- `error` on the event `TOOL_CALL_RESULT`, from the draft of AG-UI 1.1. The call fails as soon as the event arrives. An empty text counts as an error too.
+- `error` on a tool message in `MESSAGES_SNAPSHOT`, which AG-UI 1.0 has. The call can already look done, and then becomes failed.
+- the marks of Pydantic AI and CrewAI, which send them in an event behind the result.
+
+[Connect an Agent](connect-an-agent.md#tokens-failed-tools-and-forwarded-values) lists what each framework marks. A call that the user denied stays "denied". In a test, `call_tool("list_orders", result="", error="The order service does not answer.")` of a [`ScriptedAgent`](test-an-interface.md) sends the first mark.
+
+---
+
+<a id="add-a-widget-of-your-own"></a>
+
+## Custom Components
+
+A `CustomWidget` is a widget that the application defines. Its class names the fields, and its `type` has a point in the name, such as `shop.shelves`. A second `ComponentRegistry` holds the function that draws it:
 
 ```python title="docs/snippets/cards-and-widgets/own_widget.py:widget" hl_lines="1 4 17 20"
 class Shelves(CustomWidget):
@@ -227,13 +289,21 @@ def shelves(widget):
             ui.badge(f"{name} {'full' if is_full else 'free'}", outline=not is_full)
 ```
 
-Pass both registries to the chat, as `cards` and `components`. The card is checked, saved and sent as any other. Each channel has a function of its own, because one draws with NiceGUI and the other returns a Textual widget. A channel without a function shows the `text` of the widget.
+Pass the registry with the card functions as `cards`, and the one with the drawing functions as `components`. The card is checked, saved and sent as any other card.
+
+| Channel | The function under `@components.widget` |
+|---|---|
+| Web | draws NiceGUI elements and returns nothing |
+| Terminal | returns a Textual widget |
+| A channel without a function | shows the `text` of the widget |
+
+`components` also takes functions under `tool`, `state`, `activity` and `approval`, which draw with the toolkit [in place of a card](web-channel.md#draw-a-component).
+
+---
 
 ## Check a Card
 
-`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one with an example. [Widgets](../widgets/index.md) shows them all.
-
-A card can also be written as JSON. This one has a mistake:
+`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one as JSON and as Python code. `ag-ui-kit validate` checks a card in a JSON file. The row of this card has one value for two columns:
 
 ```json title="docs/snippets/cards-and-widgets/card.json"
 {
@@ -252,13 +322,17 @@ ag-ui-kit validate docs/snippets/cards-and-widgets/card.json
 docs/snippets/cards-and-widgets/card.json: widgets.1: row 0 has 1 values for 2 columns, given {"type": "table", "columns": ["Order", "Customer"], "rows": [[1042]]}
 ```
 
+The command ends with exit code 1 when it finds a mistake. In Python, a wrong card raises a `ValidationError` of Pydantic when it is made.
+
+---
+
 ## Runnable Example
 
-[`docs/snippets/cards-and-widgets/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/cards-and-widgets/example.py) holds the whole guide in one file. Give it the channel to open:
+[`docs/snippets/cards-and-widgets/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/cards-and-widgets/example.py) holds the table and the chart, and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/cards-and-widgets/example.py web
 uv run --all-extras python docs/snippets/cards-and-widgets/example.py terminal
 ```
 
-Press the suggestion "Which orders are late?" to see the table above. [`action.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/cards-and-widgets/action.py) in the same folder holds the form.
+[`action.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/cards-and-widgets/action.py) in the same folder holds the form, and [`own_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/cards-and-widgets/own_widget.py) the custom component.

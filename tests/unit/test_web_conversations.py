@@ -80,6 +80,30 @@ def _press(user: User, name: str) -> None:
     _on(user, min(buttons, key=lambda button: button.id)).click()
 
 
+def _answer(user: User, text: str) -> None:
+    """Click the button that has just this text."""
+    with user:
+        (button,) = [b for b in ElementFilter(kind=ui.button) if b.text == text]
+    _on(user, button).click()
+
+
+def _menu(user: User, title: str) -> dict[str, Any]:
+    """Return the entries of the menu of a conversation, by their text."""
+    (button,) = _find(user, ui.button, f"More: {title}")
+    items = [e for e in button.descendants() if isinstance(e, ui.menu_item)]
+    return {"".join(label.text for label in _labels_in(item)): item for item in items}
+
+
+def _labels_in(item: ui.menu_item) -> list[Any]:
+    """List the texts in an entry of a menu."""
+    return [e for e in item.descendants() if hasattr(e, "text")] or [item]
+
+
+def _pick(user: User, title: str, entry: str) -> None:
+    """Choose an entry in the menu of a conversation."""
+    _on(user, _menu(user, title)[entry]).click()
+
+
 async def test_a_user_opens_only_their_own(store: ConversationStore) -> None:
     """The list and what it opens belong to the user of the page."""
     await _talk(store, "bob", "Secret of Bob")
@@ -110,7 +134,7 @@ async def test_new_rename_and_delete(store: ConversationStore) -> None:
         lambda: chats.append(web.chat(_says(), conversations=store, user="ann"))
     ) as user:
         await _until(lambda: _titles(user) == ["One"])
-        _press(user, "Rename: One")
+        _pick(user, "One", "Rename")
         (box,) = _find(user, ui.input, "Rename")
         box.value = "First"
         _on(user, box).trigger("keydown.enter")
@@ -121,15 +145,110 @@ async def test_new_rename_and_delete(store: ConversationStore) -> None:
         user.find("New conversation").click()
         await _until(lambda: not chats[0].items)
 
-        _press(user, "Delete: First")
+        _pick(user, "First", "Delete")
         await user.should_see("Delete “First”?")
         user.find("Cancel").click()
         await _until(lambda: _titles(user) == ["Two", "First"])
-        _press(user, "Delete: First")
-        user.find(kind=ui.button, content="Delete").click()
+        _pick(user, "First", "Delete")
+        _answer(user, "Delete")
         await _until(lambda: len(store.list_conversations("ann")) == 1)
         await _until(lambda: _titles(user) == ["Two"])
         await user.should_not_see("Delete “First”?")
+
+
+async def test_search_and_pins(store: ConversationStore) -> None:
+    """The list shows what fits to the words, and a pinned one stands first."""
+    await _talk(store, "ann", "Blue coat")
+    await _talk(store, "ann", "Red scarf")
+    async with _open(
+        lambda: web.chat(_says(), conversations=store, user="ann")
+    ) as user:
+        await _until(lambda: _titles(user) == ["Red scarf", "Blue coat"])
+        assert "Pin" in _menu(user, "Blue coat")
+        _pick(user, "Blue coat", "Pin")
+        await _until(lambda: _titles(user) == ["Blue coat", "Red scarf"])
+        assert _find(user, ui.icon, "Pinned")
+        (box,) = _find(user, ui.input, "Search the conversations")
+        box.value = "SCARF"
+        await _until(lambda: _titles(user) == ["Red scarf"])
+        box.value = HOSTILE
+        await user.should_see("No conversation has these words")
+        assert box.visible
+        # The button that empties the box gives None
+        box.value = None
+        await _until(lambda: _titles(user) == ["Blue coat", "Red scarf"])
+        _pick(user, "Blue coat", "Unpin")
+        await _until(lambda: _titles(user) == ["Red scarf", "Blue coat"])
+
+
+async def test_an_empty_list_offers_no_tools(store: ConversationStore) -> None:
+    """There is nothing to search and nothing to delete."""
+    chats: list[ChatSession] = []
+    async with _open(
+        lambda: chats.append(web.chat(_says(), conversations=store, user="ann"))
+    ) as user:
+        await user.should_see("No conversations yet")
+        await user.should_not_see("Delete conversations")
+        assert not _find(user, ui.input, "Search the conversations")[0].visible
+        await chats[0].send("One")
+        await user.should_see("Delete conversations")
+
+
+async def test_a_conversation_is_saved_as_a_file(store: ConversationStore) -> None:
+    """The browser gets Markdown or JSON."""
+    await _talk(store, "ann", "Blue coat")
+    async with _open(
+        lambda: web.chat(_says(), conversations=store, user="ann")
+    ) as user:
+        await _until(lambda: _titles(user) == ["Blue coat"])
+        for entry, start in (
+            ("Save as Markdown", "# Blue coat"),
+            ("Save as JSON", "{"),
+        ):
+            _pick(user, "Blue coat", entry)
+            assert (await user.download.next()).text.startswith(start)
+
+
+async def test_many_are_deleted_after_a_question(store: ConversationStore) -> None:
+    """By age or all, and the user can leave it."""
+    for title in ("One", "Two"):
+        await _talk(store, "ann", title)
+    await _talk(store, "bob", "Of Bob")
+    async with _open(
+        lambda: web.chat(_says(), conversations=store, user="ann")
+    ) as user:
+        await _until(lambda: _titles(user) == ["Two", "One"])
+        _answer(user, "Delete conversations")
+        await user.should_see("without a change for 30 days")
+        _answer(user, "Cancel")
+        await user.should_not_see("without a change for 30 days")
+        _answer(user, "Delete conversations")
+        _answer(user, "Older ones")
+        await user.should_not_see("without a change for 30 days")
+        assert len(store.list_conversations("ann")) == 2
+        _answer(user, "Delete conversations")
+        _answer(user, "All")
+        await user.should_see("No conversations yet")
+        assert len(store.list_conversations("bob")) == 1
+
+
+async def test_the_chat_goes_on_in_a_new_conversation(store: ConversationStore) -> None:
+    """From an answer with an empty box, and from a message with that in the box."""
+    chats: list[ChatSession] = []
+    async with _open(
+        lambda: chats.append(web.chat(_says(), conversations=store, user="ann"))
+    ) as user:
+        await user.should_see("No conversations yet")
+        await chats[0].send("One")
+        await chats[0].send("Two")
+        # The first two are at "One" and its answer, then come "Two" and its answer
+        buttons = _find(user, ui.button, "Continue in a new conversation")
+        assert len(buttons) == 4
+        (box,) = _find(user, ui.textarea, "Message")
+        _on(user, sorted(buttons, key=lambda b: b.id)[2]).click()
+        await _until(lambda: _titles(user) == ["One (continued)", "One"])
+        await _until(lambda: box.value == "Two")
+        assert _asked(chats[0]) == ["One"]
 
 
 async def test_an_open_question_can_be_left(store: ConversationStore) -> None:

@@ -268,6 +268,20 @@ async def test_an_activity_always_has_a_card() -> None:
     assert [f.label for f in card.widgets[1].fields] == ["query"]
 
 
+async def test_a_record_of_pydantic_ai_is_not_shown() -> None:
+    """It says for example that the tools changed. An application can still draw it."""
+    name = "pydantic_ai_tool_availability_delta"
+    script = [[show_activity(name, {"added": ["a"]}), say("Hello")]]
+    session = ChatSession(ScriptedAgent(script))
+    await session.send("Go")
+    assert _kinds(session) == ["message", "message"]
+    cards = ComponentRegistry()
+    cards.activity(name)(lambda content: Card(widgets=[Text(text="Mine")]))
+    session = ChatSession(ScriptedAgent(script), cards=cards)
+    await session.send("Go")
+    assert _last(session, ActivityItem).card == Card(widgets=[Text(text="Mine")])
+
+
 async def test_activities_are_not_sent_back() -> None:
     """The next request holds the conversation without the activity."""
     agent = ScriptedAgent([[show_activity("a", {}), say("x")], say("y")])
@@ -388,11 +402,14 @@ async def test_a_schema_becomes_a_form() -> None:
     await session.interact(_click(item, "submit", packers=""))
     assert _last(session, NoticeItem).text == "Packers is missing"
     await session.interact(_click(item, "submit", packers="two"))
-    assert _last(session, NoticeItem).text == "Packers takes a number, not 'two'"
+    # Only what is wrong with the newest answer stands in the chat
+    notices = [i.text for i in session.items if isinstance(i, NoticeItem)]
+    assert notices == ["Packers takes a number, not 'two'"]
     assert session.status == "waiting"
     await session.interact(
         _click(item, "submit", packers="3", shift="day", urgent="Yes")
     )
+    assert not [i for i in session.items if isinstance(i, NoticeItem)]
     (entry,) = agent.inputs[1].resume or []
     assert entry.payload == {"packers": 3, "shift": "day", "urgent": True}
     assert isinstance(entry.payload["packers"], int)

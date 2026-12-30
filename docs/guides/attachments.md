@@ -1,10 +1,14 @@
 # Attachments
 
-This guide lets the customers of the shop send a photo or a PDF file with their message. It builds on [Connect an Agent](connect-an-agent.md).
+`Attachments` lets the user send files with a message, and sets which types, how large and how many. The chat takes no files without it. Import it from `ag_ui_kit`, and pass it as `attachments` to `web.run`, `web.chat` or `terminal.run`.
 
-## Let the User Send Files
+---
 
-A chat takes no files until you pass `Attachments`, which says which ones it takes:
+<a id="let-the-user-send-files"></a>
+
+## Accept Files
+
+This chat takes images and PDF files:
 
 ```python title="docs/snippets/attachments/example.py:attachments"
 photos = Attachments(
@@ -13,9 +17,19 @@ photos = Attachments(
 options = {"title": "Shop Assistant", "attachments": photos}
 ```
 
-With `web.run(agent, **options)`, the message box has a button that opens the files of the computer. The user can also drop files on the box, or paste a picture into it. The files stand in the box until the message is sent, and the cross at each one removes it.
+| Field | Default | Type | What it limits |
+|---|---|---|---|
+| `types` | PNG, JPEG, GIF, WebP, PDF and every kind of text | list of texts | the types of the files, such as `image/png`, or `image/*` for all images |
+| `max_size` | 5 MB (5,242,880) | int above 0 | the size of each file, in bytes |
+| `max_count` | `5` | int above 0 | the files of one message |
 
-With `terminal.run(agent, **options)`, Ctrl+P opens a line for the path of a file, and lists the files that fit to what is typed. Up and Down choose one, Tab writes it, and Enter adds it. A terminal that writes the path of a dropped file fills in the line too. The added files stand above the message box. Shift+Tab goes to them, and Delete removes one. In the message, the terminal shows a file by its name and size, and a picture too.
+A wrong value raises a `ValueError`. A file that breaks a limit is not added, and the chat says why. The same happens to an empty file, and to one whose content is not of its type, such as a program with the name `photo.png`.
+
+**Every later run sends the file again**, because a run holds the whole conversation. A low `max_size` keeps the runs small. With [`conversations`](conversations.md), the store keeps the files too.
+
+---
+
+## Add a File
 
 === "Web"
 
@@ -25,19 +39,21 @@ With `terminal.run(agent, **options)`, Ctrl+P opens a line for the path of a fil
 
     ![In a terminal, the user types the start of a file name, takes the photo of a parcel from the list, and sends it with a message. The agent answers](../assets/moving/attachments-terminal.gif)
 
-| Field | Default | What it limits |
+| Step | Web | Terminal |
 |---|---|---|
-| `types` | PNG, JPEG, GIF, WebP, PDF and every kind of text | the types of the files, such as `image/png`, or `image/*` for all images |
-| `max_size` | 5 MB | the size of each file, in bytes |
-| `max_count` | 5 | the files of one message |
+| Add | the button in the message box, a file dropped on the box, or a picture pasted into it | Ctrl+P opens a line for the path, with a list of the files that fit. Up and Down choose one, Tab writes it, and Enter adds it |
+| Remove | the cross at the file | Shift+Tab goes to the files above the message box, and Delete removes one |
+| In the message | a picture, or the name of the file | the name and the size, also of a picture |
 
-A file that breaks a limit is not added, and the chat says why. The same happens to an empty file, and to one whose content is not of its type, such as a program with the name `photo.png`.
+A terminal that writes the path of a dropped file fills in the line of Ctrl+P too.
 
-Every run sends the whole conversation, so a file goes to the agent again with each later message. Keep `max_size` low for an agent that is far away. With [`conversations`](conversations.md), the files are kept in the store too.
+---
 
-## What the Agent Gets
+<a id="what-the-agent-gets"></a>
 
-The files are parts of the user's message, as AG-UI defines them: an image, audio, video or document part with the type, the content and the name of the file. The integration of the framework gives them to the model:
+## Files in a Run
+
+A file is a part of the user's message, as AG-UI defines it: an image, audio, video or document part with the type, the content and the name. The integration of the framework gives it to the model:
 
 | Framework | Files that reach the model |
 |---|---|
@@ -45,19 +61,27 @@ The files are parts of the user's message, as AG-UI defines them: an image, audi
 | Google ADK | images and PDF, and a text file as part of the message |
 | CrewAI | images only, because every file is sent as an image |
 
-Whether the model reads them is a matter of the model, and one that does not ends the run with an error. Allow only the `types` that yours reads.
+A model that cannot read a file ends the run with an error. Set `types` to what the model of the agent reads.
 
-## Agents That Take No Files
+---
 
-An agent can say in its capabilities what it takes, under `multimodal.input`. With [`capabilities_url`](connect-an-agent.md#give-the-agent-as-an-object), the chat asks for them:
+<a id="agents-that-take-no-files"></a>
 
-- **None of your `types`:** the button is grey, and a click on it says that the agent takes no files. In the terminal, Ctrl+P says so.
-- **Some of them:** a file of another type is refused with its name.
-- **Nothing said:** the chat sends the files.
+## Capabilities of the Agent
+
+An agent can say in its capabilities what it takes, under `multimodal.input`. The chat reads them when the agent is an `HttpAgent` with [`capabilities_url`](connect-an-agent.md#give-the-agent-as-an-object):
+
+| The agent takes | What the chat does |
+|---|---|
+| none of the `types` | the button is grey, and a click on it says that the agent takes no files. In the terminal, Ctrl+P says so |
+| some of the `types` | a file of another type is refused with its name |
+| says nothing | the files are sent |
+
+---
 
 ## Runnable Example
 
-[`docs/snippets/attachments/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/attachments/example.py) holds the chat with a scripted agent, and [`parcel.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/attachments/parcel.png) is a picture to try it with:
+[`docs/snippets/attachments/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/attachments/example.py) holds the chat with a scripted agent, and [`parcel.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/attachments/parcel.png) is a picture to send:
 
 ```bash
 uv run --all-extras python docs/snippets/attachments/example.py web

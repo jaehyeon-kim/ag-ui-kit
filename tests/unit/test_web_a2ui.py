@@ -12,7 +12,7 @@ from nicegui import ElementFilter, ui
 from nicegui.testing import User, user_simulation
 from nicegui.testing.user_interaction import UserInteraction
 
-from ag_ui_kit import A2UI, ChatSession, ScriptedAgent, web
+from ag_ui_kit import A2UI, Catalog, ChatSession, ScriptedAgent, web
 from ag_ui_kit.client.scripted import Step, say, show_activity
 from ag_ui_kit.web.theme import chart_theme
 
@@ -124,6 +124,61 @@ async def test_a_form_is_filled_and_sent() -> None:
             "extras": ["milk"],
         }
         await user.should_see("Thank you.")
+
+
+async def test_a_card_calls_python_functions() -> None:
+    """A value and a button show the text of a function as it is written."""
+    shop = "https://example.com/shop/v1"
+
+    def stock(sku: str) -> str:
+        return f"{sku} {HOSTILE}"
+
+    def reorder() -> str:
+        return f"Ordered {HOSTILE}"
+
+    card = show_activity(
+        "a2ui-surface",
+        {
+            "a2ui_operations": [
+                {
+                    "version": "1.0",
+                    "createSurface": {"surfaceId": "s", "catalogId": shop},
+                },
+                {
+                    "version": "1.0",
+                    "updateComponents": {
+                        "surfaceId": "s",
+                        "components": [
+                            {"id": "root", "component": "Card", "widgets": ["a", "b"]},
+                            {
+                                "id": "a",
+                                "component": "Text",
+                                "text": {"@call": "stock", "args": {"sku": "KB-1"}},
+                            },
+                            {
+                                "id": "b",
+                                "component": "Button",
+                                "label": "Reorder",
+                                "action": {"functionCall": {"@call": "reorder"}},
+                            },
+                        ],
+                    },
+                },
+            ]
+        },
+    )
+    options = A2UI(catalog=Catalog(functions=[stock, reorder], id=shop))
+    chats: list[ChatSession] = []
+    async with user_simulation(
+        lambda: chats.append(web.chat(ScriptedAgent([card]), a2ui=options))
+    ) as user:
+        await user.open("/")
+        await chats[0].send("Show it")
+        await user.should_see(f"KB-1 {HOSTILE}")
+        user.find("Reorder").click()
+        await user.should_see(f"Ordered {HOSTILE}")
+        words = [label.text for label in _all(user, ui.label)]
+        assert f"Ordered {HOSTILE}" in words
 
 
 async def test_a_chart_has_a_name_for_a_screen_reader() -> None:

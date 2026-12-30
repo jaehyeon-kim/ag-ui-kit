@@ -117,6 +117,9 @@ def as_time(text: str) -> str:
         ValueError: The text is no time, or it has a time zone.
     """
     read = time.fromisoformat(text)
+    if text.strip().lstrip("Tt").startswith("24"):
+        # Python 3.14 and later read it as the start of the day
+        raise ValueError("a day ends at 23:59")
     if read.tzinfo is not None:
         raise ValueError("a box shows no time zone")
     return read.isoformat("minutes")

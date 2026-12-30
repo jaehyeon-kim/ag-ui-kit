@@ -1,7 +1,6 @@
 """The screen with the events, the tools and the state, for the one who builds the agent."""
 
 from collections.abc import Sequence
-from pathlib import Path
 
 from textual import on
 from textual.app import ComposeResult
@@ -12,6 +11,7 @@ from textual.widgets import OptionList, Select, Static, Tab, Tabs
 from textual.widgets.option_list import Option
 
 from ag_ui_kit.client import ChatSession
+from ag_ui_kit.client.export import save_new
 from ag_ui_kit.client.inspector import (
     InspectedLine,
     InspectedRun,
@@ -19,7 +19,7 @@ from ag_ui_kit.client.inspector import (
     Inspector,
     as_json,
 )
-from ag_ui_kit.client.labels import fill
+from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.terminal.lists import KeyLine
 from ag_ui_kit.terminal.text import content, plain
 
@@ -146,7 +146,7 @@ class InspectorScreen(ModalScreen[None]):
             events = self._run.lines() if self._run else []
             notes = self._notes(len(events))
             events = events[:_MAX_LINES]
-            self._list(events, [_event_line(line) for line in events])
+            self._list(events, [_event_line(line, labels) for line in events])
         elif tab == "tools":
             tools = self._session.inspected_tools()
             notes = [] if tools else [labels.inspector_no_tools]
@@ -173,6 +173,10 @@ class InspectorScreen(ModalScreen[None]):
             notes.append(fill(labels.inspector_not_shown, count=str(more)))
         if run.left_out:
             notes.append(fill(labels.inspector_left_out, count=str(run.left_out)))
+        if run.usage is not None:
+            notes += labels.usage_of_models(run.usage)
+            total = labels.usage(self._session.usage)
+            notes.append(fill(labels.inspector_conversation, count=total))
         return notes
 
     def _list(
@@ -243,15 +247,9 @@ class InspectorScreen(ModalScreen[None]):
         if self._run is None:
             return
         labels = self._labels
-        # The name holds the time and a number, and nothing of the agent
-        name = Path(self._run.file_name())
-        path, number = name, 1
-        while path.exists():
-            number += 1
-            path = name.with_name(f"{name.stem}-{number}{name.suffix}")
         try:
-            with path.open("x", encoding="utf-8", newline="") as file:
-                file.write(self._run.as_stream())
+            # The name holds the time and a number, and nothing of the agent
+            path = save_new(self._run.file_name(), self._run.as_stream())
         except OSError as error:
             text = fill(labels.inspector_not_saved, reason=str(error))
             self.notify(plain(text), severity="warning", markup=False)
@@ -260,15 +258,15 @@ class InspectorScreen(ModalScreen[None]):
         self.notify(plain(text), markup=False)
 
 
-def _event_line(line: InspectedLine) -> Content:
+def _event_line(line: InspectedLine, labels: Labels) -> Content:
     """One line of events: its number, when it came, its type, and what it is about."""
     count = f" × {len(line.events)}" if len(line.events) > 1 else ""
-    kind = "bold $text-error" if line.type == "RUN_ERROR" else "bold"
+    kind = "bold $text-error" if line.is_error else "bold"
     return Content.assemble(
         (f"{line.number:>4} {line.seconds:>7.2f} s  ", "$text-muted"),
         (_in_a_line(line.type), kind),
         (count, "$text-muted"),
-        f"  {_in_a_line(line.about)}",
+        f"  {_in_a_line(labels.inspected(line))}",
     )
 
 

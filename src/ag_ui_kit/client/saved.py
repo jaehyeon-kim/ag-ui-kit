@@ -5,7 +5,9 @@ from __future__ import annotations
 import dataclasses
 import json
 from dataclasses import dataclass, field
-from typing import Any
+from datetime import datetime
+from functools import cache
+from typing import Any, get_type_hints
 
 from ag_ui.core import Interrupt, Message, ResumeEntry
 from pydantic import TypeAdapter
@@ -23,6 +25,7 @@ from ag_ui_kit.client.items import (
     SubagentItem,
     ToolItem,
 )
+from ag_ui_kit.client.usage import Usage, read_usage
 
 _KINDS: dict[str, type[Item]] = {
     kind.kind: kind
@@ -41,6 +44,8 @@ _KINDS: dict[str, type[Item]] = {
 # The files are in the messages already.
 _BUILT_AGAIN = {"card", "controls", "attachments"}
 _MESSAGES: TypeAdapter[list[Message]] = TypeAdapter(list[Message])
+# What pydantic reads into classes of its own, or `read_usage` into another one
+_READ_AFTER = {"messages", "items", "interrupts", "answers", "resume", "unsent"}
 
 
 @dataclass(kw_only=True)
@@ -68,6 +73,16 @@ class SavedChat:
     """The reasoning that each message belongs to."""
     subagents: dict[str, str] = field(default_factory=dict)
     """The item of each sub-agent, by the id that the agent gave it."""
+    function_calls: list[str] = field(default_factory=list)
+    """The ids of the Python functions that the agent has called, each of which runs once."""
+    function_notes: list[dict[str, Any]] = field(default_factory=list)
+    """The answers and errors of cards that no run took yet."""
+    quiet_pages: list[str] = field(default_factory=list)
+    """The apps that the user does not want to tell the agent anything, by their items."""
+    usage: Usage = field(default_factory=Usage)
+    """The tokens of the conversation so far."""
+    settings: dict[str, Any] = field(default_factory=dict)
+    """What the user chose in the settings, by the id of the box."""
     is_running: bool = False
     """Whether a run was going when the conversation was saved."""
 
@@ -119,12 +134,14 @@ def read_chat(content: str) -> SavedChat:
     """
     try:
         values = json.loads(content)
-        chat = SavedChat(state=values["state"])
+        chat = SavedChat(state=values["state"], usage=read_usage(values.get("usage")))
         for name, empty in vars(SavedChat()).items():
-            if name != "state":
+            if name not in ("state", "usage"):
                 value = values.get(name, empty)
                 if type(value) is not type(empty):
                     raise ValueError(f"{name} is {type(value).__name__}")
+                if name not in _READ_AFTER:
+                    _check(SavedChat, name, value)
                 setattr(chat, name, value)
         chat.messages = _MESSAGES.validate_python(chat.messages)
         chat.items = [_read_item(item) for item in chat.items if item["kind"] in _KINDS]  # type: ignore[index,arg-type]
@@ -148,4 +165,27 @@ def _read_item(values: dict[str, Any]) -> Item:
     """Build an item from its values."""
     kind = _KINDS[values["kind"]]
     known = {entry.name for entry in dataclasses.fields(kind)} - _BUILT_AGAIN
-    return kind(**{key: values[key] for key in known & set(values)})
+    found = {key: values[key] for key in known & set(values)}
+    if kind is MessageItem and found.get("time") is not None:
+        found["time"] = datetime.fromisoformat(found["time"])
+    if found.get("usage") is not None:
+        found["usage"] = read_usage(found["usage"])
+    for key, value in found.items():
+        _check(kind, key, value)
+    return kind(**found)
+
+
+def _check(kind: type[Any], name: str, value: Any) -> None:
+    """Raise an error for a value that a field does not take."""
+    _types_of(kind)[name].validate_python(value, strict=True)  # type: ignore[arg-type]
+
+
+@cache
+def _types_of(kind: type[Any]) -> dict[str, TypeAdapter[Any]]:
+    """Read the types of the fields of a class."""
+    hints = get_type_hints(kind)
+    return {
+        entry.name: TypeAdapter(hints[entry.name])
+        for entry in dataclasses.fields(kind)
+        if entry.name not in _BUILT_AGAIN
+    }

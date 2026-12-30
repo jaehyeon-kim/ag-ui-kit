@@ -1,10 +1,14 @@
 # Several Agents
 
-This guide puts the Shop Assistant and an agent for the operations of the shop into one chat. The second one gives parts of its work to sub-agents, whose work the chat shows under their names. It builds on [Connect an Agent](connect-an-agent.md).
+A chat takes a mapping of names and agents in place of one agent, and the user chooses which of them to talk to. Separately from that, a chat shows the work of sub-agents, which an agent gives a part of its task, under their names. Both work in `web.run`, `web.chat` and `terminal.run`, and need no extra of their own.
 
-## Let the User Choose an Agent
+---
 
-Pass a mapping of names and agents in place of one agent. An agent is an address or an object, as everywhere else:
+<a id="let-the-user-choose-an-agent"></a>
+
+## Choose an Agent
+
+Each value of the mapping is the address of an AG-UI endpoint, or an agent object such as `HttpAgent`:
 
 ```python title="docs/snippets/several-agents/example.py:agents" hl_lines="1 8 12"
 agents = {"Shop Assistant": shop, "Operations": operations}
@@ -21,8 +25,6 @@ if __name__ == "__main__":
         terminal.run(agents, **options)
 ```
 
-The chat starts with the first one. In the web page, the title bar holds a list of the names. In the terminal, Ctrl+G opens it, and the title shows the open agent.
-
 === "Web"
 
     ![The user chooses Operations in the title bar and asks why the shop is slow. Two sub-agents work one after the other, each under its name, before the answer](../assets/moving/several-agents-web.gif)
@@ -31,14 +33,20 @@ The chat starts with the first one. In the web page, the title bar holds a list 
 
     ![In a terminal, the user chooses Operations from the list of agents and asks why the shop is slow. Two sub-agents work one after the other, each under its name, before the answer](../assets/moving/several-agents-terminal.gif)
 
-- **Each agent has its own conversation**, with its own messages, shared state and `thread_id`. The chat sends it nothing of the others.
-- **A change of agent** is possible whenever no run goes on. An approval that is open stays open until the user comes back.
-- **Kept conversations** show the name of their agent in [the list](conversations.md). An opened conversation goes to that agent again, so keep the names when you change the addresses.
-- **Cards, front-end tools and suggestions** are the same for all agents. A function for the suggestions can read `session.agent_name`.
+The chat starts with the first agent. On the web, the title bar holds a list of the names. In the terminal, Ctrl+G opens the list, and the title shows the open agent.
 
-## Give Each Agent Its Own Token
+- **Conversations:** each agent has its own messages, shared state and `thread_id`. The chat sends an agent nothing of the others.
+- **Change of agent:** it is possible at any time. The agent before works on, and an open approval stays open until the user comes back.
+- **Kept conversations:** [the list](conversations.md) shows the name of the agent. An opened conversation goes to the agent of that name. When the mapping does not have the name any more, opening it gives an error, so keep the names when an address changes.
+- **Other options:** cards, front-end tools and suggestions are the same for all agents. A function for the suggestions can read `session.agent_name`.
 
-The option `headers` goes to every address of the mapping. When the agents have different tokens, or belong to different owners, give each one its own headers with `HttpAgent`:
+---
+
+<a id="give-each-agent-its-own-token"></a>
+
+## Headers for Each Agent
+
+The option `headers` goes to every address of the mapping. `HttpAgent` gives one agent separate headers, for example when the agents have different tokens or owners:
 
 ```python title="docs/snippets/several-agents/headers.py:headers"
 agents = {
@@ -51,29 +59,37 @@ agents = {
 }
 ```
 
+---
+
 ## Show the Work of Sub-Agents
 
-An agent can give a part of its work to another agent. When it says so with the `SUBAGENT_*` events of AG-UI, the chat needs no code. It puts the messages, tool calls, cards and approvals of a sub-agent below a line with its name:
+An agent reports the work of a sub-agent with the `SUBAGENT_*` events of AG-UI. The chat needs no option for them. It puts the messages, tool calls, cards and approvals of a sub-agent below a line with its name:
 
-- The line is open while the sub-agent works, waits for the user or has failed.
-- It closes when the sub-agent is done. A click opens it again, or Enter in the terminal.
-- Two sub-agents that work at the same time have a line each.
+| State of the sub-agent | Line |
+|---|---|
+| works, waits for the user, or has failed | open |
+| done | closed. A click opens it, or Enter in the terminal |
 
-The agent has to send these events. This is how to set it up:
+Two sub-agents that work at the same time have a line each.
+
+The framework of the agent has to send these events:
 
 | Framework | Set-up |
 |---|---|
 | LangGraph | `LangGraphAgent(..., subagent_visibility="attributed")`, for a tool that runs an agent with a name |
 | Strands | `StrandsAgentConfig(subagent_visibility="attributed")`, for a tool made with `as_tool` |
-| Pydantic AI | a tool that sends the events, as in [Shop Operations](../examples/shop-operations.md#show-the-work-of-an-agent) |
+| Pydantic AI | a tool that sends the events, as in [Warehouse Operations](../examples/warehouse-operations.md#two-agents) |
+| Google ADK 0.15.1, CrewAI 1.1.0, OpenAI Agents SDK 0.2.0 | not possible, because their AG-UI integrations do not send the events |
 
-Without the set-up, LangGraph and Strands send the tool calls of a sub-agent as those of the agent itself. The integrations of Google ADK 0.15.1, CrewAI 1.1.0 and the OpenAI Agents SDK 0.2.0 do not send the events.
+Without the set-up, LangGraph and Strands send the tool calls of a sub-agent as those of the agent itself.
 
-A name such as `model_reader` is shown as "Model reader". `Labels(tools={"model_reader": "Modell"})` gives it other words, as for [a tool](web-channel.md).
+A name such as `model_reader` is shown as "Model reader". `Labels(tools={"model_reader": "Modell"})` sets another text, as for [a tool](web-channel.md#answers-and-texts).
+
+---
 
 ## Test with Scripted Sub-Agents
 
-`delegate` lets a [scripted agent](test-an-interface.md) do some of its steps as a sub-agent. It takes the same steps as the agent itself, also another `delegate`:
+`delegate` of `ag_ui_kit.client.scripted` lets a [scripted agent](test-an-interface.md) do some of its steps as a sub-agent:
 
 ```python title="docs/snippets/several-agents/example.py:operations"
 services = delegate(
@@ -96,7 +112,17 @@ answer = say("**Payments** is slow. A third server clears the queue in five minu
 operations = ScriptedAgent([[services, simulation, answer]], repeat=True, delay=0.05)
 ```
 
+| Argument | Default | What it does |
+|---|---|---|
+| `name` | | name of the sub-agent |
+| `steps` | | one step or several, as a scripted agent takes them. They can hold another `delegate` |
+| `description` | `""` | what the sub-agent is for |
+| `error` | `""` | makes the sub-agent fail after its steps, with this text |
+| `subagent_id` | `""` | the id. With the id of a sub-agent that waits for an approval, that one goes on |
+
 In `session.items`, a sub-agent is an item of the kind `subagent`. The items of its work hold its id in `subagent`.
+
+---
 
 ## Runnable Example
 

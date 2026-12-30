@@ -13,6 +13,8 @@ SUBJECTS = {
     "streaming": ["guides/web-channel.md", "guides/terminal-channel.md"],
     "tool-card": ["guides/cards-and-widgets.md"],
     "approval": ["guides/approvals.md"],
+    "approval-card": ["guides/approvals.md"],
+    "catalog-functions": ["guides/catalog-functions.md"],
     "front-end-tool": ["guides/front-end-tools.md"],
     "card-form": ["guides/cards-and-widgets.md"],
     "shared-state": ["guides/shared-state.md"],
@@ -22,12 +24,13 @@ SUBJECTS = {
     "attachments": ["guides/attachments.md"],
     "agent-interfaces": ["guides/agent-interfaces.md"],
     "agent-pages": ["guides/agent-pages.md"],
+    "background": ["guides/conversations.md"],
     "inspector": ["guides/inspector.md"],
-    "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
-    "shop-return": ["examples/shop-assistant.md"],
-    "shop-operations": ["examples/shop-operations.md"],
-    "simulation-agent": ["examples/simulation-agent.md"],
-    "local-services-agent": ["examples/local-services-agent.md"],
+    "settings": ["guides/web-channel.md"],
+    "usage": ["guides/web-channel.md"],
+    "support-desk": ["index.md", "../README.md", "examples/support-desk.md"],
+    "delivery-dispatch": ["examples/delivery-dispatch.md"],
+    "warehouse-operations": ["examples/warehouse-operations.md"],
 }
 PAGES = {
     f"{subject}-{channel}": pages
@@ -35,10 +38,18 @@ PAGES = {
     for channel in ("web", "terminal")
 } | {
     "agent-interfaces-web": ["guides/agent-interfaces.md", "../README.md"],
+    "agent-pages-packing-web": ["guides/agent-pages.md"],
+    "support-desk-refund-web": ["examples/support-desk.md"],
+    "support-desk-swap-web": ["examples/support-desk.md"],
+    "delivery-dispatch-media-web": ["examples/delivery-dispatch.md"],
     "messages-web": ["guides/web-channel.md"],
     "messages-terminal": ["guides/terminal-channel.md"],
     "commands-web": ["guides/web-channel.md"],
     "voice-web": ["guides/web-channel.md"],
+    "ratings-web": ["guides/web-channel.md"],
+    "ratings-terminal": ["guides/terminal-channel.md"],
+    "settings-terminal": ["guides/web-channel.md", "guides/terminal-channel.md"],
+    "earlier-terminal": ["guides/terminal-channel.md"],
     "commands-terminal": ["guides/terminal-channel.md"],
 }
 
@@ -71,3 +82,11 @@ def test_each_example_shows_both_channels():
     shown = {page for pages in SUBJECTS.values() for page in pages}
     examples = {f"examples/{path.name}" for path in (DOCS / "examples").glob("*-*.md")}
     assert examples and examples <= shown
+
+
+def test_every_image_is_on_a_page():
+    pages = [REPO / "README.md", *DOCS.rglob("*.md")]
+    text = "".join(page.read_text(encoding="utf-8") for page in pages)
+    images = [path.name for path in (DOCS / "assets" / "images").glob("*.png")]
+    assert images
+    assert [name for name in images if f"assets/images/{name}" not in text] == []

@@ -52,6 +52,7 @@ Widget = Annotated[
     | data.Diagram
     | layout.Divider
     | layout.Columns
+    | layout.Carousel
     | layout.Tabs
     | layout.Collapsible
     | forms.Actions
@@ -87,7 +88,7 @@ _CUSTOM: dict[str, type[CustomWidget]] = {}
 
 
 class CustomWidget(Model):
-    """The base of a widget of your own, which a card checks, holds and sends as any other.
+    """The base of a custom widget, which a card checks, holds and sends as any other.
 
     Its type holds a point, so that it is never the name of a later widget of ag-ui-kit.
     Register a function that draws it with `ComponentRegistry.widget` for each channel. A
@@ -278,5 +279,12 @@ def _error_at(place: WidgetPlace, reason: str) -> ValidationError:
 
 
 # The containers name the type of their widgets before this module can define it
-for _container in (layout.Columns, layout.Tab, layout.Tabs, layout.Collapsible, Card):
+for _container in (
+    layout.Columns,
+    layout.Carousel,
+    layout.Tab,
+    layout.Tabs,
+    layout.Collapsible,
+    Card,
+):
     _container.model_rebuild(force=True, _types_namespace={"CardWidget": CardWidget})

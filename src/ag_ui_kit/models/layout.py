@@ -1,4 +1,4 @@
-"""The widgets that divide a card, three of which hold other widgets."""
+"""The widgets that divide a card, four of which hold other widgets."""
 
 from __future__ import annotations
 
@@ -66,6 +66,39 @@ class Columns(Group):
         return [
             (("columns", number), widgets)
             for number, widgets in enumerate(self.columns)
+        ]
+
+
+class Carousel(Group):
+    """Small cards in a row that moves sideways, such as products to choose from."""
+
+    EXAMPLE: ClassVar[dict[str, Any]] = {
+        "type": "carousel",
+        "slides": [
+            [
+                {"type": "section", "title": "Linen shirt", "text": "$52.00"},
+                {"type": "button", "id": "shirt", "label": "Choose the shirt"},
+            ],
+            [
+                {"type": "section", "title": "Wool scarf", "text": "$48.00"},
+                {"type": "button", "id": "scarf", "label": "Choose the scarf"},
+            ],
+        ],
+    }
+
+    type: Literal["carousel"] = "carousel"
+    slides: list[list[CardWidget]] = PydanticField(
+        min_length=1, description="The widgets of each small card, from left to right"
+    )
+
+    def groups(self) -> list[tuple[tuple[str | int, ...], Sequence[Any]]]:
+        """List the widgets of each small card.
+
+        Returns:
+            One place with its widgets for each small card.
+        """
+        return [
+            (("slides", number), widgets) for number, widgets in enumerate(self.slides)
         ]
 
 

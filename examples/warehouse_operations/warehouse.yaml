@@ -1,0 +1,84 @@
+# One day of a warehouse, from 08:00 to 18:00.
+# Each order is picked, packed and loaded.
+# A run can start with other values for the packers and for
+# the variable orders_per_hour.
+simulation:
+  sim_id: Warehouse
+  factor: 0  # as fast as the computer allows
+  random_seed: 7
+  logical_start_time: 2026-12-14T08:00:00
+
+# --8<-- [start:model]
+variables: {orders_per_hour: 30}  # the mean of the day
+
+resources:
+  pickers: {current_cap: 4, max_cap: 4}
+  packers: {current_cap: 2, max_cap: 8}
+  loaders: {current_cap: 2, max_cap: 2}
+
+arrivals:
+  # Late morning and mid-afternoon bring most orders
+  orders:
+    gap:
+      gen: sample
+      dist: exponential
+      mean:
+        gen: expr
+        expr: >-
+          3600 / (registry['Warehouse.variables.orders_per_hour']
+          * [0.7, 0.8, 1.1, 1.3, 0.8, 0.8, 1.4, 1.5, 1.0, 0.6][min(9, floor(t / 3600))])
+    spawn: pick
+    attributes:
+      items: {gen: integer, bounds: [1, 12]}
+      ready: {gen: expr, expr: t}
+
+tasks:
+  # An order of 6 items takes about 5 minutes to pick, 3.5 to pack and 2.5 to load
+  pick:
+    resource: pickers
+    vars: {work: {gen: sample, dist: gamma, shape: 9, scale: {gen: expr, expr: (90 + 35 * attr.items) / 9}}}
+    service_time: work
+    # --8<-- [end:model]
+    payload: &row
+      run: "${DESFLOW_RUN_ID:-local}"  # the server sets the id of the run
+      items: {gen: attr, name: items}
+      ready: {gen: attr, name: ready}
+      waited: {gen: expr, expr: "max(0, t - work - attr.ready)"}
+      worked: {gen: var, name: work}
+    set: &done {ready: {gen: expr, expr: t}}
+    next: pack
+  pack:
+    resource: packers
+    vars: {work: {gen: sample, dist: gamma, shape: 9, scale: {gen: expr, expr: (90 + 20 * attr.items) / 9}}}
+    service_time: work
+    payload: *row
+    set: *done
+    next: load
+  load:
+    resource: loaders
+    vars: {work: {gen: sample, dist: gamma, shape: 9, scale: 16.7}}
+    service_time: work
+    payload: *row
+
+# The gates close at 18:00, and the staff finish the orders that are left
+run: {until: 10 hours, drain: true}
+
+# --8<-- [start:egress]
+egress:
+  - type: Postgres
+    when: {expr: "record.value.run != None"}  # only finished steps have one
+    config:
+      connection_dsn: ${POSTGRES_DSN}
+      tables:
+        # All runs share the table, and the column run tells them apart
+        warehouse.steps:
+          columns:
+            run: TEXT
+            event_id: TEXT
+            task: TEXT
+            items: INTEGER
+            ready: DOUBLE PRECISION
+            waited: DOUBLE PRECISION
+            worked: DOUBLE PRECISION
+          primary_key: [run, event_id, task]
+# --8<-- [end:egress]

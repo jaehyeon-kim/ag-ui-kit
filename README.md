@@ -4,31 +4,41 @@
 
 **Chat interfaces for AI agents in Python, on the web and in the terminal.**
 
-You have an agent in Pydantic AI, LangGraph, CrewAI, Google ADK, Strands or the OpenAI Agents SDK, and people should talk to it. ag-ui-kit gives it a chat that shows the results of its tools as tables, charts and forms, and asks the user before the agent acts. You write Python, and no JavaScript.
+ag-ui-kit is a Python client for [AG-UI](https://docs.ag-ui.com/), the open protocol between an agent and its interface. Pydantic AI, LangGraph, CrewAI, Google ADK, Strands and the OpenAI Agents SDK can serve an agent over it. The chat runs in a web page, with NiceGUI, or in a terminal, with Textual. It shows the results of tools as tables, charts and forms, and asks the user before a tool with an approval runs. It needs no JavaScript.
 
-![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/shop-assistant-web.gif)
-
-The agent and the chat speak [AG-UI](https://docs.ag-ui.com/), an open protocol that these frameworks can serve. So the chat works with any of them, and the agent can run on another computer.
+![The support chat of an online shop: the customer asks where the order is, cancels the second linen shirt and confirms it, and the page shows the order as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/support-desk-web.gif)
 
 ## Quick Start
 
-The chat above belongs to the Shop Assistant, an example agent that answers from a script. It needs no model and no key. With [uv](https://docs.astral.sh/uv/) installed, start the agent:
+The chat above belongs to the Support Desk, an example with a page, an agent and a database. It needs Docker, and [Ollama](https://ollama.com/) with the model `qwen3.5:4b`. Download it, start its services and the agent:
 
 ```bash
-git clone https://github.com/jaehyeon-kim/ag-ui-kit
-cd ag-ui-kit
-uv run --all-extras python -m examples.shop_assistant.agent
+python -m venv .venv
+source .venv/bin/activate
+pip install ag-ui-kit
+ag-ui-kit examples get support-desk
+cd support-desk
+pip install -r requirements.txt
+odctl init
+odctl up desflow-lite
+desflow remote sim push shop.yaml --name support-desk
+desflow remote run start support-desk --wait
+python agent.py
 ```
 
-Open its chat in a second terminal, in the same folder, and send "Which orders are late? Cancel order 1042.":
+Open its page in a second terminal, and send "Where is my order?":
 
 ```bash
-uv run --all-extras python -m examples.shop_assistant.web
+source .venv/bin/activate
+cd support-desk
+python web.py
 ```
+
+`LLM_MODEL` names another model, such as `anthropic:claude-sonnet-5-6` with `ANTHROPIC_API_KEY`. [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/) has two more applications, for a warehouse and for a delivery service. For an agent without a model and a database, follow [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/).
 
 ## Installation
 
-ag-ui-kit needs Python 3.11 or later. The web page and the terminal are extras, so you install only what you use:
+ag-ui-kit needs Python 3.11 or later. The web channel and the terminal channel are extras:
 
 ```bash
 pip install "ag-ui-kit[web,terminal]"
@@ -36,16 +46,17 @@ pip install "ag-ui-kit[web,terminal]"
 
 [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/#install) lists every extra and what it adds.
 
-## Open a Chat with Your Agent
+## Connect to an Agent
 
-Without any code, give a command the address where your agent serves AG-UI:
+Two commands open a chat with the agent at an AG-UI address, and a third one sends a single question from a script:
 
 ```bash
 ag-ui-kit serve http://127.0.0.1:8000   # in the browser
 ag-ui-kit run http://127.0.0.1:8000     # in the terminal
+ag-ui-kit ask http://127.0.0.1:8000 "Which orders are late?"
 ```
 
-A few lines of Python do the same, and are the place for everything below:
+`web.run` and `terminal.run` open the same chat from Python, with all options:
 
 ```python title="docs/snippets/getting-started/web.py"
 """A chat with the agent of agent.py in the browser."""
@@ -59,49 +70,54 @@ web.run(
 )
 ```
 
-[Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/connect-an-agent/) has an example for each framework. For a team, a [Docker image](https://jaehyeon.me/ag-ui-kit/latest/guides/run-in-docker/) holds the chat with a login.
+[Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/connect-an-agent/) has an example for each framework. A [Docker image](https://jaehyeon.me/ag-ui-kit/latest/guides/run-in-docker/) holds the web chat with a login, and works behind a login proxy.
 
 ## Show Results as Cards
 
-A function turns the agent's data into a card. The numbers come from your tool, and not from text that a model wrote. This one draws the table of the Shop Assistant, and it runs again when the agent changes an order:
+A card function takes the result of a tool or a part of the shared state, and returns a card, which is a list of widgets. The numbers come from the tool, and not from text that a model wrote. This function draws the orders of the Support Desk:
 
-```python title="examples/shop_assistant/cards.py:orders"
-@cards.state("/orders")
-def orders(rows: list[dict[str, Any]]) -> Card:
+```python title="examples/support_desk/cards.py:orders"
+@cards.tool("my_orders")
+def my_orders(orders: list[dict[str, Any]]) -> Card:
     """
-    Show the orders of the agent's state as a table.
+    Show the orders that have not arrived.
 
     Args:
-        rows (list[dict[str, Any]]): The orders.
+        orders (list[dict[str, Any]]): The result of `my_orders`.
 
     Returns:
-        Card: A header and the table.
+        Card: The table, or a line that says that everything has arrived.
     """
-    late = sum(row["status"] == "late" for row in rows)
-    columns = {
-        "id": "Order",
-        "customer": "Customer",
-        "item": "Item",
-        "days_late": "Days late",
-        "status": "Status",
-    }
+    if not orders:
+        return Card(widgets=[Text(text="All your orders have arrived.")])
+    rows = [order | {"status": status_of(order)} for order in orders]
+    columns = {"item": "Item", "ordered": "Ordered", "status": "Status"}
     return Card(
         widgets=[
-            Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(
-                rows,
-                columns=columns,
-                badges={"late": "warning", "cancelled": "muted"},
-            ),
+            Header(text="On the way to you"),
+            Table.from_records(rows, columns=columns, badges=_BADGES),
         ]
     )
+
+
+def status_of(order: dict[str, Any]) -> str:
+    """
+    Say how far an order is, in one word where the customer has to wait.
+
+    Args:
+        order (dict[str, Any]): The order.
+
+    Returns:
+        str: The status, or `late`.
+    """
+    return "late" if order["is_late"] else str(order["status"])
 ```
 
 The same function draws the table in a terminal:
 
-![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/shop-assistant-terminal.gif)
+![The same chat in a terminal: a table shows two linen shirts, and the customer confirms that the second one is cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/support-desk-terminal.gif)
 
-A card also holds charts, figures, progress, a timeline, forms, tabs, pictures and a map. [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/) shows each part that a card can have, with its pictures and code, and [Chat Components](https://jaehyeon.me/ag-ui-kit/latest/chat-components/) shows the parts of the chat around it. Where a card is not enough, a function of yours draws with [NiceGUI](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/) or [Textual](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/).
+[Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/) shows every widget with its pictures and code: tables, charts, figures, progress, timelines, forms, tabs, pictures, maps and others. [Chat Components](https://jaehyeon.me/ag-ui-kit/latest/chat-components/) shows the parts of the chat around a card. A function can also draw with [NiceGUI](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#draw-a-component) or [Textual](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#draw-a-textual-widget) in place of a card.
 
 ## Ask Before the Agent Acts
 
@@ -121,11 +137,11 @@ When a tool of the agent needs an approval, its run stops, and the chat asks the
   ┃
 ```
 
-The tool runs only after Approve. [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/) shows both sides. The agent can also call [a Python function of your interface](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/), such as one that prints a label on the user's computer, with the same question before it.
+The tool runs only after Approve. [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/) shows the agent and the chat. The agent can also call a [front-end tool](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/), a Python function that runs where the interface runs, with the same question before it.
 
 ## Let the Agent Draw a Form
 
-An agent can describe its own forms, tables and charts with [A2UI](https://a2ui.org/). One option lets the chat draw them with its widgets:
+An agent can describe forms, tables and charts with [A2UI](https://a2ui.org/). The option `a2ui` lets the chat draw them with its widgets:
 
 ```python title="docs/snippets/agent-interfaces/example.py:web"
 interfaces = A2UI()
@@ -141,13 +157,13 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 ![The customer asks to return an order. The agent shows a form, the customer writes what happened and sends it, and the agent answers with the pick-up day](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/agent-interfaces-web.gif)
 
-[Interfaces Made by the Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/) goes through this form. The web chat also shows [pages of MCP servers](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/), in a frame without access to the chat.
+[Agent Interfaces](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/) describes the option. The web chat also shows [pages of MCP servers](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/), in a frame without access to the chat.
 
-## Make the Chat Your Own
+## Theme and Layout
 
-Colours, fonts, the logo and the words are options:
+`theme` and `brand` set the colours, the fonts and the logo of the web chat, `labels` the texts, and `parts` draws the title bar, the greeting or a footer:
 
-```python title="docs/snippets/your-own-style/example.py:style"
+```python title="docs/snippets/theme-and-layout/example.py:style"
 theme = web.Theme(
     light=web.Colors(primary="#0f766e", page="#faf8f3", quiet="#efebe1"),
     font="Georgia, serif",
@@ -177,16 +193,27 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 ![The chat of the shop in light and dark mode, in green with the logo of the shop, above the same chat in the default style](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/images/web-own-style.png)
 
-[Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/) explains each option. The chat can also be [a panel on a page of yours](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#as-a-panel). More options add what users expect of a chat:
+[Theme and Layout](https://jaehyeon.me/ag-ui-kit/latest/guides/theme-and-layout/) lists every field. `web.chat` puts the chat into an existing NiceGUI page, [in its place, as a sidebar or as a pop-up](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#as-a-panel).
 
-- [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/) that are kept in a file, apart for each user
-- [Images and documents](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/) that the user sends
-- [Several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/) to choose from
-- [Speech](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#speak-and-listen), to speak a message and hear the answer
+## Features of the Chat
 
-## Test It Without a Model
+Each of these is an option of `web.run` and `terminal.run`, unless the table says otherwise:
 
-A `ScriptedAgent` plays the agent's part, so a test of your interface is fast, free and the same each time:
+| Feature | What it does |
+|---|---|
+| [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/) | keeps the conversations of each user in SQLite or a custom store, with search, pins and export |
+| [Runs without a page](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/#leave-while-the-agent-works) | on the web, the agent works on while the page is closed, and a [notice](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#notices) says when the answer is ready |
+| [Catalog functions](https://jaehyeon.me/ag-ui-kit/latest/guides/catalog-functions/) | a card that the agent draws calls Python functions of the application, for a value, a check or a button |
+| [Several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/) | a choice of agents, and the work of sub-agents under their names |
+| [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/) | images and documents with a message |
+| [Agent settings](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#agent-settings) | choices of the user for the agent, such as the model |
+| [Token usage](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#token-usage) | the tokens of each run, below the answer or in a function |
+| [Speech](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#speak-and-listen) | a microphone, and answers read aloud, on the web only |
+| [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/) | the events, the tools and the state beside the chat |
+
+## Test Without a Model
+
+`ScriptedAgent` answers from a list of steps, so a test of an interface needs no model and gives the same result each time:
 
 ```python title="docs/snippets/test-an-interface/test_orders.py:card"
 async def test_the_orders_become_a_table():
@@ -202,11 +229,11 @@ async def test_the_orders_become_a_table():
     assert answer.text == "One."
 ```
 
-[Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/) also tests an approval, and finds the event that breaks a rule of AG-UI in an agent's answer. While you build, the [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/) shows the events, the tools and the state beside the chat.
+[Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/test-an-interface/) also tests an approval. `ag-ui-kit check` finds the event that breaks a rule of AG-UI in the answer of an agent.
 
 ## Work with an AI Assistant
 
-A plugin for Claude Code, Codex and Antigravity teaches a coding assistant the rules of ag-ui-kit, and gives it tools that check a card and an agent's answer. For Claude Code:
+A plugin for Claude Code, Codex and Antigravity gives a coding assistant the rules of ag-ui-kit, and tools that check a card and an agent's answer. For Claude Code:
 
 ```bash
 uv tool install "ag-ui-kit[mcp]"
@@ -216,14 +243,14 @@ claude plugin install ag-ui-kit@ag-ui-kit
 
 [Plugin](https://jaehyeon.me/ag-ui-kit/latest/ai/plugin/) has the lines for the others.
 
-## Where to Read On
+## Documentation
 
-- [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/) builds a small agent and its chat.
-- [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/) explains runs, events, state and approvals.
-- [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/) teach one task each.
-- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/) are four complete agents. Two of them use [desflow](https://jaehyeon.me/desflow/), to simulate a shop, and [odctl](https://jaehyeon.me/odctl/), to start services in Docker.
-- [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/) compares it with other ways to build the interface.
-- [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/) lists what each release changed.
+- [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/): a small agent and its chat
+- [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/): runs, events, widgets, state and approvals
+- [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/): each part with its options and limits
+- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): three complete applications. [desflow](https://jaehyeon.me/desflow/) simulates their data, and [odctl](https://jaehyeon.me/odctl/) starts their services in Docker
+- [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/): a comparison with other ways to build the interface
+- [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/): the changes of each release
 
 ## Contributing
 

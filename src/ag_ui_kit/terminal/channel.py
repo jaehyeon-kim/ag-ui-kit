@@ -28,7 +28,7 @@ from ag_ui_kit.client.items import (
     ToolItem,
 )
 from ag_ui_kit.client.kept import Kept
-from ag_ui_kit.client.labels import Labels
+from ag_ui_kit.client.labels import Labels, fill
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.session import Status
 from ag_ui_kit.client.tools import as_text
@@ -44,7 +44,7 @@ from ag_ui_kit.terminal.cards import (
     draw_card,
     keep_card,
 )
-from ag_ui_kit.terminal.text import content, plain
+from ag_ui_kit.terminal.text import clock, content, plain
 
 _log = logging.getLogger("ag_ui_kit.terminal")
 
@@ -71,16 +71,24 @@ class Conversation(VerticalScroll):
     class StatusChanged(Message):
         """The chat became idle, running or waiting, or its suggestions changed."""
 
-        def __init__(self, status: Status, suggestions: Sequence[str]) -> None:
+        def __init__(
+            self,
+            status: Status,
+            suggestions: Sequence[str],
+            *,
+            is_in_card: bool = False,
+        ) -> None:
             """
             Hold the new status.
 
             Args:
                 status (Status): What the chat does now.
                 suggestions (Sequence[str]): The messages to offer.
+                is_in_card (bool): Whether only a button of a card runs its function.
             """
             super().__init__()
             self.status = status
+            self.is_in_card = is_in_card
             self.suggestions = list(suggestions)
 
     class Asked(Message):
@@ -95,6 +103,19 @@ class Conversation(VerticalScroll):
             """
             super().__init__()
             self.work = work
+
+    class Branched(Message):
+        """The user wants to go on from a message in a new conversation."""
+
+        def __init__(self, item: MessageItem) -> None:
+            """
+            Hold the message.
+
+            Args:
+                item (MessageItem): The message.
+            """
+            super().__init__()
+            self.item = item
 
     def __init__(self, welcome: Callable[[], Widget], *, id: str | None = None) -> None:
         """
@@ -201,6 +222,31 @@ class RetryButton(Button):
     """Starts a broken run again."""
 
 
+class CommentBox(Input):
+    """Asks what was wrong with an answer."""
+
+    class Closed(Message):
+        """The user has nothing to say about it."""
+
+    def __init__(self, labels: Labels) -> None:
+        """
+        Prepare the empty box.
+
+        Args:
+            labels (Labels): The texts of the interface.
+        """
+        super().__init__(
+            placeholder=plain(labels.rating_comment),
+            compact=True,
+            classes="comment-box",
+        )
+        self._bindings.bind("escape", "close", plain(labels.cancel))
+
+    def action_close(self) -> None:
+        """Leave the rating without a comment."""
+        self.post_message(self.Closed())
+
+
 class ItemView(VerticalGroup):
     """One item of the chat on the screen."""
 
@@ -223,6 +269,15 @@ class ItemView(VerticalGroup):
         self._drawn: Any = None
         self._stream: MarkdownStream | None = None
         self._line: FoldLine | None = None
+        self.has_time = False
+        """Whether a message shows when it was written."""
+
+    def _time_line(self) -> list[Static]:
+        """Draw the time of a message, if the application wants it."""
+        item = self.item
+        if not self.has_time or not isinstance(item, MessageItem) or item.time is None:
+            return []
+        return [Static(content(clock(item.time)), classes="time")]
 
     async def show(self) -> None:
         """
@@ -313,7 +368,7 @@ class ItemView(VerticalGroup):
         if isinstance(item, MessageItem):
             lines = [Static(content(item.text))] if item.text else []
             lines += file_lines(item.attachments)
-            widgets.append(VerticalGroup(*lines, classes="said"))
+            widgets += [*self._time_line(), VerticalGroup(*lines, classes="said")]
         elif isinstance(item, ToolItem):
             widgets.append(Static(_tool_line(item, labels), classes="item-line"))
             if item.status == "failed" and item.text:
@@ -377,20 +432,31 @@ class AnswerView(ItemView, can_focus=True):
         bind("r", "answer_again", labels.regenerate)
         bind("plus", "rate('up')", labels.good_answer, key_display="+")
         bind("minus", "rate('down')", labels.bad_answer, key_display="-")
+        bind("b", "branch", labels.branch)
         for number, label in enumerate(session.message_actions, start=1):
             bind(str(number), f"run_own({number - 1})", label)
 
     async def show(self) -> None:
-        """Draw the text, unless the stream has written it, and the rating below it."""
+        """Draw the text, unless the stream has written it, and what stands below it."""
         await self.end_stream()
         if not self._shows(self.item.text):
             await self.remove_children(SafeMarkdown)
             await self.mount(SafeMarkdown(self.item.text, self.labels), before=0)
-        await self.remove_children(".rating")
+        if not self.query(".time"):
+            await self.mount_all(self._time_line(), before=0)
+        await self.remove_children(".rating, .usage")
+        lines = []
         if self.item.rating is not None:
             good = self.item.rating == "up"
             text = self.labels.good_answer if good else self.labels.bad_answer
-            await self.mount(Static(content(text), classes="rating"))
+            if self.item.comment:
+                text = f"{text}: {self.item.comment}"
+            lines.append(Static(content(text), classes="rating"))
+        if self.session.show_usage and self.item.usage is not None:
+            count = self.labels.usage(self.item.usage)
+            line = fill(self.labels.tokens, count=count)
+            lines.append(Static(content(line), classes="usage"))
+        await self.mount_all(lines, after=self.query_one(SafeMarkdown))
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """
@@ -407,6 +473,8 @@ class AnswerView(ItemView, can_focus=True):
             return self.item.done
         if action == "rate" and self.session.on_rating is None:
             return False
+        if action == "branch":
+            return self.session.can_branch(self.item)
         if action in ("answer_again", "rate", "run_own"):
             return self.session.can_act_on(self.item)
         return True
@@ -421,7 +489,11 @@ class AnswerView(ItemView, can_focus=True):
             Conversation.Asked(lambda: self.session.regenerate(self.item.id))
         )
 
-    def action_rate(self, rating: Literal["up", "down"]) -> None:
+    def action_branch(self) -> None:
+        """Go on from this answer in a new conversation."""
+        self.post_message(Conversation.Branched(self.item))
+
+    async def action_rate(self, rating: Literal["up", "down"]) -> None:
         """
         Rate the answer, or take the same rating back.
 
@@ -432,6 +504,30 @@ class AnswerView(ItemView, can_focus=True):
         self.post_message(
             Conversation.Asked(lambda: self.session.rate(self.item.id, new))
         )
+        await self.remove_children(CommentBox)
+        if new == "down":
+            box = CommentBox(self.labels)
+            await self.mount(box)
+            box.focus()
+
+    @on(Input.Submitted)
+    async def _comment(self, event: Input.Submitted) -> None:
+        event.stop()
+        if not self.query(CommentBox):
+            # A second Enter
+            return
+        await self._end_comment()
+        if text := event.value.strip():
+            self.post_message(
+                Conversation.Asked(
+                    lambda: self.session.rate(self.item.id, "down", text)
+                )
+            )
+
+    @on(CommentBox.Closed)
+    async def _end_comment(self) -> None:
+        self.focus()
+        await self.remove_children(CommentBox)
 
     def action_run_own(self, number: int) -> None:
         """
@@ -466,7 +562,12 @@ class SaidView(ItemView, can_focus=True):
         """
         super().__init__(item, session, components)
         self._bindings.bind("enter", "edit", plain(session.labels.edit))
+        self._bindings.bind("b", "branch", plain(session.labels.branch))
         self._bindings.bind("ctrl+b", "app.to_own_message", show=False)
+
+    def action_branch(self) -> None:
+        """Go on from before this message in a new conversation, with it in the box."""
+        self.post_message(Conversation.Branched(self.item))
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """
@@ -481,6 +582,8 @@ class SaidView(ItemView, can_focus=True):
         """
         if action == "edit":
             return self.session.can_edit(self.item) and not self.query(EditBox)
+        if action == "branch":
+            return self.session.can_branch(self.item) and not self.query(EditBox)
         return True
 
     async def action_edit(self) -> None:
@@ -500,7 +603,11 @@ class SaidView(ItemView, can_focus=True):
     @on(MessageBox.Submitted)
     async def _save(self, event: MessageBox.Submitted) -> None:
         event.stop()
-        text = self.query_one(EditBox).text
+        boxes = self.query(EditBox)
+        if not boxes:
+            # A second key can come before the box is gone
+            return
+        text = boxes.first().text
         if text.strip() and self.session.can_edit(self.item):
             await self._end_edit()
         # Otherwise the session says why not, and the text stays in its box
@@ -571,6 +678,9 @@ class FoldView(ItemView):
             details[labels.tool_arguments] = _shortened(as_text(item.arguments))
         if item.status != "failed" and item.text:
             details[labels.tool_result] = _shortened(item.text)
+        elif item.status == "failed" and item.data is not None:
+            # The reason stands above it already
+            details[labels.tool_result] = _shortened(as_text(item.data))
         card = Card(widgets=[Fields.from_mapping(details)])
         return [draw_card(card, labels).add_class("fold-body")]
 
@@ -694,6 +804,7 @@ class TerminalChannel(Channel):
         components: ComponentRegistry | None = None,
         *,
         welcome: Callable[[], Widget] | None = None,
+        times: bool = False,
     ) -> None:
         """
         Prepare the view of a chat.
@@ -704,10 +815,12 @@ class TerminalChannel(Channel):
                 in place of a card.
             welcome (Callable[[], Widget] | None): Draws what an empty chat shows, in
                 place of the greeting.
+            times (bool): Whether each message shows when it was written.
         """
         self.session = session
         self.components = components or ComponentRegistry()
         self.view = Conversation(welcome or self._greeting, id="conversation")
+        self._times = times
         self._views: dict[int, ItemView] = {}
         self._groups: dict[int, GroupLine] = {}
         self._subagents: dict[str, SubagentView] = {}
@@ -757,6 +870,7 @@ class TerminalChannel(Channel):
         """
         self.view.add_class("-started")
         view = self._view_of(item)
+        view.has_time = self._times and not item.subagent
         self._views[id(item)] = view
         owner = self._subagents.get(item.subagent)
         await (owner.work if owner else self.view.items).mount(view)
@@ -885,7 +999,10 @@ class TerminalChannel(Channel):
             status (Status): idle, running or waiting.
             suggestions (Sequence[str]): The messages to offer.
         """
-        self.view.post_message(Conversation.StatusChanged(status, suggestions))
+        is_in_card = self.session._is_in_card_call
+        self.view.post_message(
+            Conversation.StatusChanged(status, suggestions, is_in_card=is_in_card)
+        )
 
 
 def _control_id(control: Widget) -> str:

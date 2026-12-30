@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from operator import is_
 from typing import Any
 
 from nicegui import ui
@@ -15,8 +16,14 @@ from ag_ui_kit.client.inspector import (
     Inspector,
     as_json,
 )
-from ag_ui_kit.client.labels import fill
-from ag_ui_kit.web.elements import focus, icon_button, style_menu, switch
+from ag_ui_kit.client.labels import Labels, fill
+from ag_ui_kit.web.elements import (
+    ON_ESCAPE,
+    focus,
+    icon_button,
+    style_menu,
+    switch,
+)
 
 _REFRESH = 0.3
 """Seconds between two looks at the events, so that a fast answer does not fill the
@@ -37,12 +44,18 @@ class InspectorPanel:
             inspector: Its inspector.
         """
         self._session = session
-        self._inspector = inspector
+        self._first_inspector = inspector
         self._labels = session.labels
         self._run: InspectedRun | None = None
         self._drawn_run: InspectedRun | None = None
+        self._listed: list[InspectedRun] = []
         self._lines: list[_Line] = []
         self._drawn: dict[str, Any] = {}
+
+    @property
+    def _inspector(self) -> Inspector:
+        """The inspector of the open conversation, which another page may have started."""
+        return self._session.inspector or self._first_inspector
 
     def draw_opener(self) -> None:
         """Draw the button that opens and closes the panel."""
@@ -61,7 +74,7 @@ class InspectorPanel:
         labels = self._labels
         with ui.element("aside").classes("agk-inspector") as self._place:
             self._place.props["aria-label"] = labels.inspector
-            self._place.on("keydown.escape.stop", self._toggle)
+            self._place.on("keydown.escape.stop", self._toggle, js_handler=ON_ESCAPE)
             with ui.row().classes("agk-inspector-head"):
                 ui.label(labels.inspector).classes("agk-title-text")
                 self._choice = ui.select({}, on_change=self._choose)
@@ -138,10 +151,11 @@ class InspectorPanel:
     def _show_runs(self) -> None:
         """List the runs, and go on to a new one when the user looks at the newest."""
         runs = self._inspector.runs
-        numbers = list(self._choice.options)
-        if numbers == [run.number for run in reversed(runs)]:
+        # The runs of another conversation can have the same numbers
+        before, self._listed = self._listed, list(runs)
+        if len(before) == len(runs) and all(map(is_, before, runs)):
             return
-        was_newest = not numbers or self._choice.value == numbers[0]
+        was_newest = self._run is None or self._run is before[-1]
         names = {
             run.number: " · ".join(
                 part
@@ -154,16 +168,19 @@ class InspectorPanel:
             )
             for run in reversed(runs)
         }
-        is_gone = self._choice.value not in names
+        is_gone = not any(run is self._run for run in runs)
         newest = next(iter(names), None)
         value = newest if was_newest or is_gone else self._choice.value
         self._choice.set_options(names, value=value)
+        # The number can stay the same while the run behind it is another one
+        self._choose()
 
     def _draw_events(self) -> None:
         """Draw the lines of the shown run, and only the new ones when it goes on."""
         place, run = self._places["events"], self._run
         self._save_button.set_enabled(run is not None)
         if run is None:
+            self._drawn_run = None
             place.clear()
             with place:
                 ui.label(self._labels.inspector_no_events).classes("agk-inspector-none")
@@ -181,7 +198,7 @@ class InspectorPanel:
                 if number < len(self._lines):
                     self._lines[number].change(line)
                 else:
-                    self._lines.append(_Line(line))
+                    self._lines.append(_Line(line, self._labels))
         self._draw_notes(run, len(lines) - _MAX_LINES)
 
     def _draw_notes(self, run: InspectedRun, not_shown: int) -> None:
@@ -194,6 +211,14 @@ class InspectorPanel:
             notes.append(fill(labels.inspector_left_out, count=str(run.left_out)))
         if run.end == "stopped":
             notes.append(labels.inspector_stopped)
+        if run.usage is not None:
+            notes += labels.usage_of_models(run.usage)
+            notes.append(
+                fill(
+                    labels.inspector_conversation,
+                    count=labels.usage(self._session.usage),
+                )
+            )
         self._notes.clear()
         with self._notes:
             for note in notes:
@@ -238,15 +263,16 @@ class InspectorPanel:
 class _Line:
     """One line of events on the page."""
 
-    def __init__(self, line: InspectedLine) -> None:
+    def __init__(self, line: InspectedLine, labels: Labels) -> None:
         """Draw the line at the current place of the page."""
-        self._line = line
+        self._line, self._labels = line, labels
         with _Opening(lambda: self._line.details()):
             ui.label(str(line.number)).classes("agk-inspector-number")
             kind = ui.label(line.type).classes("agk-inspector-type")
-            if line.type == "RUN_ERROR":
+            if line.is_error:
                 kind.classes("agk-text-danger")
-            self._about = ui.label(line.about).classes("agk-inspector-about")
+            self._about = ui.label(labels.inspected(line))
+            self._about.classes("agk-inspector-about")
             ui.label(f"{line.seconds:.2f} s").classes("agk-inspector-time")
             self._count = ui.label().classes("agk-inspector-count")
         self._show_count()
@@ -255,7 +281,7 @@ class _Line:
         """Take a line that has got more events."""
         if len(line.events) != len(self._line.events):
             self._line = line
-            self._about.set_text(line.about)
+            self._about.set_text(self._labels.inspected(line))
             self._show_count()
 
     def _show_count(self) -> None:

@@ -1,34 +1,12 @@
 # Web Channel
 
-`ag_ui_kit.web` shows a chat in a [NiceGUI](https://nicegui.io/) page. This guide puts the Shop Assistant inside a page of the shop and draws the ways of its orders as a Sankey diagram. It needs the extra `web`.
+`ag_ui_kit.web` shows a chat with an AG-UI agent in a [NiceGUI](https://nicegui.io/) page. `web.run` serves a page that holds only the chat, and `web.chat` draws the chat inside an existing page. Install the extra with `pip install "ag-ui-kit[web]"`.
+
+---
 
 ## Open a Chat
 
-`web.run` serves a page with the chat and opens it in the browser, as [Getting Started](../getting-started.md#open-it-in-the-browser) shows. Beside the agent, its cards and its tools, it takes these options:
-
-| Option | Default | What it does |
-|---|---|---|
-| `conversations` | `None` | the file that keeps the conversations, as [Conversations](conversations.md) shows |
-| `user` | `None` | a function that names the user, who then sees only their own conversations |
-| `attachments` | `None` | the files that a message may have, as [Attachments](attachments.md) shows |
-| `a2ui` | `None` | interfaces that the agent draws, as [Interfaces Made by the Agent](agent-interfaces.md) shows |
-| `media` | `None` | the server for the images of a [`Map`](../widgets/media/map.md), as `Media(map_tiles=..., map_credit=...)`. Without it, a map is a list of its places |
-| `apps` | `None` | pages that the agent brings along, as [Pages of the Agent](agent-pages.md) shows |
-| `inspector` | `False` | a panel with the events of the agent, as [Inspector](inspector.md) shows |
-| `voice` | `None` | a microphone, and answers read aloud, as [Speak and Listen](#speak-and-listen) shows |
-| `commands` | `()` | commands after a slash, as [Commands and Suggestions](#commands-and-suggestions) shows |
-| `theme` | `None` | colours, fonts and corners |
-| `brand` | `None` | logo, icon of the browser tab and pictures of the speakers |
-| `parts` | `None` | functions that draw the title bar, the welcome or a footer |
-| `labels` | `None` | the texts of the chat, as [Answers and Texts](#answers-and-texts) shows |
-| `message_actions` | `None` | buttons of your own under each answer |
-| `on_rating` | `None` | a function that takes the rating of an answer |
-| `on_error` | `None` | a function that takes each error |
-| `host` | `"127.0.0.1"` | the address the page listens on; `"0.0.0.0"` lets other computers open it |
-| `port` | `8080` | the port of the page |
-| `show` | `True` | opens the page in the browser |
-
-[Your Own Style](your-own-style.md) shows `theme`, `brand` and `parts`.
+`web.run(agent)` serves the page at `http://127.0.0.1:8080`, opens it in the browser and returns when the program is stopped. `agent` is the address of an AG-UI endpoint, an agent object, or [a mapping of names and agents](several-agents.md). [Getting Started](../getting-started.md#open-it-in-the-browser) has a complete file.
 
 === "Web"
 
@@ -38,11 +16,64 @@
 
     ![In a terminal, the user presses a question, and a list of three late orders arrives word by word](../assets/moving/streaming-terminal.gif)
 
-The page has no login. Put it behind one before other computers can open it, because every visitor can use the agent. `ag-ui-kit serve` has a login and starts the same chat without any code of yours, as [Run in Docker](run-in-docker.md#serve-without-docker) shows.
+Every option is a keyword argument:
+
+| Option | Default | Type | What it does |
+|---|---|---|---|
+| `title` | `None` | text | title of the chat and of the browser tab. Without it, the name that the agent gives |
+| `cards` | `None` | `ComponentRegistry` | functions that turn a result, the state or an activity into a [card](cards-and-widgets.md) |
+| `components` | `None` | `ComponentRegistry` | functions that [draw NiceGUI elements](#draw-a-component) in place of a card |
+| `tools` | `()` | list of functions | [front-end tools](front-end-tools.md) that the agent may call |
+| `suggestions` | `()` | list of texts, or a function | messages that one click sends, as [Commands and Suggestions](#commands-and-suggestions) shows |
+| `context` | `None` | mapping | descriptions and values that [go with each run](connect-an-agent.md) |
+| `actions` | `None` | mapping of functions | functions that [a button of a card](cards-and-widgets.md) starts, by the id of the button |
+| `state` | `None` | JSON value | the [shared state](shared-state.md) at the start of a conversation |
+| `headers` | `None` | mapping, or a function | headers of each request to the agent, as [Connect an Agent](connect-an-agent.md) shows |
+| `settings` | `None` | `Card` | choices of the user for the agent, as [Agent Settings](#agent-settings) shows |
+| `forwarded_props` | `None` | mapping | fixed values for the agent, as [Agent Settings](#agent-settings) shows |
+| `conversations` | `None` | `Store` | where the [conversations](conversations.md) are kept |
+| `user` | `None` | function | returns the name of the user, sync or async. The user sees only [their conversations](conversations.md#separate-the-users) |
+| `keep_running` | `3600.0` | seconds, or `None` | how long the agent [works on when no page shows its conversation](conversations.md#leave-while-the-agent-works). `0` ends a run with its page, and a number below 0 raises a `ValueError` |
+| `attachments` | `None` | `Attachments` | the files that a message [may have](attachments.md) |
+| `a2ui` | `None` | `A2UI` | lets the agent [draw interfaces](agent-interfaces.md) |
+| `media` | `None` | `Media` | the server for the images of a [`Map`](../widgets/media/map.md), as `Media(map_tiles=..., map_credit=...)`. Without it, a map is a list of its places |
+| `apps` | `None` | `Apps` | shows [pages of the agent](agent-pages.md) in a frame |
+| `inspector` | `False` | bool | a panel with the [events of the agent](inspector.md) |
+| `voice` | `None` | `web.Voice` | a microphone, and answers read aloud, as [Speak and Listen](#speak-and-listen) shows |
+| `commands` | `()` | list of `Command` | [commands](#commands-and-suggestions) after a slash |
+| `theme` | `None` | `web.Theme` | [colours, fonts and corners](theme-and-layout.md) |
+| `brand` | `None` | `web.Brand` | [logo, icon of the browser tab and pictures of the speakers](theme-and-layout.md#add-a-logo) |
+| `parts` | `None` | mapping of functions | functions that [draw the title bar, the welcome or a footer](theme-and-layout.md#draw-a-part) |
+| `labels` | `None` | `Labels` | the [texts of the chat](#answers-and-texts) |
+| `times` | `False` | bool | shows when each message was written, in the time zone of the user's computer |
+| `notices` | `True` | bool | [says that an answer is ready](#notices) |
+| `message_actions` | `None` | mapping of functions | more [buttons under each answer](#answers-and-texts), by their label |
+| `on_rating` | `None` | function | takes the [rating of an answer](#ratings) |
+| `on_error` | `None` | function | takes each [error](#answers-and-texts) |
+| `on_usage` | `None` | function | takes the [tokens of each run](#token-usage) |
+| `show_usage` | `False` | bool | shows the [tokens below each answer](#token-usage) |
+| `host` | `"127.0.0.1"` | text | the address that the page listens on. `"0.0.0.0"` lets other computers open it |
+| `port` | `8080` | int | the port of the page |
+| `show` | `True` | bool | opens the page in the browser |
+
+**The page has no login.** Every visitor can use the agent, so put a login in front of the page before `host` lets other computers open it. [`ag-ui-kit serve`](run-in-docker.md#serve-without-docker) starts the same chat from a command and has a login.
+
+### Notices
+
+A notice says that the agent has finished or asks something while the user looks at another window or tab:
+
+- **Title:** the title of the browser tab gets a dot in front. It goes when the user comes back.
+- **Notice of the browser:** the button with the bell asks the browser for permission. The button goes once the user has answered. A click on a notice opens its conversation.
+
+The notice holds the title of the chat and "The answer is ready" or "The agent asks". It holds nothing of the conversation, because a locked screen can show it. `Labels` sets the words.
+
+Browsers allow notices only for a page over https, or on `localhost`. Chrome on Android shows none for a page, so only the title changes there. `notices=False` switches off the dot, the bell and the notice.
+
+---
 
 ## Draw a Component
 
-A card has [seven charts](../widgets/charts/index.md) and many other [widgets](../widgets/index.md), which both channels draw. For what none of them shows, such as a Sankey diagram, a function can draw with NiceGUI in place of a card. Register it in a second registry, and pass it as `components`:
+A component is a function that draws NiceGUI elements in place of a card. It suits what no [widget](../widgets/index.md) shows, such as a Sankey diagram. Register the function in a `ComponentRegistry`, and pass the registry as `components`:
 
 ```python title="docs/snippets/web-channel/example.py:component"
 components = ComponentRegistry()
@@ -79,11 +110,15 @@ def follow_orders(result):
     )
 ```
 
-The function draws where the card would be. It returns nothing. The options are those of [ECharts](https://echarts.apache.org/en/option.html#series-sankey). A chart takes the colours of the chat, unless you give it a `theme` of its own.
+The function draws at the place of the card and returns nothing. When it raises an error, the card or the line of the tool call is shown in its place, and the log of the program holds the error. The options of `ui.echart` are those of [ECharts](https://echarts.apache.org/en/option.html#series-sankey). A chart takes the colours of the chat, unless `theme` of `ui.echart` sets others.
 
-## Put the Chat in Your Own Page
+---
 
-`web.chat` draws the chat where it is called, inside any NiceGUI page:
+<a id="put-the-chat-in-your-own-page"></a>
+
+## Embed the Chat in a Page
+
+`web.chat` draws the chat at the current place of a NiceGUI page and returns its `ChatSession`:
 
 ```python title="docs/snippets/web-channel/example.py:page"
 @ui.page("/")
@@ -104,27 +139,39 @@ if __name__ in {"__main__", "__mp_main__"}:
     ui.run(host="127.0.0.1", port=8080, title="Main Street Shop")
 ```
 
-It takes the same options as `web.run`, without `host`, `port` and `show`, and `user` is the name itself. The element around it needs a height, which the chat fills. `web.chat` returns the session, so another part of the page can send a message with `session.send`.
-
-With `web.run`, a browser tab keeps its conversation when the page is loaded again. With `web.chat`, the conversation ends with the page, unless [`conversations`](conversations.md) keeps it.
-
 ![A page of the shop with the chat, and a Sankey diagram that follows the orders from the web shop and the phone until they are delivered, sent back or cancelled](../assets/images/web-channel.png)
+
+It takes the options of `web.run`, with these differences:
+
+| Option | Default | Type | Difference |
+|---|---|---|---|
+| `host`, `port`, `show` | | | not taken, because `ui.run` serves the page |
+| `user` | `""` | text | the name itself, and not a function. `conversations` without it raises a `ValueError` |
+| `keep_running` | `3600.0` | seconds, or `None` | works only with `user`. Without `user`, a run ends with its page |
+| `layout` | `"inline"` | text | [where the chat opens](#as-a-panel) |
+| `is_open` | `False` | bool | opens a panel from the start |
+
+- **Height:** the chat fills the element around it, which needs a height.
+- **Session:** `session.send("...")` sends a message from another part of the page.
+- **Reload:** with `user`, the conversation stays when the page is loaded again, and the agent works on meanwhile. Without it, the conversation ends with the page. `web.run` keeps the conversation of a browser tab in both cases.
 
 ### As a Panel
 
-With `layout`, the chat needs no place on the page. A button in the corner opens it, and Escape or the cross closes it:
+`layout` sets where the chat opens:
 
 | `layout` | Where the chat opens |
 |---|---|
-| `"inline"` | in its place on the page, which is the default |
+| `"inline"` | in its place on the page |
 | `"sidebar"` | at the right side of the window, over its full height |
-| `"popup"` | above the button, and over the whole window on a phone |
+| `"popup"` | above a button in the corner, and over the whole window on a phone |
 
-A panel covers the page and does not move it. `is_open=True` opens it from the start.
+For `"sidebar"` and `"popup"`, a button in the corner opens the chat, and Escape or the cross closes it. The panel covers the page and does not move it. Any other value raises a `ValueError`.
+
+---
 
 ## Serve Several Users
 
-`web.run` gives each browser tab a conversation of its own, but the same options to everyone. When each user has a token of their own, call `web.chat` in a page that knows the user:
+`web.run` gives each browser tab a separate conversation and every user the same options. For a token per user, pass [a function as `headers`](connect-an-agent.md), or call `web.chat` in a page that knows the user:
 
 ```python title="docs/snippets/web-channel/users.py:users"
 @ui.page("/")
@@ -141,23 +188,95 @@ def page():
         )
 ```
 
-NiceGUI signs the cookie that names the browser with the `storage_secret` of `ui.run`. On a real server, give it a secret of your own that stays the same after a restart, because whoever knows it can write the cookie of another user. [`users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/users.py) reads it from the variable `STORAGE_SECRET`, and its default is only for a first try.
+NiceGUI signs the cookie that names the browser with `storage_secret` of `ui.run`. Whoever knows this secret can write the cookie of another user. Set a secret that stays the same after a restart. [`users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/users.py) reads it from the variable `STORAGE_SECRET`, and its default is only for a first try.
 
 All users share one Python process:
 
-- **Waiting:** a function of yours that needs time, such as a front-end tool that calls another service, has to be `async`. Otherwise every chat stops until it returns.
-- **Memory:** `web.run` keeps the conversation of a closed tab for 30 days, in memory. To keep it for a shorter time, set `app.storage.max_tab_storage_age` of NiceGUI to a number of seconds before `web.run`.
+- **Waiting:** a function that needs time, such as a front-end tool that calls another service, has to be `async`. Otherwise every chat stops until it returns.
+- **Memory:** `web.run` keeps the conversation of a closed tab in memory for 30 days, and `web.chat` with `user` for an hour. `app.storage.max_tab_storage_age` of NiceGUI, set before `web.run`, changes the 30 days, in seconds.
+
+---
+
+## Agent Settings
+
+`settings` is a `Card` whose boxes the user fills in for the agent, such as a list of models. `forwarded_props` holds values that the user does not see. The agent gets both with each run, in the field `forwarded_props` of AG-UI:
+
+```python title="docs/snippets/web-channel/settings.py:settings" hl_lines="4 13 18 19"
+settings = Card(
+    widgets=[
+        Select(
+            id="model",
+            label="Model",
+            options=[
+                Option(label="Fast", value="small-model"),
+                Option(label="Thorough", value="large-model"),
+            ],
+            value="small-model",
+            look="list",
+        ),
+        Checkbox(id="short", label="Short answers", value=False),
+    ]
+)
+options = {
+    "title": "Shop Assistant",
+    "settings": settings,
+    "forwarded_props": {"shop": "Main Street"},
+    "suggestions": ["Which orders are late?"],
+}
+```
+
+=== "Web"
+
+    ![The user opens the settings beside the message box, chooses the thorough model and saves. The next answer comes from that model](../assets/moving/settings-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user opens the settings with F5, chooses the thorough model and saves. The next answer comes from that model](../assets/moving/settings-terminal.gif)
+
+A button beside the message box shows the present choice and opens the card. The chat adds the button Save, which checks the boxes first. In the terminal, F5 opens the card.
+
+| Rule | What happens otherwise |
+|---|---|
+| each box has a `value` that it takes | `ValueError` at the start |
+| the card has at least one box | `ValueError` at the start |
+| the card has no `Button` and no `PasswordInput` | `ValueError` at the start. Send a secret with `headers` |
+| the id of a box is not in `forwarded_props` | `ValueError` at the start |
+
+A new conversation starts with the settings of the one before it. A kept conversation keeps its settings. When a box does not take a kept value any more, such as a model that is gone, the box gets its first value.
+
+The agent reads the values by the id of the box. This endpoint of Pydantic AI chooses its model:
+
+```python title="docs/snippets/web-channel/settings_agent.py:agent" hl_lines="11 12"
+# Scripted models for the example. Use the models of a provider in their place
+MODELS = {
+    "small-model": TestModel(custom_output_text="Orders 1041 and 1042."),
+    "large-model": TestModel(custom_output_text="Orders 1041 and 1042 are late."),
+}
+
+
+async def run(request):
+    """Answer one run with the model that the user chose."""
+    adapter = await AGUIAdapter.from_request(request, agent=agent, include_usage=True)
+    model = MODELS[adapter.run_input.forwarded_props["model"]]
+    return adapter.streaming_response(adapter.run_stream(model=model))
+```
+
+A client can send any value, so the agent looks the name up in a list and does not pass it on.
+
+---
 
 ## Answers and Texts
 
-Under each answer stand the buttons Copy and Answer again. Answer again takes the old answer away and starts a new run. More buttons and other texts are options, which `terminal.run` takes too:
+Under each answer stand the buttons Copy and Answer again. Answer again takes the old answer away and starts a new run. With [`conversations`](conversations.md#continue-in-a-new-conversation), a third button goes on from the answer in a new conversation. These options change the texts and add functions, and `terminal.run` takes them too:
 
 ```python title="docs/snippets/web-channel/answers.py:answers"
 labels = Labels(
+    language="de",
     welcome="Womit kann ich helfen?",
     placeholder="Nachricht schreiben",
     good_answer="Gute Antwort",
     bad_answer="Schlechte Antwort",
+    rating_comment="Was war falsch? (freiwillig)",
     thought_briefly="Kurz nachgedacht",
     tools_used="{count} Werkzeuge benutzt",
     tools={"list_orders": "Bestellungen lesen"},
@@ -170,8 +289,8 @@ def forward(message, session):
 
 
 def rated(message, session):
-    """Keep what the user thinks of an answer: up, down or None."""
-    print(message.rating, message.text)
+    """Keep what the user thinks of an answer: up, down or None, and why."""
+    print(message.run_id, message.rating, message.comment)
 
 
 def report(error):
@@ -191,24 +310,141 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
-- **`labels`** holds every text of the chat, and what you leave out stays English. `tools` names a tool in your words. [`Labels`](../api.md#ag_ui_kit.Labels) lists all texts.
-- **`message_actions`** adds a button for each function, which gets the answer and the session.
-- **`on_rating`** adds the two buttons that rate an answer. Without it, there are none.
-- **`on_error`** gets each error of a run, a front-end tool or a card. The chat shows the error too, and after a failed run the button Try again.
+| Option | What it takes |
+|---|---|
+| `labels` | a `Labels` with the texts of the chat. A text that is left out stays English. `language` is the code of their language, with which a screen reader chooses its voice. `tools` names each tool. [`Labels`](../api.md#ag_ui_kit.Labels) lists all texts. An unknown name in braces raises a `ValueError`, and a value that is no text a `TypeError` |
+| `message_actions` | a function for each button, by its label. The function gets the answer and the session |
+| `on_rating` | a function of the answer and the session, as [Ratings](#ratings) shows |
+| `on_error` | a function of each error of a run, a front-end tool or a card. The chat shows the error too, and after a failed run the button Try again |
 
-What the agent thinks before it answers is one line, "Thought for 4 seconds". Two or more tool calls in a row, with no card between them, are also one line, "Used 2 tools". A click opens either.
+What the agent thinks before it answers is one line, "Thought for 4 seconds". Two or more tool calls in a row, with no card between them, are one line, "Used 2 tools". A click opens either.
+
+### Ratings
+
+`on_rating` adds the buttons Good answer and Bad answer. Without it, there are none. After a press on Bad answer, a box takes an optional comment:
+
+=== "Web"
+
+    ![The user rates an answer as a bad one, writes that an order is missing, and the comment stands below the answer](../assets/moving/ratings-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user goes to the answer, rates it as a bad one and writes that an order is missing](../assets/moving/ratings-terminal.gif)
+
+The function runs at once, and again when the user sends a comment. It reads these fields of the answer:
+
+| Field | Value |
+|---|---|
+| `message.rating` | `"up"`, `"down"`, or `None` when a second press takes the rating back |
+| `message.comment` | the comment, or an empty text. The box on the web takes at most 2,000 characters |
+| `message.run_id` | the id of the run that wrote the answer. The agent gets the same id with the run |
+
+With `run_id`, a rating finds the trace of its answer. This example uses [Langfuse](https://langfuse.com/docs/observability/features/user-feedback). The agent makes the id of the trace from the id of the run:
+
+```python title="docs/snippets/web-channel/langfuse_agent.py:agent" hl_lines="9 13"
+langfuse = get_client()
+Agent.instrument_all()
+agent = Agent(model, instructions="You help the staff of a shop with its orders.")
+
+
+async def run(request):
+    """Answer one run, in a trace whose id comes from the id of the run."""
+    adapter = await AGUIAdapter.from_request(request, agent=agent)
+    trace_id = langfuse.create_trace_id(seed=adapter.run_input.run_id)
+
+    async def answer():
+        with langfuse.start_as_current_observation(
+            name="chat", trace_context={"trace_id": trace_id}
+        ):
+            async for event in adapter.run_stream():
+                yield event
+
+    return adapter.streaming_response(answer())
+```
+
+The chat makes the same id, and adds the rating to the trace as a score:
+
+```python title="docs/snippets/web-channel/langfuse_chat.py:rating" hl_lines="7"
+langfuse = get_client()
+
+
+def rated(message, session):
+    """Add the rating and its comment to the trace of the run that wrote the answer."""
+    langfuse.create_score(
+        trace_id=langfuse.create_trace_id(seed=message.run_id),
+        name="user-rating",
+        value={"up": "good", "down": "bad", None: "taken back"}[message.rating],
+        data_type="CATEGORICAL",
+        comment=message.comment or None,
+        # The same id and time let a later rating replace the earlier one
+        score_id=f"rating-{message.id}",
+        timestamp=message.time,
+    )
+
+
+if __name__ in {"__main__", "__mp_main__"}:
+    web.run("http://127.0.0.1:8000", title="Shop Assistant", on_rating=rated)
+```
+
+Both programs need the package `langfuse`, and the address and the keys of the Langfuse project in the variables `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`.
+
+### Token Usage
+
+`show_usage=True` shows below each answer how many tokens it took, and `on_usage` gives the tokens of each run to a function. `terminal.run` takes both options too:
+
+```python title="docs/snippets/web-channel/usage.py:usage" hl_lines="4 11 12"
+TOKENS = Counter()
+
+
+def count(usage, session):
+    """Add the tokens of a run to those of its user."""
+    TOKENS[session.user] += usage.total_tokens or 0
+
+
+options = {
+    "title": "Shop Assistant",
+    "show_usage": True,
+    "on_usage": count,
+    "suggestions": ["Which orders are late?"],
+}
+```
+
+=== "Web"
+
+    ![The user asks which orders are late, and below the answer stands that it took 1 204 tokens, 1 180 in and 24 out](../assets/moving/usage-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user asks which orders are late, and below the answer stands that it took 1 204 tokens, 1 180 in and 24 out](../assets/moving/usage-terminal.gif)
+
+`on_usage` gets a [`Usage`](../api.md#ag_ui_kit.Usage) and the session after each run that reports a count. `ChatSession.usage` is the sum of the conversation. The line below an answer adds up all runs since the last message of the user.
+
+A count that the agent does not report is `None`, and not 0. When a run reported nothing or was stopped, `is_complete` is `False`, and the line says "at least 1 204" or "unknown". An error in the function goes to `on_error`, and the answer stays.
+
+[Connect an Agent](connect-an-agent.md#tokens-failed-tools-and-forwarded-values) lists the frameworks that send the tokens. Pydantic AI needs `include_usage=True`, as in [Agent Settings](#agent-settings).
+
+---
 
 ## Change or Queue a Message
 
-The pencil beside a message of the user opens it for a change. The chat says that the messages below it are removed. They go once the user presses Send, and the agent answers again from there. What a tool did in them, such as a cancelled order, is not undone.
+| Key | What it does |
+|---|---|
+| Enter | sends the message. On a phone or a tablet, it starts a new line, and the button sends |
+| Shift and Enter | starts a new line |
+| Up, in an empty box | brings back the last message |
+| Page Up, Page Down | scrolls the chat |
 
-The message box stays open while the agent answers. A message sent then stands above the box, and goes out when the answer is complete. Until then, the pencil puts it back into the box, and the cross removes it. After a run that failed or was stopped, the message is not sent and returns to the box.
+**Change:** the pencil beside a message of the user opens it. The chat says that the messages below it are removed. They go when the user presses Send, and the agent answers again from there. What a tool did in them, such as a cancelled order, is not undone.
+
+**Queue:** the message box stays open while the agent answers. A message sent then waits above the box and goes out when the answer is complete. The pencil puts it back into the box, and the cross removes it. After a run that failed or was stopped, the message is not sent and returns to the box.
 
 ![The user sends a second question while the agent answers the first, it waits above the message box and is then sent, and the user changes the first question](../assets/moving/messages-web.gif)
 
+---
+
 ## Commands and Suggestions
 
-A slash at the start of the message box lists the commands of your application. Each one is a function:
+A `Command` is a function that the user starts with a slash at the start of the message box. It has a name, a description for the list, and the function:
 
 ```python title="docs/snippets/web-channel/commands.py:commands"
 def late(argument, session):
@@ -227,9 +463,13 @@ commands = [
 ]
 ```
 
-The arrow keys choose a command, Enter or Tab writes it into the box, and Escape closes the list. Enter after a full name runs it. A text with an unknown name, such as a path, is sent as it is. When a command fails, the chat says which one, what the user typed is back in the box, and `on_error` gets the error.
+The function gets the text after the name, and the session. A text that it returns is sent as the message of the user. It may be async.
 
-`suggestions` takes a list, or [a function of the session](shared-state.md#offer-messages-that-fit-the-state). An async function may take its time, for example to ask a small model:
+The arrow keys choose a command in the list, Enter or Tab writes it into the box, and Escape closes the list. Enter after a full name runs it. A text with an unknown name, such as a path, is sent as it is. When a command fails, the chat names the command, puts the typed text back into the box, and gives the error to `on_error`.
+
+The name of a command has letters, digits, `_` and `-`. Another sign, or two commands of one name, raise a `ValueError`.
+
+`suggestions` takes a list, or [a function of the session](shared-state.md#offer-messages-that-fit-the-state) that runs after each answer. The chat does not wait for an async function, which can ask a small model:
 
 ```python title="docs/snippets/web-channel/commands.py:suggestions"
 async def suggest(session):
@@ -244,13 +484,15 @@ if __name__ in {"__main__", "__mp_main__"}:
     web.run(agent, title="Shop Assistant", commands=commands, suggestions=suggest)
 ```
 
-The user can write meanwhile. When the next message is sent first, the function is cancelled. When it fails, the chat shows no suggestions, and `on_error` gets the error.
+The next message cancels a function that still runs. When the function fails, the chat shows no suggestions, and `on_error` gets the error.
 
 ![The user types a slash and picks the command that asks for the late orders, adds the name of a shop and sends it. A suggestion appears a moment after the answer](../assets/moving/commands-web.gif)
 
+---
+
 ## Speak and Listen
 
-`voice` adds a microphone to the message box, and a button under each answer that reads it aloud. Both are off until you ask for them:
+`voice` takes a `web.Voice`, which adds a microphone to the message box and a button under each answer that reads it aloud:
 
 ```python title="docs/snippets/web-channel/voice.py:voice" hl_lines="8 11"
 async def transcribe(recording):
@@ -268,22 +510,40 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 ![The user presses the microphone, the chat says that it listens, and the spoken words appear in the message box. The user sends them](../assets/moving/voice-web.gif)
 
-The words stand in the message box, where the user corrects them before sending. The microphone works with the keyboard: Enter starts and finishes, and Escape discards. A recording ends by itself after `max_seconds`, which is 120, and also when the chat is closed.
+| Field | Default | Type | What it does |
+|---|---|---|---|
+| `transcribe` | `None` | function | turns a `Recording` into text. Without it, there is no microphone |
+| `read_aloud` | `False` | bool | adds the button that reads an answer |
+| `language` | `""` | text | the language of the answers, such as `"de-DE"`. Without it, that of the browser |
+| `max_seconds` | `120` | int | after how many seconds a recording ends by itself, from 1 to 600. Another number raises a `ValueError` |
+
+One of `transcribe` and `read_aloud` has to be set, or `web.Voice` raises a `ValueError`.
+
+The words stand in the message box, where the user corrects them before sending. Enter starts and finishes a recording, and Escape discards it. A recording also ends when the chat is closed. When `transcribe` fails, the chat says so, and `on_error` gets the error. Browsers give the microphone only to a page over https, or on `localhost`.
 
 Where the sound and the text go:
 
-- **A recording** goes to the server of your application, and from there only to `transcribe`. The kit does not keep it. When `transcribe` calls a service, tell your users which one.
-- **An answer** is read by a voice of the user's own device. Some browsers also offer voices that send the text to the servers of their maker, and the kit does not use those. When the device has no voice for the language, the chat says so.
-- **The speech recognition of the browser** is not used, because some browsers send the sound to the servers of their maker for it.
+- **Recording:** it goes to the server of the application, and from there only to `transcribe`. ag-ui-kit does not keep it. When `transcribe` calls a service, tell the users which one.
+- **Answer:** a voice of the user's device reads it. Some browsers also offer voices that send the text to the servers of their maker, and ag-ui-kit does not use those. When the device has no voice for the language, the chat says so.
+- **Speech recognition of the browser:** it is not used, because some browsers send the sound to the servers of their maker for it.
 
-`language`, such as `"de-DE"`, is the language of the answers. Without it, the voice speaks the language of the browser. Browsers give the microphone only to a page over https, or on `localhost`.
+---
 
 ## Runnable Example
 
-[`docs/snippets/web-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/example.py) holds the page. Run it and press the suggestion to see the diagram above:
+[`docs/snippets/web-channel/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/example.py) holds the page with the Sankey diagram:
 
 ```bash
 uv run --all-extras python docs/snippets/web-channel/example.py
 ```
 
-[`docs/snippets/web-channel/answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/answers.py) holds the chat with the buttons and the German texts. [`docs/snippets/web-channel/commands.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/commands.py) holds the one with the commands, and [`docs/snippets/web-channel/voice.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/voice.py) the one with the microphone.
+The other files of this page are in the same folder:
+
+| File | What it holds |
+|---|---|
+| [`settings.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/settings.py), [`settings_agent.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/settings_agent.py) | the chat with settings, started with `web` or `terminal`, and the agent that chooses its model |
+| [`usage.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/usage.py) | the chat with tokens, started with `web` or `terminal` |
+| [`answers.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/answers.py) | the buttons under an answer and the German texts |
+| [`langfuse_agent.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/langfuse_agent.py), [`langfuse_chat.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/langfuse_chat.py) | the agent and the chat with Langfuse |
+| [`commands.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/commands.py) | the commands and the suggestions |
+| [`voice.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/web-channel/voice.py) | the microphone |

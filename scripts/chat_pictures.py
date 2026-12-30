@@ -105,6 +105,7 @@ SCENES = {
     "tool_calls": Scene(
         "tool_calls", (_LATE, "Read calendar"), 800, (_LATE, "Read calendar"), 34
     ),
+    "failed_call": Scene("failed_call", (_LATE, "List orders"), 640, (_LATE,), 17),
     "approval": Scene(
         "approval", ("Cancel order 1042.",), 460, ("Cancel order 1042.",), 22
     ),

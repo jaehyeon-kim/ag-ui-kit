@@ -1,6 +1,8 @@
 /* The first column holds the signs, and every text starts at the third column. */
 
 Screen { background: $background; }
+/* A box without room for a letter ends the program, so a very narrow window cuts the chat */
+Screen > * { min-width: 24; }
 
 #title { height: 1; padding: 0 4; background: $surface; text-style: bold; }
 
@@ -67,8 +69,12 @@ FoldLine:focus { color: $foreground; text-style: bold; background: $panel; }
 /* The answer that the keys act on */
 AnswerView.item.message:focus { border-left: heavy $border; }
 AnswerView.item.message:focus > SafeMarkdown { padding: 0 0 0 1; }
-AnswerView:focus > .rating { padding-left: 1; }
-.rating { color: $text-muted; padding-left: 2; }
+AnswerView:focus > .rating, AnswerView:focus > .usage { padding-left: 1; }
+.rating, .usage { color: $text-muted; padding-left: 2; }
+.item > .comment-box { margin: 0 0 0 2; padding: 0 1; background: $panel; }
+.item > .time { color: $text-muted; }
+AnswerView.item > .time { padding-left: 2; }
+AnswerView.item.message:focus > .time { padding-left: 1; }
 .item > .card { background: $surface; padding: 1 2; margin-left: 2; }
 .item.tool > .card { margin: 1 0 0 2; }
 .item.tool > .card.fold-body { margin: 0 0 0 2; padding: 0 1; }
@@ -148,6 +154,9 @@ BoxLine:focus { background: $primary 30%; text-style: bold; }
     color: $foreground;
     text-style: bold;
 }
+.earlier > Input { margin: 1 4 0 4; padding: 0 1; background: $panel; }
+.settings > VerticalScroll { height: 1fr; margin: 1 2; scrollbar-size-vertical: 1; }
+.settings .card { padding: 0 2; }
 /* The inspector: the runs and the tabs, the lines, and below them the JSON of one line */
 .inspector > Select { width: 60; max-width: 100%; margin: 1 0 0 4; }
 .inspector SelectCurrent { background: $panel; padding: 0 1; }
@@ -179,6 +188,7 @@ BoxLine:focus { background: $primary 30%; text-style: bold; }
     background: $background;
 }
 #message:focus, EditBox:focus { border: round $border; }
+#message { border-subtitle-color: $text-muted; }
 EditBox { margin: 0; }
 
 .-narrow .items { padding: 1 1 0 1; }

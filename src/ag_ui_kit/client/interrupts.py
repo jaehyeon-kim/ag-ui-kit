@@ -16,6 +16,7 @@ from ag_ui_kit.models import (
     Actions,
     Button,
     Card,
+    Divider,
     Fields,
     Header,
     Input,
@@ -74,6 +75,28 @@ def approval_controls(
         ]
     )
     return Card(widgets=[*fields, buttons])
+
+
+def drawn_controls(drawn: Card, labels: Labels) -> Card:
+    """Build the part of an approval card that the agent has drawn itself.
+
+    Args:
+        drawn: The card of the agent.
+        labels: The texts of the interface.
+
+    Returns:
+        The card of the agent under a line that says whose it is, and a button of the chat
+        that ends the question when no button of the agent does.
+    """
+    cancel = Button(id=CANCEL, label=labels.cancel, checks=False)
+    return Card(
+        widgets=[
+            Divider(),
+            Text(text=labels.page_note, style="muted"),
+            *drawn.widgets,
+            Actions(items=[cancel]),
+        ]
+    )
 
 
 def approval_card(item: ApprovalItem, body: Card | None, labels: Labels) -> Card:
@@ -243,7 +266,7 @@ def _choices(field: dict[str, Any], labels: Labels) -> dict[str, Any]:
     return {}
 
 
-def _form_payload(
+def _form_payload(  # noqa: C901
     schema: dict[str, Any], values: dict[str, Any], labels: Labels
 ) -> Any:
     """Turn the texts of a form into the values its schema asks for."""

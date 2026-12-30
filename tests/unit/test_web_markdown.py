@@ -98,8 +98,31 @@ def test_code_keeps_its_dollar_signs(text: str, prepared: str) -> None:
         "<!--" * 20_000,
         "> " * 5_000,
         "\n".join("  " * n + "- a" for n in range(300)),
+        "#" * 100_000 + " a",
+        "*" * 100_000 + " a",
+        "_" * 100_000 + " a",
+        "<http://" * 12_000,
+        "``\\" * 26_000,
+        "a\t" * 20_000,
+        "```\n" + "a\t" * 20_000 + "\n```",
     ],
-    ids=["ticks", "runs", "links", "pictures", "pipes", "comments", "quotes", "lists"],
+    ids=[
+        "ticks",
+        "runs",
+        "links",
+        "pictures",
+        "pipes",
+        "comments",
+        "quotes",
+        "lists",
+        "headings",
+        "stars",
+        "lines",
+        "addresses",
+        "backslashes",
+        "tabs",
+        "tabs-in-code",
+    ],
 )
 def test_a_heavy_text_does_not_block_the_page(text: str) -> None:
     """The server draws in its event loop, so a slow text would stop every chat."""
@@ -197,3 +220,21 @@ async def test_a_formula_keeps_its_signs(text: str, shown: str) -> None:
     ) as user:
         await user.open("/")
     assert f"<p>{shown}</p>" in seen[0]
+
+
+@pytest.mark.parametrize(
+    ("begin", "inner", "end"),
+    [
+        ("```", "``` text", "```"),
+        ("```markdown", "```math", "```"),
+        ("````markdown", "`````math", "````"),
+        ("~~~", "~~~ text", "~~~"),
+    ],
+)
+def test_a_code_block_that_shows_a_code_block_stays_as_it_is(
+    begin: str, inner: str, end: str
+) -> None:
+    """A line of ticks with words behind them does not end a block."""
+    text = f"{begin}\n{inner}\n$$\na\nb\n$$\n{end}\nThen:\n$$\nc\nd\n$$"
+    joined = text.replace("$$\nc\nd\n$$", "$$c d$$")
+    assert prepare(text) == joined

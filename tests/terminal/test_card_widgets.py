@@ -258,6 +258,21 @@ async def test_a_code_cannot_end_its_own_block():
     assert text.count("```") == 2
 
 
+async def test_the_lines_of_a_diff_have_colours():
+    app = _CardApp({"type": "code", "text": " a: 1\n-b: 2\n+b: 3", "language": "diff"})
+    async with app.run_test(size=(40, 10)) as pilot:
+        await pilot.pause()
+        colours = {}
+        for strip in app.screen._compositor.render_strips():
+            for segment in strip:
+                for text in ("a: 1", "-b: 2", "+b: 3"):
+                    if text in segment.text:
+                        colours[text] = segment.style.color.triplet
+        assert colours["-b: 2"].red > colours["-b: 2"].green
+        assert colours["+b: 3"].green > colours["+b: 3"].red
+        assert colours["a: 1"].red == pytest.approx(colours["a: 1"].green, abs=10)
+
+
 # Containers
 
 
@@ -274,6 +289,26 @@ async def test_tabs_and_parts_open_with_the_keyboard():
         await pilot.pause()
         assert not app.query_one(CardPart).collapsed
         assert "The wait is the mean" in screen_text(app)
+
+
+async def test_a_carousel_moves_with_the_arrow_keys():
+    names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"]
+    slides = [[{"type": "section", "title": name}] for name in names]
+    app = _CardApp({"type": "carousel", "slides": slides})
+    async with app.run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        assert "Sixth" not in screen_text(app)
+        app.query_one(".card-slides").focus()
+        await pilot.press("right")
+        await pilot.wait_for_scheduled_animations()
+        assert "First" not in screen_text(app)
+        assert "Third" in screen_text(app)
+        await pilot.press(*["right"] * 6)
+        await pilot.wait_for_scheduled_animations()
+        assert "Sixth" in screen_text(app)
+        await pilot.press(*["left"] * 6)
+        await pilot.wait_for_scheduled_animations()
+        assert "First" in screen_text(app)
 
 
 async def test_an_empty_line_stands_below_the_names_of_the_tabs():
@@ -783,3 +818,29 @@ async def test_each_control_of_a_card_knows_its_widget():
         ids = [control.box.id for control in app.query(CardControl)]
         assert ids == ["x", "y"]
         assert not app.query(Static).filter(".card-problem").first().display
+
+
+@pytest.mark.parametrize("width", [50, 79, 80, 120])
+async def test_the_widgets_of_a_column_are_as_wide_as_the_card(width):
+    """In a narrow terminal the columns stand below each other, and a chart fits into it."""
+    bars = {
+        "type": "bar_chart",
+        "labels": ["Today", "3 packers"],
+        "series": [
+            {"name": "Pick", "values": [1.7, 1.7]},
+            {"name": "Pack", "values": [10.8, 0.4]},
+        ],
+        "stacked": True,
+    }
+    columns = {"type": "columns", "columns": [[GO], [bars]], "widths": [2, 3]}
+    app = _CardApp(columns)
+    async with app.run_test(size=(width, 30)) as pilot:
+        await pilot.pause()
+        screen = screen_text(app)
+        assert "12.5" in screen and "2.1" in screen
+        left, right = app.query(".card-columns > .card-widgets")
+        assert max(left.region.right, right.region.right) <= width
+        assert (left.region.y == right.region.y) == (width >= 80)
+        await pilot.resize_terminal(130 - width, 30)
+        await pilot.pause()
+        assert "12.5" in screen_text(app)
