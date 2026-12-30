@@ -458,6 +458,7 @@ async def test_each_widget_is_drawn(name: str) -> None:
         "tree": ui.tree,
         "diagram": ui.mermaid,
         "columns": "Ann Lee, Bremen",
+        "carousel": "Wool scarf",
         "tabs": ui.tabs,
         "collapsible": ui.expansion,
         "tags_input": "Tags of the order",
@@ -558,7 +559,8 @@ async def test_text_of_an_agent_cannot_run_code() -> None:
         markdowns = [e for e in elements if isinstance(e, ui.markdown)]
         assert len(markdowns) == 2
         assert all(e.props["sanitize"] is True for e in markdowns)
-        (picture,) = [e for e in elements if e.tag == "img"]
+        pictures = [e for e in elements if e.tag == "img"]
+        (picture,) = [e for e in pictures if "agk-logo" not in e.classes]
         assert picture.props["alt"] == 'x" onerror="alert(4)'
         assert "onerror" not in picture.props
         # Quasar reads HTML in a table or a list only where a slot or a prop asks for it

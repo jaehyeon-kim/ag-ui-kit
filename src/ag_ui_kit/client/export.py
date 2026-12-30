@@ -172,7 +172,7 @@ def _as_markdown(
     return "\n\n".join(part for part in parts if part) + "\n"
 
 
-def _part(item: Item, owner: str, labels: Labels) -> list[str]:
+def _part(item: Item, owner: str, labels: Labels) -> list[str]:  # noqa: C901
     """Write one item, as one paragraph or several."""
     if isinstance(item, MessageItem):
         who = labels.user if item.role == "user" else owner or labels.agent
@@ -236,7 +236,7 @@ def _block(value: Any) -> str:
     return f"{fence}{kind}\n{text}\n{fence}"
 
 
-def _without_html(text: str, depth: int = 0) -> str:
+def _without_html(text: str, depth: int = 0) -> str:  # noqa: C901
     """Keep the Markdown of a message, and show its HTML as text, as the chat does.
 
     HTML stays as it is in code, so this follows the rules by which a block of code begins

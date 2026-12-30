@@ -61,6 +61,7 @@ NAMES = [
     "diagram",
     "divider",
     "columns",
+    "carousel",
     "tabs",
     "collapsible",
     "actions",

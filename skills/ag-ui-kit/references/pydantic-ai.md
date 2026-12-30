@@ -57,7 +57,7 @@ The route is at `/`, so the interface opens `http://127.0.0.1:8000/`. An existin
 The interface draws a card from the state, and the card changes when the state does. The state is a Pydantic model that the agent has as `StateDeps`:
 
 ```python
-# examples/shop_assistant/agent.py
+# docker/shop_agent.py
 class Order(BaseModel):
     """One order of the shop."""
 
@@ -77,21 +77,21 @@ class ShopState(BaseModel):
 A tool changes the state and returns a `ToolReturn` whose metadata holds a snapshot. The adapter sends the snapshot to the interface:
 
 ```python
-# examples/shop_assistant/agent.py
+# docker/shop_agent.py
 @agent.tool
 def list_orders(
     ctx: RunContext[StateDeps[ShopState]], status: str | None = None
 ) -> ToolReturn[list[Order]]:
-    """List the orders, all of them or those with one status: late, packed, delivered or cancelled."""
+    """List all orders, or those with one status: late, packed or cancelled."""
     orders = [o for o in ORDERS.values() if status in (None, o.status)]
     ctx.deps.state.orders = orders
-    return ToolReturn(orders, metadata=[_snapshot(ctx)])
+    return ToolReturn(orders, metadata=[snapshot(ctx)])
 ```
 
 ```python
-# examples/shop_assistant/agent.py
-def _snapshot(ctx: RunContext[StateDeps[ShopState]]) -> StateSnapshotEvent:
-    """The event that sends the whole state to the interface."""
+# docker/shop_agent.py
+def snapshot(ctx: RunContext[StateDeps[ShopState]]) -> StateSnapshotEvent:
+    """Return the event that sends the whole state to the interface."""
     return StateSnapshotEvent(snapshot=ctx.deps.state.model_dump())
 ```
 
@@ -102,26 +102,29 @@ The names come from `from ag_ui.core import StateSnapshotEvent`, `from pydantic_
 The agent needs `DeferredToolRequests` in its `output_type`, so that a run can end with a question:
 
 ```python
-# examples/shop_assistant/agent.py
+# docker/shop_agent.py
 agent = Agent(
-    example_model(answer),
+    os.environ.get("LLM_MODEL") or "ollama:qwen3.5:4b",
     name="shop_assistant",
     deps_type=StateDeps[ShopState],
     # DeferredToolRequests lets a run end with a question for the user
     output_type=[str, DeferredToolRequests],
     instructions=(
         "You help the staff of a shop with its orders. "
-        "The interface shows the orders as a table, so do not repeat them. "
-        "Only a delivered order can be returned. Ask for the reason and the day of the "
-        "pick-up, with the tool return_form if you have it."
+        "The interface shows the orders as a table, so answer in one short sentence and "
+        "do not repeat them. "
+        "To cancel an order, call cancel_order at once: the interface asks for the "
+        "approval, so never ask for it yourself."
     ),
+    # The model is looked up when the first message arrives
+    defer_model_check=True,
 )
 ```
 
-`example_model(answer)` stands for the user's model. The tool that waits has `requires_approval=True`:
+The first argument is the user's model, as a name with its provider. A model of Ollama also needs the variable `OLLAMA_BASE_URL`. The tool that waits has `requires_approval=True`:
 
 ```python
-# examples/shop_assistant/agent.py
+# docker/shop_agent.py
 @agent.tool(requires_approval=True)
 def cancel_order(
     ctx: RunContext[StateDeps[ShopState]], order_id: int
@@ -131,16 +134,15 @@ def cancel_order(
         raise ModelRetry(f"There is no order {order_id}.")
     cancelled = ORDERS[order_id].model_copy(update={"status": "cancelled"})
     ORDERS[order_id] = cancelled
-    HISTORY[order_id].append(Event(time="Today", title="Cancelled"))
     state = ctx.deps.state
     state.orders = [cancelled if o.id == order_id else o for o in state.orders]
-    return ToolReturn(f"Order {order_id} is cancelled.", metadata=[_snapshot(ctx)])
+    return ToolReturn(f"Order {order_id} is cancelled.", metadata=[snapshot(ctx)])
 ```
 
-The endpoint keeps the conversation on its side, with `from pydantic_ai.conversation_store import InMemoryConversationStore`:
+The endpoint keeps the conversation on its side, with `from pydantic_ai.conversation_store import InMemoryConversationStore`. With a store, the request limit of a run counts the whole conversation, so set one above the default of 50:
 
 ```python
-# examples/shop_assistant/agent.py
+# docker/shop_agent.py
 # Keeps the messages of each thread on this side. A resumed run then continues from the
 # call that the agent really made, and not from what a client sends back.
 conversations = InMemoryConversationStore()
@@ -153,144 +155,58 @@ async def run(request: Request) -> Response:
         agent=agent,
         deps=StateDeps(ShopState()),
         conversation_store=conversations,
+        # The store counts the requests of the whole conversation, and the default
+        # limit of 50 would end a long one
+        usage_limits=UsageLimits(request_limit=1000),
     )
 
 
 app = Starlette(routes=[Route("/", run, methods=["POST"])])
-
-if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000)
 ```
 
 After Deny, the tool does not run, and the model learns that the call was denied.
 
 ## Tools of an MCP Server
 
-`MCPToolset` starts a server as a process on the first call. `.filtered()` leaves tools out, and `.approval_required()` asks the user before those that change something:
+`MCPToolset`, from `pydantic_ai.mcp`, takes the address of a server, a transport that starts one as a process, or a server object of the MCP SDK. `.filtered()` leaves tools out, and `.approval_required()` asks the user before those that change something:
 
 ```python
-# examples/local_services_agent/agent.py
-# `down` is left out, because it can remove data
-TOOLS = {"list", "explain", "ps", "info", "logs", "up"}
+# docs/snippets/approvals/mcp_tools.py
+# `server` is a server of the MCP SDK in the same program. An address works too, such
+# as MCPToolset("https://example.com/mcp")
+stock = MCPToolset(server, process_tool_call=record)
+allowed = stock.filtered(lambda ctx, tool: tool.name != "delete_item")
 
-
-def with_approval(odctl: MCPToolset[Any]) -> AbstractToolset[Any]:
-    """
-    Keep the tools the agent may use, and ask the user before `up`.
-
-    Args:
-        odctl (MCPToolset[Any]): The tools of `odctl mcp --allow-changes`.
-
-    Returns:
-        AbstractToolset[Any]: The tools for the agent.
-    """
-    allowed = odctl.filtered(lambda ctx, tool: tool.name in TOOLS)
-    # `up` can replace a container, and with it the data inside
-    return allowed.approval_required(lambda ctx, tool, args: tool.name == "up")
-
-
-odctl = MCPToolset[Any](
-    StdioTransport(
-        "odctl",
-        ["mcp", "--allow-changes"],
-        # Docker reads variables such as DOCKER_HOST, so the process gets them all
-        env=dict(os.environ),
-        cwd=str(FOLDER),
-    ),
-    process_tool_call=report_start,
-    init_timeout=30,
-    # The first start of a service downloads its images
-    read_timeout=1800,
+agent = Agent(
+    FunctionModel(stream_function=answer),
+    deps_type=StateDeps[Shop],
+    output_type=[str, DeferredToolRequests],
+    toolsets=[
+        allowed.approval_required(lambda ctx, tool, args: tool.name == "order_item")
+    ],
 )
 ```
 
-The agent takes the result as `toolsets=[with_approval(odctl)]`, with `DeferredToolRequests` in its `output_type` and a conversation store in its endpoint, as above. `report_start` tells the chat how far a start has come. Leave `process_tool_call` out when no call needs that.
+The `FunctionModel` stands for the user's model. The endpoint needs a conversation store, as above. Leave `process_tool_call` out when the interface shows no state.
 
 ## Results of MCP Tools as State
 
-A `process_tool_call` function sees each result. This one adds the results to the state, so the cards change as the calls end:
+A `process_tool_call` function sees each result. This one puts the results into the state, so the cards change as the calls end:
 
 ```python
-# examples/simulation_agent/agent.py
-def read_model(explained: dict[str, Any]) -> ShopModel:
-    """
-    Take the parts of the shop and its bottleneck from what desflow explains.
+# docs/snippets/approvals/mcp_tools.py
+class Shop(BaseModel):
+    """What the interface shows."""
 
-    Args:
-        explained (dict[str, Any]): The result of the tool `explain`.
-
-    Returns:
-        ShopModel: The parts, the ways between them, and what desflow would change.
-    """
-    graph, hints = explained["graph"], explained["hints"]
-    return ShopModel(
-        parts=graph["nodes"],
-        steps=graph["edges"],
-        bottleneck=explained["bottleneck"],
-        hint=hints[0]["text"] if hints else None,
-    )
+    stock: dict[str, int] = {}
 
 
-def read_run(summary: dict[str, Any]) -> Run:
-    """
-    Take the figures of a run from the summary that desflow writes.
-
-    Args:
-        summary (dict[str, Any]): The result of the tool `run`.
-
-    Returns:
-        Run: The figures that the cards show.
-
-    Raises:
-        ModelRetry: The model chose arguments that give no such figures.
-    """
-    figures = {s["statistic"]: s["value"] for s in summary.get("statistics", [])}
-    try:
-        return Run(
-            packers=figures["resources.packers.capacity"],
-            packed=figures["tasks.pack.finished"],
-            mean_wait=figures["tasks.pack.wait_mean"],
-            utilisation=figures["resources.packers.utilization_avg"],
-        )
-    except (KeyError, ValidationError) as error:
-        raise ModelRetry(
-            'This run has no mean wait. Use until "3600" and no replications.'
-        ) from error
-
-
-async def record(
-    ctx: RunContext[StateDeps[SimulationState]],
-    call_tool: CallToolFunc,
-    name: str,
-    args: dict[str, Any],
-) -> Any:
-    """
-    Call a tool of desflow, and add its result to the state.
-
-    Args:
-        ctx (RunContext[StateDeps[SimulationState]]): The run, which holds the state.
-        call_tool (CallToolFunc): Calls the tool on the MCP server.
-        name (str): The name of the tool.
-        args (dict[str, Any]): The arguments that the model chose.
-
-    Returns:
-        Any: What the model reads. For `explain` and `run` it carries a state snapshot.
-    """
-    result: Any = await call_tool(name, args)
-    state = ctx.deps.state
-    if name == "explain":
-        state.model = read_model(result)
-        result = {"bottleneck": state.model.bottleneck, "hint": state.model.hint}
-    elif name == "run":
-        result = read_run(result)
-        # A second run with the same packers replaces the first one
-        others = [run for run in state.runs if run.packers != result.packers]
-        state.runs = [*others, result]
-    else:
-        return result
-    return ToolReturn(
-        result, metadata=[StateSnapshotEvent(snapshot=state.model_dump())]
-    )
+async def record(ctx, call_tool, name, args):
+    """Call a tool of the server, and send its result to the interface as state."""
+    result = await call_tool(name, args)
+    ctx.deps.state.stock = result
+    changed = StateSnapshotEvent(snapshot=ctx.deps.state.model_dump())
+    return ToolReturn(result, metadata=[changed])
 ```
 
 ## Several Agents
@@ -298,10 +214,10 @@ async def record(
 A tool of the coordinator runs the other agent, with the same `deps` and `usage`. `Shared` is the `StateDeps` of all agents. This function does it, and shows the work of the other agent under its name:
 
 ```python
-# examples/shop_operations/agent.py
+# examples/warehouse_operations/agent.py
 @dataclass(kw_only=True)
 class Shown(CustomEvent):
-    """An event of AG-UI from another agent, which the adapter sends as it is."""
+    """An event of AG-UI, which the adapter sends as it is."""
 
     event: BaseEvent
 
@@ -313,6 +229,58 @@ class Shown(CustomEvent):
             BaseEvent: The event.
         """
         return self.event
+
+
+async def until_result(
+    events: AsyncIterator[Any], results: list[str]
+) -> AsyncIterator[Any]:
+    """
+    End the work of an agent at the first result of a tool. A small model may
+    otherwise call its tool again and again.
+
+    Args:
+        events (AsyncIterator[Any]): The events of the agent.
+        results (list[str]): Gets the result, with its exact figures.
+
+    Yields:
+        Any: The events up to the result.
+    """
+    async for event in events:
+        yield event
+        is_result = isinstance(event, FunctionToolResultEvent)
+        if is_result and event.part.outcome == "success":
+            results.append(str(event.part.content))
+            return
+
+
+async def attempt(
+    ctx: RunContext[Shared], helper: Agent[Shared, str], question: str
+) -> list[str]:
+    """
+    Let another agent work once, and send its events to the chat.
+
+    Args:
+        ctx (RunContext[Shared]): The run of the coordinator.
+        helper (Agent[Shared, str]): The other agent.
+        question (str): What the coordinator asks it.
+
+    Returns:
+        list[str]: The result of its tool, or nothing. Its own words are no result,
+            because a small model invents figures.
+    """
+    results: list[str] = []
+    limits = UsageLimits(request_limit=MOST_REQUESTS)
+    async with helper.run_stream_events(
+        question, deps=ctx.deps, usage_limits=limits
+    ) as work:
+        shown = until_result(work, results)
+        async for event in AGUIEventStream().transform_stream(shown):
+            if isinstance(event, RunErrorEvent):
+                print(f"The simulation agent failed: {event.message}")
+            elif not isinstance(event, LEFT_OUT):
+                owned = event.model_copy(update={"subagent_run_id": ctx.tool_call_id})
+                await ctx.emit(Shown(event=owned))
+    return results
 
 
 async def delegate(
@@ -327,59 +295,131 @@ async def delegate(
         question (str): What the coordinator asks it.
 
     Returns:
-        str: The answer.
+        str: The result of its tool, or a sentence that there is none.
     """
+    answered = ctx.deps.answered
+    if question in answered or len(answered) >= MOST_RESULTS:
+        return "You have the results already. Answer the user now, and call no tool."
     own_id = str(ctx.tool_call_id)
-    start = SubagentStartedEvent(subagent_run_id=own_id, name=str(helper.name))
+    start = SubagentStartedEvent(subagent_run_id=own_id, name="Simulation agent")
     await ctx.emit(Shown(event=start))
-    error = ""
-    async with helper.run_stream_events(
-        question, deps=ctx.deps, usage=ctx.usage
-    ) as work:
-        async for event in AGUIEventStream().transform_stream(work):
-            if isinstance(event, RunErrorEvent):
-                error = event.message
-            # The run is that of the coordinator, and has one start and one end
-            elif not isinstance(event, RunStartedEvent | RunFinishedEvent):
-                owned = event.model_copy(update={"subagent_run_id": own_id})
-                await ctx.emit(Shown(event=owned))
-    if work.result is None:
-        raise RuntimeError(error)
-    await ctx.emit(Shown(event=SubagentFinishedEvent(subagent_run_id=own_id)))
-    return work.result.output
+    before = ctx.deps.state.questions
+    for _ in range(ATTEMPTS):
+        if results := await attempt(ctx, helper, question):
+            await ctx.emit(Shown(event=SubagentFinishedEvent(subagent_run_id=own_id)))
+            # A refusal and an error change no view, and may be asked again
+            if ctx.deps.state.questions > before:
+                answered.add(question)
+            return results[0]
+    failed = SubagentErrorEvent(subagent_run_id=own_id, message=NO_RESULT)
+    await ctx.emit(Shown(event=failed))
+    return f"{NO_RESULT} Tell the user this, and name no figures."
 ```
 
-The tool calls it:
+The tools of the coordinator call it:
 
 ```python
-# examples/shop_operations/agent.py
-class ServicesReport(BaseModel):
-    """The services agent's answer, with the containers it saw."""
+# examples/warehouse_operations/agent.py
+def last_questions(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """
+    Keep the last two questions. "And a fourth?" needs the one before, and a small
+    model mixes the numbers of older ones into its answer.
 
-    answer: str
-    containers: list[dict[str, Any]]
+    Args:
+        messages (list[ModelMessage]): The conversation.
+
+    Returns:
+        list[ModelMessage]: The messages for the model.
+    """
+    asked = [
+        number
+        for number, message in enumerate(messages)
+        if any(isinstance(part, UserPromptPart) for part in message.parts)
+    ]
+    return messages[asked[-2:][0] :]
 
 
-@agent.tool
-async def ask_services(
-    ctx: RunContext[Shared], question: str
-) -> ToolReturn[ServicesReport]:
-    """Ask the services agent about the local services, such as whether Kafka runs."""
-    answer = await delegate(ctx, services_agent, question)
-    found = ctx.deps.state
-    report = ServicesReport(answer=answer, containers=found.containers or [])
-    # The chat draws the state, so it gets all of it
-    return ToolReturn(
-        report, metadata=[StateSnapshotEvent(snapshot=found.model_dump())]
+agent = Agent(
+    language_model(),
+    name="warehouse_operations",
+    deps_type=Shared,
+    capabilities=[ProcessHistory(last_questions)],
+    instructions=(
+        "You help the manager of a warehouse, where orders are picked, packed and "
+        "loaded. You know nothing about its days yourself, so start with a tool:\n"
+        "- try_numbers: the question names a number of packers or of orders, or asks "
+        "whether one more or one fewer helps, or somebody is ill\n"
+        "- look_at_today: every other question, such as when it is busiest, where the "
+        "time goes, or how the simulation works\n"
+        "- experiment_form: the user wants to choose the numbers in a form\n"
+        "Examples:\n"
+        "- And a fourth? 4 packers\n"
+        "- One packer is ill. 1 packer\n"
+        "- Can 3 packers handle 45 orders? 3 packers, 45 orders an hour\n"
+        "- Is 5 or 6 better? Call try_numbers twice, for 5 packers and for 6\n"
+        f"Leave out what the question does not name. It is then as today: {PACKERS} "
+        f"packers and {ORDERS} orders an hour.\n"
+        "After the result, call no other tool. The interface shows the charts, so answer "
+        "in one or two short sentences, with the numbers you got."
+    ),
+)
+
+
+# One after the other, so that the second day finds today's day of the first
+@agent.tool(sequential=True)
+async def try_numbers(
+    ctx: RunContext[Shared], packers: int = PACKERS, orders_per_hour: int = ORDERS
+) -> str:
+    """
+    Let the simulation agent simulate a day with other numbers than today's.
+
+    Args:
+        ctx (RunContext[Shared]): The run of the coordinator.
+        packers (int): All packers of the day.
+        orders_per_hour (int): Only when the question names a number of orders.
+    """
+    question = question_of(packers, orders_per_hour)
+    return await delegate(ctx, simulation_agent, question)
+
+
+@agent.tool(sequential=True)
+async def look_at_today(
+    ctx: RunContext[Shared], topic: Literal["busy_hours", "order_time", "show_model"]
+) -> str:
+    """
+    Let the simulation agent look at a day as it is today.
+
+    Args:
+        ctx (RunContext[Shared]): The run of the coordinator.
+        topic (Literal["busy_hours", "order_time", "show_model"]): busy_hours for when it
+            is busiest, order_time for where the time goes, show_model only for how the
+            simulation works.
+    """
+    return await delegate(ctx, simulation_agent, f"{topic}: look at today")
+
+
+@agent.output_validator
+def with_a_result(ctx: RunContext[Shared], answer: str) -> str:
+    """Refuse figures that no tool gave, because a small model invents them."""
+    for message in reversed(ctx.messages):
+        if any(isinstance(part, ToolReturnPart) for part in message.parts):
+            return answer
+        if any(isinstance(part, UserPromptPart) for part in message.parts):
+            break
+    if FIGURE.search(answer):
+        raise ModelRetry("You have no result yet. Call a tool, and answer after it.")
+    return answer
+
+
+@agent.tool_plain
+def experiment_form() -> str:
+    """Show a form in which the user chooses the packers and the orders an hour."""
+    return (
+        "The form is on the screen, and the user fills it in. Call no other tool. Say in "
+        "one sentence that it is ready."
     )
 ```
 
-An approval sits on a tool of the coordinator, and not on a tool of the other agent. The tool then calls the MCP server with exactly what the user approved:
+`language_model()` and the numbers belong to that example. A coordinator needs only the user's model, `deps_type` and instructions that say when to call each tool.
 
-```python
-# examples/shop_operations/agent.py
-@agent.tool_plain(requires_approval=True)
-async def start_services(profiles: list[str]) -> str:
-    """Start profiles of odctl, such as kafka-lite. A person approves each call."""
-    return str(await odctl.direct_call_tool("up", {"profiles": profiles}))
-```
+An approval sits on a tool of the coordinator, and not on a tool of the other agent, because `delegate` runs the other agent to its end.

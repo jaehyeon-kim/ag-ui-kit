@@ -149,7 +149,7 @@ def switch(element: ui.element, name: str, *, on: bool) -> None:
     element.classes(add=name if on else "", remove="" if on else name)
 
 
-def focus(element: ui.element) -> None:
+def focus(element: ui.element, *, on_touch: bool = True) -> None:
     """Put the focus on an element, once the page shows it.
 
     An Enter within half a second belongs to the element before, and does nothing here. A
@@ -157,9 +157,11 @@ def focus(element: ui.element) -> None:
 
     Args:
         element: The element. A box takes the focus in its field.
+        on_touch: Whether also on a touch screen, where a box opens the keyboard.
     """
     # A hidden element takes no focus, and the browser shows it with the next picture. A box
     # in a tab that just opened needs a few more.
+    skips = "false" if on_touch else 'matchMedia("(pointer: coarse)").matches'
     element.client.run_javascript(
         f"""const go = (tries) => requestAnimationFrame(() => {{
             const place = getHtmlElement({element.id});
@@ -179,5 +181,5 @@ def focus(element: ui.element) -> None:
             }};
             document.addEventListener("keydown", skip, true);
         }});
-        go(20);"""
+        if (!{skips}) go(20);"""
     )

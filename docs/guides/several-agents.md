@@ -78,7 +78,7 @@ The framework of the agent has to send these events:
 |---|---|
 | LangGraph | `LangGraphAgent(..., subagent_visibility="attributed")`, for a tool that runs an agent with a name |
 | Strands | `StrandsAgentConfig(subagent_visibility="attributed")`, for a tool made with `as_tool` |
-| Pydantic AI | a tool that sends the events, as in [Shop Operations](../examples/shop-operations.md#show-the-work-of-an-agent) |
+| Pydantic AI | a tool that sends the events, as in [Warehouse Operations](../examples/warehouse-operations.md#two-agents) |
 | Google ADK 0.15.1, CrewAI 1.1.0, OpenAI Agents SDK 0.2.0 | not possible, because their AG-UI integrations do not send the events |
 
 Without the set-up, LangGraph and Strands send the tool calls of a sub-agent as those of the agent itself.

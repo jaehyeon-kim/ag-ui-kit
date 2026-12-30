@@ -74,6 +74,26 @@ jobs:
           uv run --python ${{ matrix.python }} --all-extras
           pytest tests/unit tests/terminal tests/conformance -q -n logical
 
+  # Tests that take long and do not depend on the version of Python, so they run once. The
+  # runner has Google Chrome, which the browser tests open.
+  random-and-browser-tests:
+    name: Random actions, random text and a real browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Run the random tests and the browser tests
+        # Two runs, because a browser test keeps an event loop open in its process
+        run: |
+          uv run --all-extras pytest tests/random -q -n logical
+          uv run --all-extras pytest tests/browser -q -n logical
+
   # The strict build fails on a broken link or anchor. Material prints a notice about
   # MkDocs 2.0 that strict mode counts as a warning; the variables turn that notice off.
   docs-build:

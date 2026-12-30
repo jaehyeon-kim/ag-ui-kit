@@ -184,6 +184,7 @@ nav:
           - widgets/layout/index.md
           - Divider: widgets/layout/divider.md
           - Columns: widgets/layout/columns.md
+          - Carousel: widgets/layout/carousel.md
           - Tabs: widgets/layout/tabs.md
           - Collapsible: widgets/layout/collapsible.md
       - Forms:
@@ -211,11 +212,9 @@ nav:
           - Map: widgets/media/map.md
   - Examples:
       - examples/index.md
-      - Shop Assistant: examples/shop-assistant.md
-      - Simulation Agent: examples/simulation-agent.md
-      - Local Services Agent: examples/local-services-agent.md
-      - Shop Operations: examples/shop-operations.md
       - Support Desk: examples/support-desk.md
+      - Warehouse Operations: examples/warehouse-operations.md
+      - Delivery Dispatch: examples/delivery-dispatch.md
   - AI Assistants:
       - ai/index.md
       - Plugin: ai/plugin.md

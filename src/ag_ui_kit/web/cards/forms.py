@@ -110,7 +110,7 @@ def _draw_menu(widget: models.Select, drawing: Drawing) -> None:
     change: Callable[[Any], Any] = drawing.sender(widget, first, menu.set_value)
 
 
-def _draw_options(widget: models.Select, drawing: Drawing) -> None:
+def _draw_options(widget: models.Select, drawing: Drawing) -> None:  # noqa: C901
     """Draw every option in sight, with a box above that searches them."""
     first = drawing.before.value_of(widget)
     chosen = set(first if isinstance(first, list) else [first]) - {None}

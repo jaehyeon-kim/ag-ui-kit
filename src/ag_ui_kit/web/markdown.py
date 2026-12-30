@@ -75,8 +75,13 @@ _DOLLAR = "\ue000"
 # that many
 _LONG_TICKS = re.compile(r"`{50,}")
 _LONG_SIGNS = re.compile(r"([#*_])\1{1000}")
-# A line that starts more than 20 levels deep in quotes, or 80 spaces to the right in a list
-_LEVELS = re.compile(r"(?:[ \t]*>){21}|[ \t]{80,}(?:[-*+]|\d+\.)[ \t]")
+# A line that starts more than 20 levels deep in quotes and lists, or 80 spaces to the right
+# in a list
+_LEVELS = re.compile(
+    r"(?:[ \t]*(?:>|(?:[-*+]|\d+\.)(?=[ \t]))){21}|[ \t]{80,}(?:[-*+]|\d+\.)[ \t]"
+)
+# A line such as "- - -" is a rule across the page, however long it is
+_RULE = re.compile(r"[ \t]*([-*])(?:[ \t]*\1)*[ \t]*")
 _MOST_COLOURED = 100_000
 """How many characters of code get colours."""
 _SIGNS = re.compile(r"[\\_*\[\]]")
@@ -151,7 +156,7 @@ def _is_heavy(text: str) -> bool:
         or any(
             line.count("|") > 1000
             or line.count("<") > 1000
-            or _LEVELS.match(line) is not None
+            or (_LEVELS.match(line) and not _RULE.fullmatch(line))
             for line in text.split("\n")
         )
     )

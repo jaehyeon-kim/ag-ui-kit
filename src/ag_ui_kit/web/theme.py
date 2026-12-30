@@ -238,7 +238,16 @@ def chart_theme() -> dict[str, Any]:
     # ECharts cannot lighten a CSS variable, and would hide the part below the pointer
     still = {"emphasis": {"disabled": True}}
     return {
-        "color": ["var(--agk-accent)", "#0d9488", "#c2740c", "#8b5cf6", "#db2777"],
+        "color": [
+            "var(--agk-accent)",
+            "#0d9488",
+            "#c2740c",
+            "#8b5cf6",
+            "#db2777",
+            "#6b8e23",
+            "#64748b",
+            "#a8693d",
+        ],
         "textStyle": text,
         "title": {
             "left": 0,

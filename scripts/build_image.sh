@@ -21,11 +21,8 @@ else
 fi
 uv export --quiet --directory "$root" --frozen --no-dev --extra web --group image \
   --no-emit-project --no-hashes --output-file "$context/requirements.txt" > /dev/null
-mkdir -p "$context/shop/examples/shop_assistant"
-cp "$root"/examples/{__init__,models}.py "$context/shop/examples/"
-cp "$root"/examples/shop_assistant/{__init__,agent,scripted}.py \
-  "$context/shop/examples/shop_assistant/"
-cp "$root/docker/serve_shop.py" "$context/shop/"
+mkdir -p "$context/shop"
+cp "$root"/docker/{shop_agent,serve_shop}.py "$context/shop/"
 cp "$root"/docker/{healthcheck.py,shop-assistant,LICENSES.md} "$context/"
 docker build ${PLATFORM:+--platform "$PLATFORM"} --file "$root/docker/Dockerfile" \
   --tag "$tag" "$context"

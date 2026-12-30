@@ -140,7 +140,12 @@ def _command_lines() -> Iterator[str]:
     from ag_ui_kit.cli import app
 
     root: Any = get_command(app)
-    for name, command in [("", root), *root.commands.items()]:
+    found = [("", root)]
+    for name, command in root.commands.items():
+        found.append((name, command))
+        for part, below in getattr(command, "commands", {}).items():
+            found.append((f"{name} {part}", below))
+    for name, command in found:
         path = f"ag-ui-kit {name}".strip()
         yield path
         for parameter in command.params:

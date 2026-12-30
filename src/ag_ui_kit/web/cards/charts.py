@@ -26,7 +26,7 @@ _COLORS = {
     "muted": "var(--agk-muted)",
     "info": "var(--agk-accent)",
     "success": "var(--agk-success)",
-    "warning": "var(--agk-warning)",
+    "warning": "var(--agk-warning-area)",
     "danger": "var(--agk-danger)",
 }
 """The colour of each meaning. A chart drawn as SVG follows the variables into dark mode."""

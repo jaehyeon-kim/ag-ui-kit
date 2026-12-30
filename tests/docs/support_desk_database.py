@@ -49,8 +49,8 @@ class Connection:
         Returns:
             sqlite3.Cursor: The rows, each as a dictionary.
         """
-        if query.startswith("CREATE SCHEMA"):
-            query = "SELECT 1"
+        if query.startswith(("SELECT pg_advisory", "SELECT to_regclass")):
+            query = "SELECT 1 AS orders"
         query = query.replace(" FOR UPDATE", "").replace("%s", "?")
         return self.connection.execute(query, values)
 
@@ -82,7 +82,7 @@ def filled(file: Path) -> Any:
         file (Path): The new file.
 
     Returns:
-        Any: What takes the place of `examples.support_desk.database._opened`.
+        Any: What takes the place of `_opened` in `database.py` of the example.
     """
 
     @contextmanager

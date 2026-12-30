@@ -48,7 +48,7 @@ def question(order_id):
             "variant": "h2",
             "text": "How to pay back?",
         },
-        {"id": "text", "component": "Text", "text": f"Order {order_id} cost 48 €."},
+        {"id": "text", "component": "Text", "text": f"Order {order_id} cost $48."},
         {"id": "row", "component": "Row", "children": names},
         *[
             choice(

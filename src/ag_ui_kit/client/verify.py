@@ -124,7 +124,7 @@ class Verifier:
         else:
             self._check_owner(event)
 
-    def _check_run(self, event: BaseEvent) -> None:
+    def _check_run(self, event: BaseEvent) -> None:  # noqa: C901
         """Check the event against the start and the end of the run."""
         name = event.type.value
         starts = isinstance(event, RunStartedEvent)

@@ -202,9 +202,10 @@ def test_no_picture_is_left_over():
         f"{s}-{e.name}-{m}" for s, f in FILES.items() for e in f.examples for m in MODES
     }
     pictures = {path.stem for path in (DOCS / "assets" / "widgets").glob("*.png")}
-    # The parcels stand in the examples of the images
+    # The parcels stand in the examples of the images, and the clothes in the carousel
     parcels = {"parcel-front", "parcel-top", "parcel-label"}
-    assert pictures == names | parcels
+    clothes = {"shirt", "jacket", "scarf", "bag"}
+    assert pictures == names | parcels | clothes
 
 
 def test_each_widget_has_a_page_with_all_its_parts():

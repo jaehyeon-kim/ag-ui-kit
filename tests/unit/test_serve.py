@@ -366,6 +366,19 @@ async def test_nothing_is_sent_without_the_login() -> None:
         assert (health.status_code, health.json()) == (200, {"status": "ok"})
 
 
+@pytest.mark.parametrize("mode", ["light", "dark"])
+async def test_the_login_page_keeps_the_mode_of_the_chat(mode: str) -> None:
+    async with _browser(_gate()) as browser:
+        browser.headers["accept"] = "text/html"
+        assert "<html data-mode" not in (await browser.get("/")).text
+        browser.cookies.set("agk-mode", mode)
+        assert f'<html data-mode="{mode}"' in (await browser.get("/")).text
+        browser.cookies.clear()
+        # Anything else that stands in the cookie never reaches the page
+        browser.cookies.set("agk-mode", "x><b>")
+        assert "<html data-mode" not in (await browser.get("/")).text
+
+
 async def test_the_right_password_opens_the_chat() -> None:
     """The cookie is no use to a script, and holds for one port only."""
     async with _browser(_gate()) as browser:
@@ -778,6 +791,21 @@ async def test_a_chat_without_a_login_has_no_log_out(
             ]
         assert not [name for name in names if "Log out" in name]
         assert (await user.http_client.get("/health")).json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize(("mode", "count"), [("system", 1), ("dark", 0)])
+async def test_a_chosen_mode_leaves_no_button_to_change_it(
+    mode: str, count: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _chat(tmp_path, monkeypatch, MODE=mode) as user:
+        await user.open("/")
+        await user.should_see("How can I help?")
+        with user:
+            names = [
+                button.props.get("aria-label")
+                for button in ElementFilter(kind=ui.button)
+            ]
+        assert names.count("Light or dark") == count
 
 
 async def test_no_page_shows_a_header(

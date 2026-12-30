@@ -1,9 +1,8 @@
 name: Pipeline
 
-# A push to main runs the tests of the package and the strict docs build, and deploys the
-# docs when they pass. A pull request merges only when it is up to date with main and every
-# check of checks.yml passed, so the other checks would see the same code again. The README
-# badge shows this workflow.
+# A push to main builds the docs in strict mode, and deploys them when the build passes. A
+# pull request merges only when it is up to date with main and every check of checks.yml
+# passed, so the tests would see the same code again. The README badge shows this workflow.
 on:
   push:
     branches: [main]
@@ -19,24 +18,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
-  # The version of Python is the one in .python-version. The pull request ran them all.
-  unit-tests:
-    name: Unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.2
-        with:
-          enable-cache: true
-
-      - name: Run the tests of the package
-        run: >-
-          uv run --all-extras
-          pytest tests/unit tests/terminal tests/conformance -q -n logical
-
   # As in checks.yml, the variables turn off a notice that strict mode counts as a warning
   docs-build:
     name: Docs site builds with no broken link
@@ -58,7 +39,7 @@ jobs:
 
   docs:
     name: Deploy the docs
-    needs: [unit-tests, docs-build]
+    needs: docs-build
     permissions:
       contents: write
     # One deploy pushes to gh-pages at a time

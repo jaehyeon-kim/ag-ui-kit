@@ -21,13 +21,13 @@ The route is at `/`, so the interface opens `http://127.0.0.1:8000/`. An existin
 
 The interface draws a card from the state, and the card changes when the state does. The state is a Pydantic model that the agent has as `StateDeps`:
 
-<!-- code: examples/shop_assistant/agent.py:state -->
+<!-- code: docker/shop_agent.py:state -->
 
 A tool changes the state and returns a `ToolReturn` whose metadata holds a snapshot. The adapter sends the snapshot to the interface:
 
-<!-- code: examples/shop_assistant/agent.py:list-orders -->
+<!-- code: docker/shop_agent.py:list-orders -->
 
-<!-- code: examples/shop_assistant/agent.py:snapshot -->
+<!-- code: docker/shop_agent.py:snapshot -->
 
 The names come from `from ag_ui.core import StateSnapshotEvent`, `from pydantic_ai import RunContext, ToolReturn` and `from pydantic_ai.ui import StateDeps`. The card for it is registered with `@cards.state("/orders")`.
 
@@ -35,42 +35,42 @@ The names come from `from ag_ui.core import StateSnapshotEvent`, `from pydantic_
 
 The agent needs `DeferredToolRequests` in its `output_type`, so that a run can end with a question:
 
-<!-- code: examples/shop_assistant/agent.py:agent -->
+<!-- code: docker/shop_agent.py:agent -->
 
-`example_model(answer)` stands for the user's model. The tool that waits has `requires_approval=True`:
+The first argument is the user's model, as a name with its provider. A model of Ollama also needs the variable `OLLAMA_BASE_URL`. The tool that waits has `requires_approval=True`:
 
-<!-- code: examples/shop_assistant/agent.py:cancel-order -->
+<!-- code: docker/shop_agent.py:cancel-order -->
 
-The endpoint keeps the conversation on its side, with `from pydantic_ai.conversation_store import InMemoryConversationStore`:
+The endpoint keeps the conversation on its side, with `from pydantic_ai.conversation_store import InMemoryConversationStore`. With a store, the request limit of a run counts the whole conversation, so set one above the default of 50:
 
-<!-- code: examples/shop_assistant/agent.py:endpoint -->
+<!-- code: docker/shop_agent.py:endpoint -->
 
 After Deny, the tool does not run, and the model learns that the call was denied.
 
 ## Tools of an MCP Server
 
-`MCPToolset` starts a server as a process on the first call. `.filtered()` leaves tools out, and `.approval_required()` asks the user before those that change something:
+`MCPToolset`, from `pydantic_ai.mcp`, takes the address of a server, a transport that starts one as a process, or a server object of the MCP SDK. `.filtered()` leaves tools out, and `.approval_required()` asks the user before those that change something:
 
-<!-- code: examples/local_services_agent/agent.py:toolset -->
+<!-- code: docs/snippets/approvals/mcp_tools.py:toolset -->
 
-The agent takes the result as `toolsets=[with_approval(odctl)]`, with `DeferredToolRequests` in its `output_type` and a conversation store in its endpoint, as above. `report_start` tells the chat how far a start has come. Leave `process_tool_call` out when no call needs that.
+The `FunctionModel` stands for the user's model. The endpoint needs a conversation store, as above. Leave `process_tool_call` out when the interface shows no state.
 
 ## Results of MCP Tools as State
 
-A `process_tool_call` function sees each result. This one adds the results to the state, so the cards change as the calls end:
+A `process_tool_call` function sees each result. This one puts the results into the state, so the cards change as the calls end:
 
-<!-- code: examples/simulation_agent/agent.py:record -->
+<!-- code: docs/snippets/approvals/mcp_tools.py:record -->
 
 ## Several Agents
 
 A tool of the coordinator runs the other agent, with the same `deps` and `usage`. `Shared` is the `StateDeps` of all agents. This function does it, and shows the work of the other agent under its name:
 
-<!-- code: examples/shop_operations/agent.py:show -->
+<!-- code: examples/warehouse_operations/agent.py:show -->
 
-The tool calls it:
+The tools of the coordinator call it:
 
-<!-- code: examples/shop_operations/agent.py:delegate -->
+<!-- code: examples/warehouse_operations/agent.py:coordinator -->
 
-An approval sits on a tool of the coordinator, and not on a tool of the other agent. The tool then calls the MCP server with exactly what the user approved:
+`language_model()` and the numbers belong to that example. A coordinator needs only the user's model, `deps_type` and instructions that say when to call each tool.
 
-<!-- code: examples/shop_operations/agent.py:approval -->
+An approval sits on a tool of the coordinator, and not on a tool of the other agent, because `delegate` runs the other agent to its end.

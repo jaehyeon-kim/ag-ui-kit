@@ -42,7 +42,7 @@ def register(app: typer.Typer) -> None:
     app.command("serve", rich_help_panel="Chat", epilog=_EPILOG)(_serve)
 
 
-def _serve(
+def _serve(  # noqa: C901
     agent: Annotated[
         str,
         typer.Argument(
@@ -215,13 +215,13 @@ def _serve(
             dark=web.Colors(**_read_colors("--dark-colors", dark_colors)),
             mode=cast(Literal["light", "dark", "system"], mode),
         )
-        brand = web.Brand(logo=logo, icon=logo)
+        brand = web.Brand() if logo is None else web.Brand(logo=logo, icon=logo)
         store = None
         if conversations is not None:
             store = ConversationStore(conversations, keep_days=keep_days)
         elif keep_days is not None:
             raise ValueError("--keep-days needs --conversations, which names the file")
-        page = login.draw_page(title or "Chat", theme, logo)
+        page = login.draw_page(title or "Chat", theme, str(brand.logo))
         proxies = None if user_header is None else proxy_login.TrustedAddresses.take()
     except (ValueError, OSError, AgUiKitError) as error:
         refuse(str(error))

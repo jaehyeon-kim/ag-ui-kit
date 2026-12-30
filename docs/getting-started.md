@@ -163,12 +163,6 @@ ag-ui-kit ask http://127.0.0.1:8000 "Which orders are late?"
 
 ## Code on These Pages
 
-Every code block with a title is a file of the repository, under [`docs/snippets`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/docs/snippets) or [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples). A name after a colon is a section of that file. To run the files, clone the repository and install its environment:
-
-```bash
-git clone https://github.com/jaehyeon-kim/ag-ui-kit
-cd ag-ui-kit
-uv sync --all-extras
-```
+Every code block with a title is a file of the repository, under [`docs/snippets`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/docs/snippets), [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples) or [`docker`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/docker). A name after a colon is a section of that file. `ag-ui-kit examples get` downloads a complete example, as [Run an Example](examples/index.md#run-an-example) shows.
 
 [How It Works](how-it-works.md) explains what happens between a message and its answer. [Cards and Widgets](guides/cards-and-widgets.md) shows a tool's result as a table.

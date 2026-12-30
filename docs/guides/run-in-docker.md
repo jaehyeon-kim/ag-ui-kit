@@ -31,6 +31,9 @@ services:
     environment:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -38,18 +41,24 @@ volumes:
   chats:
 ```
 
-The example agent needs a language model that can call tools:
+The example agent needs a language model that can call tools. A file `.env` beside `compose.yaml` names the provider and the model. With [Ollama](https://ollama.com/) on the host, after `ollama pull qwen3.5:4b`:
+
+```bash
+LLM_MODEL=ollama:qwen3.5:4b
+```
+
+With a model in the cloud, the file also holds the key of the provider:
+
+```bash
+LLM_MODEL=anthropic:claude-sonnet-5-6
+ANTHROPIC_API_KEY='the key'
+```
 
 | Variable | Default | What it is |
 |---|---|---|
-| `LLM_MODEL` | none | the name of the model. Without it, the agent answers which setting is missing |
-| `LLM_BASE_URL` | [Ollama](https://ollama.com/) on the host | a server with the API of OpenAI |
-
-Write the name of a model that Ollama has into a file `.env` beside `compose.yaml`:
-
-```bash
-LLM_MODEL=qwen3:4b
-```
+| `LLM_MODEL` | none | the provider and the model, such as `openai:gpt-5.6-sol`. Without it, the agent answers which setting is missing |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY` | none | the key of `openai:`, `anthropic:` or `google:` |
+| `LLM_BASE_URL` | Ollama on the host | the address for `ollama:`, also of another server with the same API |
 
 Then start both containers, and open `http://127.0.0.1:8080`:
 
@@ -285,7 +294,7 @@ The image starts [`ag-ui-kit serve`](../cli.md). Each of its options has a varia
 | `AG_UI_KIT_LOGO` | file or web address of a picture before the title | none |
 | `AG_UI_KIT_COLORS` | colours by role, such as `primary=#0f766e,quiet=#eef6f5` | those of ag-ui-kit |
 | `AG_UI_KIT_DARK_COLORS` | the same for the dark mode | those of ag-ui-kit |
-| `AG_UI_KIT_MODE` | `light`, `dark`, or `system` for that of the browser | `system` |
+| `AG_UI_KIT_MODE` | `light`, `dark`, or `system` for that of the browser with a button to change it | `system` |
 | `AG_UI_KIT_USER` | name for one login | `user` |
 | `AG_UI_KIT_PASSWORD` | password for one login | none |
 | `AG_UI_KIT_USERS` | file with several logins | none |

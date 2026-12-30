@@ -266,7 +266,7 @@ def _choices(field: dict[str, Any], labels: Labels) -> dict[str, Any]:
     return {}
 
 
-def _form_payload(
+def _form_payload(  # noqa: C901
     schema: dict[str, Any], values: dict[str, Any], labels: Labels
 ) -> Any:
     """Turn the texts of a form into the values its schema asks for."""

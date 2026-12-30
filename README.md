@@ -6,23 +6,35 @@
 
 ag-ui-kit is a Python client for [AG-UI](https://docs.ag-ui.com/), the open protocol between an agent and its interface. Pydantic AI, LangGraph, CrewAI, Google ADK, Strands and the OpenAI Agents SDK can serve an agent over it. The chat runs in a web page, with NiceGUI, or in a terminal, with Textual. It shows the results of tools as tables, charts and forms, and asks the user before a tool with an approval runs. It needs no JavaScript.
 
-![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/shop-assistant-web.gif)
+![The support chat of an online shop: the customer asks where the order is, cancels the second linen shirt and confirms it, and the page shows the order as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/support-desk-web.gif)
 
 ## Quick Start
 
-The chat above belongs to the Shop Assistant, an example agent that answers from a script. It needs no model and no key. With [uv](https://docs.astral.sh/uv/) installed, start the agent:
+The chat above belongs to the Support Desk, an example with a page, an agent and a database. It needs Docker, and [Ollama](https://ollama.com/) with the model `qwen3.5:4b`. Download it, start its services and the agent:
 
 ```bash
-git clone https://github.com/jaehyeon-kim/ag-ui-kit
-cd ag-ui-kit
-uv run --all-extras python -m examples.shop_assistant.agent
+python -m venv .venv
+source .venv/bin/activate
+pip install ag-ui-kit
+ag-ui-kit examples get support-desk
+cd support-desk
+pip install -r requirements.txt
+odctl init
+odctl up desflow-lite
+desflow remote sim push shop.yaml --name support-desk
+desflow remote run start support-desk --wait
+python agent.py
 ```
 
-Open its chat in a second terminal, in the same folder, and send "Which orders are late? Cancel order 1042.":
+Open its page in a second terminal, and send "Where is my order?":
 
 ```bash
-uv run --all-extras python -m examples.shop_assistant.web
+source .venv/bin/activate
+cd support-desk
+python web.py
 ```
+
+`LLM_MODEL` names another model, such as `anthropic:claude-sonnet-5-6` with `ANTHROPIC_API_KEY`. [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/) has two more applications, for a warehouse and for a delivery service. For an agent without a model and a database, follow [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/).
 
 ## Installation
 
@@ -62,43 +74,48 @@ web.run(
 
 ## Show Results as Cards
 
-A card function takes the result of a tool or a part of the shared state, and returns a card, which is a list of widgets. The numbers come from the tool, and not from text that a model wrote. This function draws the table of the Shop Assistant, and runs again when the agent changes an order:
+A card function takes the result of a tool or a part of the shared state, and returns a card, which is a list of widgets. The numbers come from the tool, and not from text that a model wrote. This function draws the orders of the Support Desk:
 
-```python title="examples/shop_assistant/cards.py:orders"
-@cards.state("/orders")
-def orders(rows: list[dict[str, Any]]) -> Card:
+```python title="examples/support_desk/cards.py:orders"
+@cards.tool("my_orders")
+def my_orders(orders: list[dict[str, Any]]) -> Card:
     """
-    Show the orders of the agent's state as a table.
+    Show the orders that have not arrived.
 
     Args:
-        rows (list[dict[str, Any]]): The orders.
+        orders (list[dict[str, Any]]): The result of `my_orders`.
 
     Returns:
-        Card: A header and the table.
+        Card: The table, or a line that says that everything has arrived.
     """
-    late = sum(row["status"] == "late" for row in rows)
-    columns = {
-        "id": "Order",
-        "customer": "Customer",
-        "item": "Item",
-        "days_late": "Days late",
-        "status": "Status",
-    }
+    if not orders:
+        return Card(widgets=[Text(text="All your orders have arrived.")])
+    rows = [order | {"status": status_of(order)} for order in orders]
+    columns = {"item": "Item", "ordered": "Ordered", "status": "Status"}
     return Card(
         widgets=[
-            Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(
-                rows,
-                columns=columns,
-                badges={"late": "warning", "cancelled": "muted"},
-            ),
+            Header(text="On the way to you"),
+            Table.from_records(rows, columns=columns, badges=_BADGES),
         ]
     )
+
+
+def status_of(order: dict[str, Any]) -> str:
+    """
+    Say how far an order is, in one word where the customer has to wait.
+
+    Args:
+        order (dict[str, Any]): The order.
+
+    Returns:
+        str: The status, or `late`.
+    """
+    return "late" if order["is_late"] else str(order["status"])
 ```
 
 The same function draws the table in a terminal:
 
-![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/shop-assistant-terminal.gif)
+![The same chat in a terminal: a table shows two linen shirts, and the customer confirms that the second one is cancelled](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/support-desk-terminal.gif)
 
 [Widgets](https://jaehyeon.me/ag-ui-kit/latest/widgets/) shows every widget with its pictures and code: tables, charts, figures, progress, timelines, forms, tabs, pictures, maps and others. [Chat Components](https://jaehyeon.me/ag-ui-kit/latest/chat-components/) shows the parts of the chat around a card. A function can also draw with [NiceGUI](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/#draw-a-component) or [Textual](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/#draw-a-textual-widget) in place of a card.
 
@@ -231,7 +248,7 @@ claude plugin install ag-ui-kit@ag-ui-kit
 - [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/): a small agent and its chat
 - [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/): runs, events, widgets, state and approvals
 - [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/): each part with its options and limits
-- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): five complete agents. Three of them use [desflow](https://jaehyeon.me/desflow/), to simulate a shop, and [odctl](https://jaehyeon.me/odctl/), to start services in Docker
+- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): three complete applications. [desflow](https://jaehyeon.me/desflow/) simulates their data, and [odctl](https://jaehyeon.me/odctl/) starts their services in Docker
 - [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/): a comparison with other ways to build the interface
 - [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/): the changes of each release
 

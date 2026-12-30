@@ -42,8 +42,9 @@ def test_every_widget_and_command_is_in_the_skill():
     for widget in WIDGETS:
         assert f"`{widget.__name__}`" in instructions
         assert f"\n## {widget.__name__}\n" in widgets
-    for command in app.registered_commands:
-        assert f"\n## ag-ui-kit {command.name}\n" in commands
+    names = [command.name for command in app.registered_commands]
+    for name in [*names, "examples list", "examples get"]:
+        assert f"\n## ag-ui-kit {name}\n" in commands
 
 
 def test_the_frontmatter_follows_the_specification():
@@ -83,7 +84,7 @@ def test_the_code_of_the_references_is_that_of_the_examples():
                 lines = [x for x in source.splitlines() if "--8<-- [" not in x]
                 assert code.strip("\n") in "\n".join(lines), path
                 copied += 1
-    assert copied == 13
+    assert copied == 12
 
 
 def test_the_python_code_of_the_instructions_compiles():
@@ -126,8 +127,8 @@ def test_the_cases_of_the_evaluation_are_complete():
 def test_a_missing_section_is_an_error():
     """A renamed part of an example cannot leave an empty block."""
     with pytest.raises(ValueError, match="has no section nothing"):
-        gen_skill.code("examples/shop_assistant/agent.py", "nothing")
-    path = REPO / "examples" / "shop_assistant" / "agent.py"
+        gen_skill.code("docker/shop_agent.py", "nothing")
+    path = REPO / "docker" / "shop_agent.py"
     assert section(path, "agent") in gen_skill.code(
         str(path.relative_to(REPO)), "agent"
     )

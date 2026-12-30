@@ -7,7 +7,7 @@ from ag_ui_kit import A2UI, ScriptedAgent
 from ag_ui_kit.client.scripted import call_tool, say
 
 SHOP = "https://shop.example.com/a2ui/v1"
-PRICES = {"scarf": "48 €"}
+PRICES = {"scarf": "$48"}
 
 
 def call(name):

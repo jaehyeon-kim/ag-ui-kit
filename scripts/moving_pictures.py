@@ -6,7 +6,7 @@ Each name, such as `approval-web`, becomes `docs/assets/moving/<name>.gif`, with
 last frame beside it as `<name>.png`. `terminal-own-style` and the names in `STILLS` are
 still pictures, in `docs/assets/images`. Without a name, every picture is recorded. The
 answers come from scripts, so no language model and no Docker is needed. Every picture
-needs Google Chrome, and the simulation needs `desflow` on the PATH.
+needs Google Chrome.
 
 The images are committed, so the docs build does not need this script.
 """
@@ -200,6 +200,12 @@ class WebScene:
     before: str = "1"
     """JavaScript that prepares the page."""
     dark: bool = False
+    path: str = ""
+    """The page to open, when it is not the first one."""
+    pause: float = 1.3
+    """The seconds to read an answer before the next step."""
+    scale: int = SCALE
+    """The pixels of the picture for each pixel of the page, 1 for a wide page."""
 
 
 _ANSWER = """Three orders are late:
@@ -405,84 +411,217 @@ def _snippet(topic: str, name: str, *options: str) -> Callable[[], Any]:
     return chat
 
 
-def _example(
-    name: str, title: str, channel: str = "web"
-) -> Callable[[], tuple[Any, dict[str, Any]]]:
-    """Serve the agent of an example, and take the options of one of its channels."""
-
-    def chat() -> tuple[Any, dict[str, Any]]:
-        import importlib
-        import runpy
-
-        from examples import models
-
-        module = importlib.import_module(f"examples.{name}.agent")
-        models._WORD_DELAY = 0.12
-        _stand_ins(module)
-        address = _serve_agent(module)
-        taken: dict[str, Any] = {}
-        kit: Any = importlib.import_module(f"ag_ui_kit.{channel}")
-        run, kit.run = kit.run, lambda _, **options: taken.update(options)
-        runpy.run_module(f"examples.{name}.{channel}", run_name="__main__")
-        kit.run = run
-        assert taken["title"] == title
-        return address, taken
-
-    return chat
-
-
 def _support_desk() -> tuple[Any, dict[str, Any]]:
     """Serve the Support Desk without PostgreSQL and a model, as its tests do."""
+    from docs_helpers import example_app
     from support_desk_database import filled
 
-    from examples import models
-    from examples.support_desk import agent, chat, database, model
-
+    desk = example_app("support_desk")
     folder = Path(tempfile.mkdtemp(prefix="desk-"))
-    database._opened = filled(folder / "desk.db")
-    database.prepare()
-    models._WORD_DELAY = 0.06
-    agent.MODELS["fast"] = model.build("scripted")
-    taken = {k: v for k, v in chat.options.items() if k != "conversations"}
-    return _serve_agent(agent), taken
+    desk.database._opened = filled(folder / "desk.db")
+    desk.database.prepare()
+    desk.scripted_model._WORD_DELAY = 0.06
+    return _serve_agent(desk.agent), desk.chat.options_for(desk.chat.USER)
 
 
-def _stand_ins(module: Any) -> None:
-    """Replace odctl and the Kafka sink, as the tests of the examples do."""
-    from fastmcp.client.transports import StdioTransport
-    from odctl_stand_in import Odctl
-    from pydantic_ai.mcp import MCPToolset
+def _support_desk_page() -> Any:
+    """Serve the page of the Support Desk, and log the customer in at `/enter`."""
+    import runpy
 
-    if hasattr(module, "odctl"):
-        # Only the one with a watcher shows the start
-        stand_in = Odctl(seconds=0.7 if hasattr(module, "watcher") else 0)
-        module.odctl.client = MCPToolset(stand_in.server).client
-    if hasattr(module, "watcher"):
-        module.watcher.client = MCPToolset(stand_in.server).client
-        module.SECONDS_BETWEEN_LOOKS = 0.2
-    shop = Path(module.__file__).parent / "shop_kafka.yaml"
-    if shop.exists():
-        folder = Path(tempfile.mkdtemp(prefix="shop-"))
-        (folder / shop.name).write_text(shop.read_text().split("egress:")[0])
-        transport = StdioTransport(
-            "desflow", ["mcp", "--allow-changes"], cwd=str(folder)
-        )
-        module.desflow.client = MCPToolset(transport, init_timeout=60).client
-    elif hasattr(module, "desflow"):
-        # Shop Operations shows no card between the calls
-        module.desflow.process_tool_call = _slowly(module.desflow.process_tool_call)
+    from docs_helpers import app_folder, example_app
+    from fastapi.responses import RedirectResponse
+    from nicegui import app, ui
 
+    desk = example_app("support_desk")
+    desk.chat.AGENT, _ = _support_desk()
 
-def _slowly(call: Callable[..., Any]) -> Callable[..., Any]:
-    """Wait before each call of a tool, so that the card before it can be read."""
+    @ui.page("/enter")
+    def enter() -> RedirectResponse:
+        app.storage.user["name"] = desk.chat.USER
+        return RedirectResponse("/")
 
-    async def called(*args: Any) -> Any:
-        await asyncio.sleep(0 if "check" in args else 1)
-        return await call(*args)
-
-    return called
+    run: Any = ui.run
+    ui.run = lambda **options: run(**options | {"port": _PAGE_PORT})
+    folder = REPO / "examples" / "support_desk"
+    with app_folder(folder):
+        for name in ("database", "cards", "refund_form", "chat"):
+            sys.modules[name] = getattr(desk, name)
+        runpy.run_path(str(folder / "web.py"), run_name="__main__")
 
 
+def _delivery_dispatch() -> tuple[Any, dict[str, Any]]:
+    """Serve Delivery Dispatch without PostgreSQL and a model, as its tests do."""
+    from ag_ui.core import TextMessageContentEvent
+    from dispatch_database import filled
+    from docs_helpers import example_app
+
+    day = example_app("delivery_dispatch")
+    folder = Path(tempfile.mkdtemp(prefix="dispatch-"))
+    day.database._opened = filled(folder / "dispatch.db")
+    day.database.prepare()
+    day.scripted_model._WORD_DELAY = 0.06
+    whole = day.agent.once
+
+    async def slowly(events: Any) -> AsyncIterator[Any]:
+        """Send a ready sentence word by word, as a model does."""
+        async for event in whole(events):
+            if not isinstance(event, TextMessageContentEvent):
+                yield event
+                continue
+            for word in re.findall(r"\S+\s*|\s+", event.delta):
+                yield event.model_copy(update={"delta": word})
+                await asyncio.sleep(0.06)
+
+    day.agent.once = slowly
+    day.cards.AGENT = _serve_agent(day.agent)
+    return day.cards.AGENT, day.chat.options
+
+
+def _delivery_dispatch_page() -> Any:
+    """Serve the page of the dispatcher, with its map from OpenStreetMap."""
+    import runpy
+
+    from docs_helpers import app_folder, example_app
+    from nicegui import ui
+
+    day = example_app("delivery_dispatch")
+    _delivery_dispatch()
+    run: Any = ui.run
+    ui.run = lambda **options: run(**options | {"port": _PAGE_PORT})
+    # The page asks the database more often, so that the end shows the new routes
+    changed: Any = ui
+    timer = changed.timer
+    changed.timer = lambda seconds, work, **more: timer(min(seconds, 0.3), work, **more)
+    folder = REPO / "examples" / "delivery_dispatch"
+    with app_folder(folder):
+        for name in ("database", "routes", "cards", "chat"):
+            sys.modules[name] = getattr(day, name)
+        runpy.run_path(str(folder / "web.py"), run_name="__main__")
+
+
+_THIRD = "Orders wait too long. Would a third packer help?"
+_SAYS = {
+    _THIRD: (
+        "Yes. With 3 packers, an order waits 2.4 minutes instead of 12.6.",
+        ("2.4", "12.6"),
+    ),
+    "And a fourth?": (
+        "No, that hardly changes the wait: 2.1 minutes instead of 2.4.",
+        ("2.1", "2.4"),
+    ),
+    "When is it busiest?": (
+        (
+            "Most orders come in the hour from 15:00. "
+            "The longest wait is in the hour from 17:00."
+        ),
+        ("15:00", "17:00"),
+    ),
+}
+"""Short answers of the warehouse, each with the figures of the day that it must hold."""
+
+
+def _warehouse(delay: float) -> tuple[Any, str]:
+    """
+    Serve the agent of Warehouse Operations without a desflow server and a model.
+
+    Args:
+        delay (float): The seconds between two words of an answer.
+
+    Returns:
+        tuple[Any, str]: The example, and the address of its agent.
+    """
+    from docs_helpers import example_app
+    from warehouse_database import Warehouse, _graph, _simulated
+
+    example = example_app("warehouse_operations")
+    folder = Path(tempfile.mkdtemp(prefix="warehouse-"))
+    house = Warehouse(folder / "warehouse.db")
+    example.database._opened, example.simulation._server = house.opened, house.client
+    for packers in (2, 3, 4):
+        _simulated(packers, 30)  # so that the picture does not wait for the days
+    _graph()
+    script = example.scripted_model
+    script._WORD_DELAY = delay
+
+    def short(turn: Any) -> Any:
+        found = example.scripted.coordinator(turn)
+        if not isinstance(found, str) or turn.question not in _SAYS:
+            return found
+        words, figures = _SAYS[turn.question]
+        assert all(figure in found for figure in figures), found
+        return words
+
+    example.agent.agent.model = script.scripted_model(short)
+    return example, _serve_agent(example.agent)
+
+
+def _warehouse_operations() -> tuple[Any, dict[str, Any]]:
+    """Serve the chat of the terminal of Warehouse Operations."""
+    example, address = _warehouse(0.14)
+    example.cards.show_answers()
+    return address, {
+        "title": "Warehouse Operations",
+        "cards": example.cards.cards,
+        "actions": example.cards.actions,
+        "labels": example.cards.labels,
+        "suggestions": [_THIRD],
+    }
+
+
+def _warehouse_operations_page() -> Any:
+    """Serve the page of the manager."""
+    import runpy
+
+    from docs_helpers import app_folder
+    from nicegui import ui
+
+    example, address = _warehouse(0.06)
+    changed: Any = ui
+    run = changed.run
+
+    def with_agent(**options: Any) -> None:
+        sys._getframe(1).f_globals["AGENT"] = address
+        run(**options | {"port": _PAGE_PORT})
+
+    changed.run = with_agent
+    folder = REPO / "examples" / "warehouse_operations"
+    with app_folder(folder):
+        for name in ("database", "simulation", "cards"):
+            sys.modules[name] = getattr(example, name)
+        runpy.run_path(str(folder / "web.py"), run_name="__main__")
+
+
+# The day with its charts is below the form, and the other views start at the top
+_WAREHOUSE_SCROLL = """setInterval(() => {
+    const place = document.querySelector(".overflow-auto");
+    const hasForm = [...place.querySelectorAll("button")].some((button) =>
+        button.innerText.trim() === "Simulate the day" &&
+        button.getClientRects().length);
+    place.scrollTop = hasForm ? 372 : 0;
+}, 50)"""
+# Paler streets, so that a change of the map fits into the size of a picture, and the
+# length of a voice message before somebody plays it
+_DISPATCH: dict[str, Any] = {
+    "width": 1100,
+    "scale": 1,
+    "pause": 1.0,
+    "before": """
+        document.head.insertAdjacentHTML('beforeend', `<style>.leaflet-tile-pane {
+            filter: grayscale(1) contrast(.16) brightness(1.65) !important
+        }</style>`);
+        new MutationObserver(() => document
+            .querySelectorAll('audio[preload=none]')
+            .forEach((player) => { player.preload = 'metadata'; player.load(); })
+        ).observe(document.body, {childList: true, subtree: true});
+        1
+    """,
+}
+# The page of the customer, with the support chat open in its corner
+_SHOP: dict[str, Any] = {
+    "width": 1000,
+    "path": "/enter",
+    "before": "document.querySelector('.agk-launcher').click(); 1",
+}
 WEB = {
     "getting-started": WebScene(_getting_started, ("Which orders are late?",), 400),
     "streaming": WebScene(_streaming, ("Which orders are late?",), 480),
@@ -528,6 +667,7 @@ WEB = {
         ),
         480,
         width=900,
+        pause=1.1,
     ),
     "background": WebScene(
         _background,
@@ -590,7 +730,7 @@ WEB = {
     "settings": WebScene(
         _guide("web-channel", "settings", 0.05),
         ("Settings: Fast", "Thorough", "Save", "Which orders are late?"),
-        480,
+        540,
     ),
     "usage": WebScene(
         _guide("web-channel", "usage", 0.05), ("Which orders are late?",), 420
@@ -615,64 +755,71 @@ WEB = {
     "shared-state-steps": WebScene(
         _guide("shared-state", "progress", 0.4), ("Send order 1042 again.",), 480
     ),
-    "shop-assistant": WebScene(
-        _example("shop_assistant", "Shop Assistant"),
-        ("Which orders are late? Cancel order 1042.", "Approve"),
-        740,
-    ),
-    "shop-return": WebScene(
-        _example("shop_assistant", "Shop Assistant"),
-        (
-            Typed("Return order 1039."),
-            "Damaged",
-            Filled("What happened?", "A cup is broken"),
-            "Book the return",
-        ),
-        680,
-    ),
-    "shop-operations": WebScene(
-        _example("shop_operations", "Shop Operations"),
-        ("Send an hour of orders", "Approve", "Simulation"),
-        900,
-    ),
     "support-desk": WebScene(
-        _support_desk,
+        _support_desk_page,
         (
-            "Which orders are late?",
-            Typed("Ana has waited too long. Refund order 1020."),
-            "Pay back",
-            "Approve",
+            "Where is my order?",
+            Typed(
+                "I ordered the shirt twice by mistake. Can I still cancel the second one?"
+            ),
+            "Yes, please",
+        ),
+        730,
+        pause=1.0,
+        **_SHOP,
+    ),
+    "support-desk-refund": WebScene(
+        _support_desk_page,
+        (
+            Dropped(REPO / "examples" / "support_desk" / "photos" / "wool-scarf.png"),
+            Typed("My scarf arrived with a hole in it."),
+            "Damaged",
+            "Keep it",
+            "I agree",
+            "Send",
         ),
         640,
+        pause=0.1,
+        **_SHOP,
     ),
-    "support-desk-photo": WebScene(
-        _support_desk,
+    "support-desk-swap": WebScene(
+        _support_desk_page,
         (
-            Dropped(REPO / "docs" / "snippets" / "attachments" / "parcel.png"),
-            Typed("The box arrived crushed. Keep this with order 1008."),
-            "Refund",
-            "Preview the message",
+            Typed("Can I swap my scarf for something else?"),
+            "Choose",
+            "Yes, please",
         ),
         640,
+        pause=1.0,
+        **_SHOP,
     ),
-    "support-desk-cancel": WebScene(
-        _support_desk,
+    "delivery-dispatch": WebScene(
+        _delivery_dispatch_page,
         (
-            Typed("Show the orders of Oskar Lind."),
-            Typed("He no longer wants the jacket. Cancel order 1019."),
-            "Approve",
+            Typed("Van 3 broke down. Who can take its stops?"),
+            "Move the stops",
+            "Yes, please",
         ),
         640,
+        **_DISPATCH,
     ),
-    "simulation-agent": WebScene(
-        _example("simulation_agent", "Simulation Agent"),
-        ("How long does an order wait",),
-        860,
+    "delivery-dispatch-media": WebScene(
+        _delivery_dispatch_page,
+        (
+            Typed("What did the driver say about the bakery stop?"),
+            Typed("How are the drivers doing this week?"),
+        ),
+        700,
+        **_DISPATCH,
     ),
-    "local-services-agent": WebScene(
-        _example("local_services_agent", "Local Services Agent"),
-        ("Is Kafka running?", "Approve"),
-        940,
+    "warehouse-operations": WebScene(
+        _warehouse_operations_page,
+        (_THIRD, Typed("And a fourth?"), "When is it busiest?"),
+        700,
+        width=1100,
+        before=_WAREHOUSE_SCROLL,
+        pause=1.0,
+        scale=1,
     ),
 }
 
@@ -693,11 +840,16 @@ def _shop_page() -> Any:
 
 def _from_settings() -> Any:
     """Serve what the Docker image serves, which is the command `ag-ui-kit serve`."""
-    import importlib
+    from docs_helpers import load
+    from scripted_model import scripted_model
 
     from ag_ui_kit.cli import app as command
 
-    address = _serve_agent(importlib.import_module("examples.shop_assistant.agent"))
+    module = load("shop_agent", REPO / "docker" / "shop_agent.py")
+    folder = REPO / "tests" / "docs" / "scripts"
+    script = load("script_of_shop", folder / "shop_agent.py")
+    module.agent.model = scripted_model(script.answer)
+    address = _serve_agent(module)
     options = ["--title", "Shop Assistant", "--conversations", "chats.db"]
     command(["serve", address, *options, "--port", str(_PAGE_PORT)])
 
@@ -726,6 +878,53 @@ def _own_style(is_plain: bool) -> Callable[[], tuple[Any, dict[str, Any]]]:
 
 
 _CANCEL = ("Cancel order 1042.",)
+
+
+def _one(
+    page: Callable[[], Any], message: str, height: int, **options: Any
+) -> WebScene:
+    """Send one message in the page of an example."""
+    return WebScene(page, (Typed(message),), height, **options)
+
+
+def _desk(message: str) -> WebScene:
+    """Send one message in the support chat, as wide as on a phone."""
+    return _one(_support_desk_page, message, 760, **_SHOP | {"width": 400})
+
+
+def _day(message: str) -> WebScene:
+    """Send one message in the page of the warehouse."""
+    return _one(
+        _warehouse_operations_page,
+        message,
+        760,
+        width=1100,
+        before=_WAREHOUSE_SCROLL,
+    )
+
+
+def _vans(message: str) -> WebScene:
+    """Send one message in the page of the dispatcher, and show a frame of a film."""
+    return _one(
+        _delivery_dispatch_page,
+        message,
+        760,
+        width=1100,
+        before="""
+            new MutationObserver(() => document
+                .querySelectorAll('video[preload=none]')
+                .forEach((film) => {
+                    film.preload = 'auto';
+                    film.src = (film.currentSrc || film.src).split('#')[0] + '#t=3';
+                    film.load();
+                })
+            ).observe(document.body, {childList: true, subtree: true});
+            1
+        """,
+        pause=2.0,
+    )
+
+
 # The parts of each still picture, from left to right and then down, in two columns
 STILLS = {
     "web-channel": {
@@ -742,6 +941,29 @@ STILLS = {
     "widget-catalog": {
         "widget-catalog": WebScene(_widget_catalog, ("How many packers",), 860)
     },
+    "support-desk-returns": {
+        "desk-returns": _desk("How do returns work?"),
+        "desk-voucher": _desk("I have a voucher."),
+    },
+    "support-desk-review": {
+        "desk-review": _desk("The scarves arrived, thank you!"),
+        "desk-spent": _desk("How much have I spent?"),
+    },
+    "warehouse-operations-overload": {
+        "day-overload": _day("One packer is ill tomorrow. What happens?")
+    },
+    "warehouse-operations-time": {"day-time": _day("Where does the time go?")},
+    "warehouse-operations-model": {"day-model": _day("How does the simulation work?")},
+    "warehouse-operations-form": {
+        "day-form": _day("Let me choose the numbers myself.")
+    },
+    "delivery-dispatch-late": {"vans-late": _vans("Which deliveries are late?")},
+    "delivery-dispatch-van": {"vans-one": _vans("Where is van 3?")},
+    "delivery-dispatch-booking": {
+        "vans-booking": _vans("Move the Miller delivery to tomorrow afternoon.")
+    },
+    "delivery-dispatch-film": {"vans-film": _vans("How do I unload at the clinic?")},
+    "delivery-dispatch-delays": {"vans-delays": _vans("Are we falling behind?")},
     "web-own-style": {
         "own-light": WebScene(_own_style(False), _CANCEL, 480, width=400),
         "own-dark": WebScene(_own_style(False), _CANCEL, 480, width=400, dark=True),
@@ -825,7 +1047,7 @@ _RESTS = """(() => {
       .filter((b) => b.getClientRects().length).map((b) => b.ariaLabel || b.innerText.trim());
     if (document.querySelector(".agk-mic[aria-busy=true]")) return false;
     // A question waits for the user, and the button Stop stays
-    return !names.includes("Stop") || ["Approve", "Cancel"].some((n) => names.includes(n));
+    return !names.includes("Stop") || ["Approve", "Cancel", "Yes, please"].some((n) => names.includes(n));
 })()"""
 
 
@@ -904,7 +1126,7 @@ class Browser:
 
 @asynccontextmanager
 async def browser(
-    width: int, height: int, *, dark: bool = False
+    width: int, height: int, *, dark: bool = False, scale: int = SCALE
 ) -> AsyncIterator[Browser]:
     """
     Start Chrome with a window of a size, and stop it at the end.
@@ -913,6 +1135,7 @@ async def browser(
         width (int): The width in pixels of the page.
         height (int): The height in pixels of the page.
         dark (bool): Whether the computer of the user is set to dark pages.
+        scale (int): The pixels of the picture for each pixel of the page.
 
     Yields:
         Browser: The browser, on an empty page.
@@ -932,7 +1155,7 @@ async def browser(
                 "--no-first-run",
                 "--hide-scrollbars",
                 # A frame in a process of its own does not follow the override below
-                f"--force-device-scale-factor={SCALE}",
+                f"--force-device-scale-factor={scale}",
                 f"--remote-debugging-port={_CHROME_PORT}",
                 f"--user-data-dir={profile}",
                 "about:blank",
@@ -951,7 +1174,7 @@ async def browser(
                     "Emulation.setDeviceMetricsOverride",
                     width=width,
                     height=height,
-                    deviceScaleFactor=SCALE,
+                    deviceScaleFactor=scale,
                     mobile=False,
                 )
                 mode = "dark" if dark else "light"
@@ -995,8 +1218,10 @@ async def _press(page: Browser, text: str) -> None:
 async def _type(page: Browser, text: str) -> None:
     """Type a text as a user does, and press Enter."""
     await page.run(_FOCUS)
-    for letter in text:
-        await page.call("Input.insertText", text=letter)
+    # A long text comes a few letters at a time
+    size = 1 + len(text) // 15
+    for start in range(0, len(text), size):
+        await page.call("Input.insertText", text=text[start : start + size])
         await asyncio.sleep(0.03)
     # Longer when there is a list to read
     await asyncio.sleep(1.4 if text == "/" else 0.4)
@@ -1065,8 +1290,10 @@ async def record_web(subject: str) -> list[Frame]:
     try:
         address = f"http://127.0.0.1:{_PAGE_PORT}"
         await _fetch(address)
-        async with browser(scene.width, scene.height, dark=scene.dark) as page:
-            await page.call("Page.navigate", url=address)
+        async with browser(
+            scene.width, scene.height, dark=scene.dark, scale=scene.scale
+        ) as page:
+            await page.call("Page.navigate", url=address + scene.path)
             await page.until(_STYLE)
             await page.run(scene.before)
             await asyncio.sleep(1)
@@ -1083,7 +1310,7 @@ async def record_web(subject: str) -> list[Frame]:
             is_done = True
             for step in scene.presses:
                 # The card of a box has been read before the step
-                pause = 0.4 if isinstance(step, Filled) else 1.3
+                pause = 0.4 if isinstance(step, Filled) else scene.pause
                 await asyncio.sleep(pause if is_done else 0)
                 if isinstance(step, Typed):
                     await _type(page, step.text)
@@ -1097,11 +1324,12 @@ async def record_web(subject: str) -> list[Frame]:
                     await _click(page, step)
                 else:
                     await _press(page, step)
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(min(0.5, scene.pause))
                 is_done = step != scene.during
                 if is_done:
                     await page.until(_RESTS)
-            await asyncio.sleep(0.7)
+            # A chart draws itself for a second, and a still picture needs its end
+            await asyncio.sleep(0.7 if subject in WEB else 2)
             ended.set()
             await watcher
             frames.append((await page.picture(), time.monotonic()))
@@ -1286,45 +1514,28 @@ TERMINAL = {
     "shared-state-steps": TerminalScene(
         _guide("shared-state", "progress", 0.4), ("Send order 1042 again.",), 20
     ),
-    "shop-assistant": TerminalScene(
-        _example("shop_assistant", "Shop Assistant", "terminal"),
-        ("Which orders are late? Cancel order 1042.", "Approve"),
-        36,
+    "warehouse-operations": TerminalScene(
+        _warehouse_operations, (_THIRD, Typed("And a fourth?")), 28
     ),
-    "shop-return": TerminalScene(
-        _example("shop_assistant", "Shop Assistant", "terminal"),
+    "delivery-dispatch": TerminalScene(
+        _delivery_dispatch,
         (
-            Typed("Return order 1039."),
-            "Damaged",
-            Filled("What happened?", "A cup is broken"),
-            "Book the return",
+            Typed("Van 3 broke down. Who can take its stops?"),
+            "Move the stops",
+            "Yes, please",
         ),
-        32,
-    ),
-    "shop-operations": TerminalScene(
-        _example("shop_operations", "Shop Operations", "terminal"),
-        ("Send an hour of orders", "Approve", "Simulation"),
-        53,
+        34,
     ),
     "support-desk": TerminalScene(
         _support_desk,
         (
-            "Which orders are late?",
-            Typed("Refund order 1020."),
-            "Pay back",
-            "Approve",
+            "Where is my order?",
+            Typed(
+                "I ordered the shirt twice by mistake. Can I still cancel the second one?"
+            ),
+            "Yes, please",
         ),
         34,
-    ),
-    "simulation-agent": TerminalScene(
-        _example("simulation_agent", "Simulation Agent", "terminal"),
-        ("How long does an order wait",),
-        36,
-    ),
-    "local-services-agent": TerminalScene(
-        _example("local_services_agent", "Local Services Agent", "terminal"),
-        ("Is Kafka running?", "Approve"),
-        44,
     ),
 }
 
@@ -1378,11 +1589,14 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
             return
         if isinstance(step, Typed):
             box = app.focused
-            for letter in step.text:
+            # A long text comes a few letters at a time
+            size = 1 + len(step.text) // 25
+            for start in range(0, len(step.text), size):
+                letters = step.text[start : start + size]
                 if isinstance(box, Input):
-                    box.insert_text_at_cursor(letter)
+                    box.insert_text_at_cursor(letters)
                 elif isinstance(box, TextArea):
-                    box.insert(letter)
+                    box.insert(letters)
                 await asyncio.sleep(0.05)
             await asyncio.sleep(1.4 if step.text == "/" else 0.5)
         else:
@@ -1516,6 +1730,8 @@ async def _still(name: str) -> None:
         sheet.paste(picture, ((width + gap) * column, (height + gap) * row))
     target = IMAGES / f"{name}.png"
     sheet.save(target, optimize=True)
+    if target.stat().st_size > MAX_BYTES:  # a street map has many shades
+        sheet.quantize(256, dither=Image.Dither.NONE).save(target, optimize=True)
     print(f"{target.name}: {target.stat().st_size:,} bytes")
 
 

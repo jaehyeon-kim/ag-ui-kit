@@ -61,7 +61,17 @@ def test_the_version_is_printed() -> None:
 
 @pytest.mark.parametrize(
     "command",
-    ["run", "serve", "ask", "export", "widgets", "validate", "check", "mcp"],
+    [
+        "run",
+        "serve",
+        "ask",
+        "export",
+        "widgets",
+        "validate",
+        "check",
+        "examples",
+        "mcp",
+    ],
 )
 def test_each_command_has_help_with_an_example(command: str) -> None:
     """The help ends with a line to copy."""
@@ -330,7 +340,7 @@ from ag_ui_kit.cli import app
 def run(*arguments):
     return CliRunner().invoke(app, list(arguments))
 for command in ("run", "serve", "ask", "export", "widgets", "validate", "check",
-    "mcp"):
+    "examples", "mcp"):
     assert run(command, "--help").exit_code == 0
 for arguments, extra in ((("run", "http://a/"), "terminal"),
     (("serve", "http://a/"), "web"),

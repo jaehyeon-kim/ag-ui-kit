@@ -9,6 +9,7 @@ from nicegui import ui
 
 from ag_ui_kit import models
 from ag_ui_kit.web.cards.base import Draw, Drawing, opened
+from ag_ui_kit.web.elements import icon_button
 
 
 def _draw_divider(widget: models.Divider, drawing: Drawing) -> None:
@@ -30,6 +31,41 @@ def _draw_columns(widget: models.Columns, drawing: Drawing) -> None:
         for place, widgets in widget.groups():
             with ui.column().classes("agk-column-widgets"):
                 drawing.draw(widgets, (*path, *place))
+
+
+# At either end, the row goes on from the other one
+_MOVE = """(event) => {
+    const row = event.target.closest(".agk-carousel").querySelector(".agk-slides");
+    const last = row.scrollWidth - row.clientWidth;
+    const step = STEP * (row.firstElementChild.offsetWidth + 12);
+    const isAtEnd = STEP > 0 ? row.scrollLeft >= last - 4 : row.scrollLeft <= 4;
+    row.scrollTo({left: isAtEnd ? (STEP > 0 ? 0 : last) : row.scrollLeft + step});
+}"""
+
+
+def _draw_carousel(widget: models.Carousel, drawing: Drawing) -> None:
+    """Draw small cards in a row that scrolls, with two buttons that move it."""
+    path, labels = drawing.path, drawing.labels
+    count = len(widget.slides)
+    with ui.element("div").classes(f"agk-carousel agk-carousel-{min(count, 4)}"):
+        with ui.element("ul").classes("agk-slides") as row:
+            # The row takes the keyboard, because its cards may have no button
+            row.props["role"] = "list"
+            row.props["tabindex"] = "0"
+            for place, widgets in widget.groups():
+                with (
+                    ui.element("li").classes("agk-slide"),
+                    ui.column().classes("agk-column-widgets"),
+                ):
+                    drawing.draw(widgets, (*path, *place))
+        with ui.element("div").classes("agk-slide-buttons"):
+            sides = (
+                ("sym_r_chevron_left", labels.earlier, "-1"),
+                ("sym_r_chevron_right", labels.further, "1"),
+            )
+            for icon, name, step in sides:
+                button = icon_button(icon, name)
+                button.on("click", js_handler=_MOVE.replace("STEP", step))
 
 
 def _draw_tabs(widget: models.Tabs, drawing: Drawing) -> None:
@@ -72,6 +108,7 @@ def _draw_collapsible(widget: models.Collapsible, drawing: Drawing) -> None:
 DRAW: dict[type[Any], Draw] = {
     models.Divider: _draw_divider,
     models.Columns: _draw_columns,
+    models.Carousel: _draw_carousel,
     models.Tabs: _draw_tabs,
     models.Collapsible: _draw_collapsible,
 }

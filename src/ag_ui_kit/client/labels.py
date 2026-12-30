@@ -276,6 +276,8 @@ class Labels:
     audio: str = "Sound"
     larger: str = "Show {name} larger"
     smaller: str = "Close the large picture"
+    earlier: str = "Show the ones before"
+    further: str = "Show the next ones"
     new_tab: str = "opens in a new tab"
     rows_shown: str = "{first} to {last} of {count}"
     """Stands below a table with pages."""
@@ -383,6 +385,7 @@ class Labels:
     press_to_quit: str = "Press {key} to quit."
     """Answers Ctrl+C, which does not quit."""
     switch_theme: str = "Light or dark"
+    """The name of the button on the web too."""
     image: str = "Image"
     """Stands before the description of a picture, which a terminal cannot show."""
 

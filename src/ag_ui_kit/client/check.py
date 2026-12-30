@@ -74,7 +74,7 @@ class StreamCheck(BaseModel):
     )
 
 
-def check_stream(text: str) -> StreamCheck:
+def check_stream(text: str) -> StreamCheck:  # noqa: C901
     """Check the events of a stream, and go on after an error to find every one.
 
     Args:

@@ -15,7 +15,7 @@ An agent sends its state with two events of AG-UI:
 
 In Pydantic AI, the state is a model that the agent holds as `StateDeps`:
 
-```python title="examples/shop_assistant/agent.py:state"
+```python title="docker/shop_agent.py:state"
 class Order(BaseModel):
     """One order of the shop."""
 
@@ -34,20 +34,20 @@ class ShopState(BaseModel):
 
 A tool changes the state and returns a `ToolReturn`, whose `metadata` holds the event for the chat:
 
-```python title="examples/shop_assistant/agent.py:list-orders" hl_lines="7 8"
+```python title="docker/shop_agent.py:list-orders" hl_lines="7 8"
 @agent.tool
 def list_orders(
     ctx: RunContext[StateDeps[ShopState]], status: str | None = None
 ) -> ToolReturn[list[Order]]:
-    """List the orders, all of them or those with one status: late, packed, delivered or cancelled."""
+    """List all orders, or those with one status: late, packed or cancelled."""
     orders = [o for o in ORDERS.values() if status in (None, o.status)]
     ctx.deps.state.orders = orders
-    return ToolReturn(orders, metadata=[_snapshot(ctx)])
+    return ToolReturn(orders, metadata=[snapshot(ctx)])
 ```
 
-```python title="examples/shop_assistant/agent.py:snapshot"
-def _snapshot(ctx: RunContext[StateDeps[ShopState]]) -> StateSnapshotEvent:
-    """The event that sends the whole state to the interface."""
+```python title="docker/shop_agent.py:snapshot"
+def snapshot(ctx: RunContext[StateDeps[ShopState]]) -> StateSnapshotEvent:
+    """Return the event that sends the whole state to the interface."""
     return StateSnapshotEvent(snapshot=ctx.deps.state.model_dump())
 ```
 
@@ -213,7 +213,7 @@ At the end, every step is done:
   Order 1042 arrives on Friday.
 ```
 
-The status of a `Task` is `waiting`, `running`, `done`, `failed` or `skipped`, and its `text` gives the reason. The [Local Services Agent](../examples/local-services-agent.md#progress-of-a-start) shows the start of real services in this way, with an activity in place of the state.
+The status of a `Task` is `waiting`, `running`, `done`, `failed` or `skipped`, and its `text` gives the reason. [Warehouse Operations](../examples/warehouse-operations.md#progress-of-the-runs) shows the progress of simulations in this way, with an activity in place of the state.
 
 ---
 

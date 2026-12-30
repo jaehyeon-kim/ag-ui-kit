@@ -1,112 +1,95 @@
 """The cards of the Support Desk, which the web page and the terminal both use."""
 
 import base64
+from pathlib import Path
 from typing import Any, Literal
 
+import database
 from ag_ui_kit import (
     Actions,
     BarChart,
     Button,
     Card,
-    Columns,
+    Carousel,
     ComponentRegistry,
-    Fields,
+    Divider,
+    Gallery,
     Header,
     Image,
+    Markdown,
     Metric,
     Metrics,
-    Series,
+    PasswordInput,
+    Picture,
+    Rating,
+    Section,
     Table,
+    TagsInput,
+    Text,
+    Timeline,
+    TimelineEvent,
 )
-from examples.support_desk import database
 
 BadgeLook = Literal["muted", "info", "success", "warning", "danger"]
 cards = ComponentRegistry()
 _BADGES: dict[str, BadgeLook] = {
+    "being packed": "info",
+    "on its way": "info",
     "late": "warning",
-    "cancelled": "muted",
     "delivered": "success",
+    "cancelled": "muted",
 }
 
 
-# --8<-- [start:late]
-@cards.tool("late_orders")
-def late_orders(orders: list[dict[str, Any]]) -> Card:
+# --8<-- [start:orders]
+@cards.tool("my_orders")
+def my_orders(orders: list[dict[str, Any]]) -> Card:
     """
-    Show the late orders as figures, a chart and a table.
+    Show the orders that have not arrived.
 
     Args:
-        orders (list[dict[str, Any]]): The result of `late_orders`.
+        orders (list[dict[str, Any]]): The result of `my_orders`.
 
     Returns:
-        Card: The figures, the chart and the table.
+        Card: The table, or a line that says that everything has arrived.
     """
     if not orders:
-        return Card(widgets=[Header(text="No order is late")])
-    worth = sum(order["price"] for order in orders)
+        return Card(widgets=[Text(text="All your orders have arrived.")])
+    rows = [order | {"status": status_of(order)} for order in orders]
+    columns = {"item": "Item", "ordered": "Ordered", "status": "Status"}
     return Card(
         widgets=[
-            Header(text="Late orders"),
-            Metrics(
-                items=[
-                    Metric(label="Orders", value=len(orders)),
-                    Metric(label="Worth", value=f"{worth:.2f} €"),
-                ]
-            ),
-            BarChart(
-                title="Days since the order",
-                labels=[str(order["id"]) for order in orders],
-                series=[
-                    Series(name="Days", values=[o["days_since_order"] for o in orders])
-                ],
-                horizontal=True,
-            ),
-            _table(orders),
+            Header(text="On the way to you"),
+            Table.from_records(rows, columns=columns, badges=_BADGES),
         ]
     )
 
 
-def _table(orders: list[dict[str, Any]]) -> Table:
-    """Show orders as rows."""
-    rows = [order | {"price": f"{order['price']:.2f} €"} for order in orders]
-    columns = {
-        "id": "Order",
-        "customer": "Customer",
-        "item": "Item",
-        "price": "Price",
-        "status": "Status",
-    }
-    return Table.from_records(rows, columns=columns, badges=_BADGES)
-
-
-# --8<-- [end:late]
-
-
-@cards.tool("find_orders")
-def found_orders(orders: list[dict[str, Any]]) -> Card:
+def status_of(order: dict[str, Any]) -> str:
     """
-    Show the orders of a customer.
+    Say how far an order is, in one word where the customer has to wait.
 
     Args:
-        orders (list[dict[str, Any]]): The result of `find_orders`.
+        order (dict[str, Any]): The order.
 
     Returns:
-        Card: The table, or a line that says that there is none.
+        str: The status, or `late`.
     """
-    if not orders:
-        return Card(widgets=[Header(text="No customer with this name")])
-    names = dict.fromkeys(order["customer"] for order in orders)
-    return Card(widgets=[Header(text=", ".join(names)), _table(orders)])
+    return "late" if order["is_late"] else str(order["status"])
+
+
+# --8<-- [end:orders]
 
 
 # --8<-- [start:order]
 @cards.tool("get_order")
-@cards.tool("add_photo")
+@cards.tool("add_photos")
 @cards.tool("cancel_order")
 @cards.tool("refund_order")
+@cards.tool("swap_order")
 def order(details: dict[str, Any] | str) -> Card | None:
     """
-    Show an order with its photo, and buttons for what can be done with it.
+    Show the way of an order, with the customer's photos and what can still be done.
 
     Args:
         details (dict[str, Any] | str): The order, or why there is none.
@@ -114,74 +97,254 @@ def order(details: dict[str, Any] | str) -> Card | None:
     Returns:
         Card | None: The order.
     """
-    if isinstance(details, str):
+    if not isinstance(details, dict):
         return None
-    number, status = details["id"], details["status"]
-    fields = Fields.from_mapping(
-        {
-            "Customer": details["customer"],
-            "Email": details["email"],
-            "Price": f"{details['price']:.2f} €",
-            "Refunded": f"{details['refunded']:.2f} €",
-            "Status": status,
-        }
-    )
-    photo = _photo(number)
-    parts: list[Any] = (
-        [fields] if photo is None else [Columns(columns=[[fields], [photo]])]
-    )
-    buttons: list[Any] = []
-    if details["refunded"] < details["price"]:
-        value = f"Refund order {number}."
-        buttons.append(Button(id="refund", label="Refund", value=value))
-    if status not in ("delivered", "cancelled"):
-        value = f"Cancel order {number}."
-        buttons.append(Button(id="cancel", label="Cancel the order", value=value))
-    if buttons:
-        parts.append(Actions(items=buttons))
-    title = Header(text=f"Order {number}", subtitle=details["item"])
-    return Card(widgets=[title, *parts])
+    number = details["id"]
+    steps = [("ordered", "Ordered"), ("packed", "Sent"), ("delivered", "Delivered")]
+    events = [
+        TimelineEvent(time=details[step], title=title, style="success")
+        for step, title in steps
+        if details[step]
+    ]
+    if details["status"] == "cancelled":
+        events.append(TimelineEvent(time="Now", title="Cancelled", style="muted"))
+    if details["swapped_for"]:
+        text = f"A {details['swapped_for'].lower()} is on its way to you"
+        events.append(TimelineEvent(time="Now", title=text, style="info"))
+    if more := details["swap_costs"]:
+        text = f"You {'pay' if more > 0 else 'get back'} ${abs(more):.2f}"
+        events.append(TimelineEvent(time="Now", title=text, style="info"))
+    if details["refunded"]:
+        paid = f"${details['refunded']:.2f} is on its way to you"
+        events.append(TimelineEvent(time="Now", title=paid, style="info"))
+    parts: list[Any] = [
+        Header(text=details["item"], subtitle=f"Order {number}"),
+        Timeline(events=events),
+    ]
+    if photos := _photos(number):
+        parts.append(photos)
+    if not database.cancel_problem(details):
+        value = f"Please cancel order {number}."
+        parts.append(
+            Actions(items=[Button(id="cancel", label="Cancel the order", value=value)])
+        )
+    return Card(widgets=parts)
 
 
-def _photo(number: int) -> Image | None:
-    """Put the photo of the database into the card itself."""
-    if (found := database.read_photo(number)) is None:
-        return None
-    type_, data = found
-    return Image(
-        url=f"data:{type_};base64,{base64.b64encode(data).decode()}",
-        alt=f"What the customer of order {number} sent",
-        caption="Photo of the customer",
-    )
+def _photos(number: int) -> Image | Gallery | None:
+    """Put the photos of the database into the card itself."""
+    pictures = [
+        Picture(
+            url=f"data:{type_};base64,{base64.b64encode(data).decode()}",
+            alt=f"Your photo {place} of order {number}",
+        )
+        for place, (type_, data) in enumerate(database.read_photos(number), start=1)
+    ]
+    if len(pictures) > 1:
+        return Gallery(images=pictures)
+    return Image(url=pictures[0].url, alt=pictures[0].alt) if pictures else None
 
 
 # --8<-- [end:order]
 
 
 # --8<-- [start:approval]
-@cards.approval("refund_order")
 @cards.approval("cancel_order")
 def approve(arguments: dict[str, Any]) -> Card:
     """
-    Show what the database says of the order that a call would change.
+    Ask the customer before an order is cancelled.
 
     Args:
         arguments (dict[str, Any]): The arguments of the call that waits.
 
     Returns:
-        Card: The order, and the amount of a refund.
+        Card: The question, above the two buttons that ag-ui-kit adds.
     """
     number = arguments["order_id"]
-    details = database.read_order(number)
-    shown = {"Order": number}
-    if details is not None:
-        shown |= {"Customer": details["customer"], "Item": details["item"]}
-    if "amount" not in arguments:
-        return Card(
-            widgets=[Header(text="Cancel this order?"), Fields.from_mapping(shown)]
-        )
-    shown |= {"Amount": f"{arguments['amount']:.2f} €", "Reason": arguments["reason"]}
-    return Card(widgets=[Header(text="Pay this back?"), Fields.from_mapping(shown)])
+    # The agent has checked that the order belongs to the customer
+    title = f"Cancel the {database.item_of(number).lower()}?"
+    return Card(
+        widgets=[
+            Header(text=title, subtitle=f"Order {number}"),
+            Text(text="You get the whole price back."),
+        ]
+    )
+
+
+@cards.approval("swap_order")
+def approve_swap(arguments: dict[str, Any]) -> Card:
+    """
+    Ask the customer before an item is swapped, with the difference in the price.
+
+    Args:
+        arguments (dict[str, Any]): The arguments of the call that waits.
+
+    Returns:
+        Card: The question.
+    """
+    prices = {p["item"].casefold(): p["price"] for p in database.products()}
+    number, new = arguments["order_id"], str(arguments["item"]).strip()
+    old = database.item_of(number)
+    # The agent has checked that the shop has the new item
+    more = prices[new.casefold()] - prices[old.casefold()]
+    text = f"You {'pay' if more > 0 else 'get back'} ${abs(more):.2f}."
+    return Card(
+        widgets=[
+            Header(
+                text=f"Swap the {old.lower()} for a {new.lower()}?",
+                subtitle=f"Order {number}",
+            ),
+            Text(text=text if more else "The price is the same."),
+        ]
+    )
 
 
 # --8<-- [end:approval]
+
+
+# --8<-- [start:products]
+PHOTOS = Path(__file__).parent / "photos"
+
+
+@cards.tool("show_products")
+def products(result: dict[str, Any] | str) -> Card | None:
+    """
+    Show the items of the shop in a carousel, each with a button that chooses it.
+
+    Args:
+        result (dict[str, Any] | str): The order and the items, or why there are none.
+
+    Returns:
+        Card | None: The carousel.
+    """
+    if not isinstance(result, dict):
+        return None
+    number = result["order"]["id"]
+    slides: list[list[Any]] = []
+    for product in result["products"]:
+        name = product["item"]
+        file = PHOTOS / f"{name.lower().replace(' ', '-')}.png"
+        picture = base64.b64encode(file.read_bytes()).decode()
+        value = f"Please swap order {number} for the {name.lower()}."
+        slides.append(
+            [
+                Image(url=f"data:image/png;base64,{picture}", alt=name),
+                Section(title=name, text=f"${product['price']:.2f}"),
+                Button(id=file.stem, label="Choose", value=value),
+            ]
+        )
+    title = f"Instead of the {result['order']['item'].lower()}"
+    return Card(widgets=[Header(text=title), Carousel(slides=slides)])
+
+
+# --8<-- [end:products]
+
+
+# --8<-- [start:rules]
+@cards.tool("return_rules")
+def rules(result: dict[str, Any]) -> Card:
+    """
+    Show the rules for returns, and the orders of the customer that they still cover.
+
+    Args:
+        result (dict[str, Any]): The result of `return_rules`.
+
+    Returns:
+        Card: The rules, a line, and a button for each order.
+    """
+    parts: list[Any] = [
+        Header(text="Returns"),
+        Markdown(text=result["rules"]),
+        Divider(),
+    ]
+    if not result["orders"]:
+        parts.append(Text(text="You have no order that can go back."))
+    for order in result["orders"]:
+        text = f"Order {order['id']}, delivered {order['delivered']}"
+        value = f"I want to send back order {order['id']}."
+        button = Button(id=f"return-{order['id']}", label="Send back", value=value)
+        parts += [Section(title=order["item"], text=text), button]
+    return Card(widgets=parts)
+
+
+# --8<-- [end:rules]
+
+
+# --8<-- [start:forms]
+@cards.tool("voucher_form")
+def voucher(_: str) -> Card:
+    """
+    Ask for the code of a voucher, which goes to the shop and not to the model.
+
+    Args:
+        _ (str): The result of `voucher_form`, which holds nothing to show.
+
+    Returns:
+        Card: The box and its button.
+    """
+    return Card(
+        widgets=[
+            Header(text="Add a voucher"),
+            PasswordInput(id="code", label="Code of the voucher", required=True),
+            Button(id="add-voucher", label="Add", style="primary"),
+        ]
+    )
+
+
+@cards.tool("review_form")
+def review(details: dict[str, Any] | str) -> Card | None:
+    """
+    Ask how a delivery was.
+
+    Args:
+        details (dict[str, Any] | str): The order, or why there is none.
+
+    Returns:
+        Card | None: The stars, a box for a few words, and the button.
+    """
+    if not isinstance(details, dict):
+        return None
+    return Card(
+        widgets=[
+            Header(text="How was the delivery?", subtitle=details["item"]),
+            Rating(id="stars", label="Your stars", required=True),
+            TagsInput(id="words", label="What stood out?", placeholder="fast, careful"),
+            Button(
+                id="send-review", label="Send", style="primary", value=details["id"]
+            ),
+        ]
+    )
+
+
+# --8<-- [end:forms]
+
+
+# --8<-- [start:spending]
+@cards.tool("my_spending")
+def spending(result: dict[str, Any]) -> Card:
+    """
+    Show what the customer has spent.
+
+    Args:
+        result (dict[str, Any]): The result of `my_spending`.
+
+    Returns:
+        Card: The sum, and a bar for each item.
+    """
+    figures = [
+        Metric(label="Spent", value=f"${result['spent']:.2f}"),
+        Metric(label="Orders", value=result["orders"]),
+    ]
+    if result["refunded"]:
+        figures.append(Metric(label="Paid back", value=f"${result['refunded']:.2f}"))
+    parts: list[Any] = [Header(text="Your orders so far"), Metrics(items=figures)]
+    if result["items"]:
+        parts.append(
+            BarChart.from_records(
+                result["items"], labels="item", series={"spent": "Spent"}, unit="$"
+            )
+        )
+    return Card(widgets=parts)
+
+
+# --8<-- [end:spending]

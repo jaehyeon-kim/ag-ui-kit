@@ -196,16 +196,12 @@ def test_ask_prints_the_answer_of_the_page(monkeypatch):
         "docs/snippets/web-channel/commands.py",
         "docs/snippets/web-channel/voice.py",
         "docs/snippets/web-channel/users.py",
-        "examples/shop_assistant/web.py",
-        "examples/shop_assistant/terminal.py",
-        "examples/simulation_agent/web.py",
-        "examples/simulation_agent/terminal.py",
-        "examples/local_services_agent/web.py",
-        "examples/local_services_agent/terminal.py",
-        "examples/shop_operations/web.py",
-        "examples/shop_operations/terminal.py",
         "examples/support_desk/web.py",
         "examples/support_desk/terminal.py",
+        "examples/warehouse_operations/web.py",
+        "examples/warehouse_operations/terminal.py",
+        "examples/delivery_dispatch/web.py",
+        "examples/delivery_dispatch/terminal.py",
     ],
 )
 def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
@@ -220,6 +216,7 @@ def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
     [
         "connect-an-agent/renewed_token.py",
         "approvals/agent_card.py",
+        "approvals/mcp_tools.py",
         "catalog-functions/example.py",
         "catalog-functions/agent_function.py",
     ],
@@ -268,10 +265,27 @@ async def test_a_card_of_the_agent_answers_its_question():
     for button in ("Voucher", "Keep the order"):
         app = ChatApp(served(module), **module.options)
         asked, answered = await screens(app, ["Cancel order 1042.", button])
-        assert "Order 1042 cost 48 €." in asked
+        assert "Order 1042 cost $48." in asked
         last.append(answered)
     assert "Order 1042 is cancelled. The refund goes to a voucher." in last[0]
     assert "is cancelled" not in last[1]
+
+
+@pytest.mark.parametrize("approve", [True, False])
+async def test_the_tools_of_an_mcp_server_ask_first(approve, monkeypatch):
+    """The stock is read at once, and pieces are ordered only after Approve."""
+    module = example("approvals", "mcp_tools")
+    monkeypatch.setitem(module.STOCK, "Wool scarf", 2)
+    session = ChatSession(served(module), cards=module.cards)
+    await session.send("Do we have enough wool scarves?")
+    assert session.status == "waiting"
+    assert tools(session)[0] == ("read_stock", "done")
+    assert session.state == {"stock": {"Wool scarf": 2, "Rain jacket": 14}}
+    await answer(session, approve=approve)
+    assert module.STOCK["Wool scarf"] == (22 if approve else 2)
+    assert session.state["stock"]["Wool scarf"] == module.STOCK["Wool scarf"]
+    end = "I ordered 20 wool scarves." if approve else "I ordered nothing."
+    assert session.messages[-1].content == end
 
 
 async def test_a_card_calls_the_functions_of_the_application():
@@ -307,7 +321,7 @@ async def test_a_card_calls_the_functions_of_the_agent():
     module = example("catalog-functions", "agent_function")
     app = ChatApp(module.agent, **module.options)
     shown, reserved = await screens(app, ["Show the scarf.", "Reserve one"])
-    assert "48 €" in shown
+    assert "$48" in shown
     assert "One scarf is reserved until Friday." in reserved
 
 
@@ -647,11 +661,9 @@ def test_each_output_has_a_run():
             counts[str(page.relative_to(REPO / "docs"))] = count
     assert counts == {
         "ai/mcp-server.md": 1,
-        "examples/local-services-agent.md": 1,
-        "examples/shop-assistant.md": 1,
-        "examples/shop-operations.md": 1,
-        "examples/simulation-agent.md": 1,
+        "examples/delivery-dispatch.md": 1,
         "examples/support-desk.md": 1,
+        "examples/warehouse-operations.md": 1,
         "getting-started.md": 1,
         "guides/approvals.md": 2,
         "guides/cards-and-widgets.md": 3,

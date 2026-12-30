@@ -1,6 +1,6 @@
 # The web chat, `ag-ui-kit serve`, and the Shop Assistant as an agent to try.
 # scripts/build_image.sh prepares the build context: the wheel, requirements.txt with the
-# versions of uv.lock, which the tests ran with, and the files of the example.
+# versions of uv.lock, which the tests ran with, and the files of the agent.
 FROM python:3.14-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
 COPY requirements.txt *.whl /build/

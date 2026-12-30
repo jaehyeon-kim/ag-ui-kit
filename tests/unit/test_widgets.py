@@ -92,6 +92,7 @@ MEANINGS = {
     "rows": "the lines of a table",
     "search": "whether a list has a box that filters it",
     "series": "the rows of numbers of a chart",
+    "slides": "the small cards of a carousel",
     "source": "where a link or an arrow comes from",
     "stacked": "whether series stand on each other",
     "status": "how far a task is",
@@ -269,6 +270,7 @@ SETTINGS: dict[str, dict[str, list[Any]]] = {
         "route": [False, True],
     },
     "divider": {},
+    "carousel": {"slides": [[_WIDGET[0], _WIDGET[1]], [_WIDGET[1], _WIDGET[0]]]},
     "columns": {
         "columns": [[_WIDGET[0], _WIDGET[1]], [_WIDGET[1], _WIDGET[0]]],
         "widths": [None, [2, 1]],

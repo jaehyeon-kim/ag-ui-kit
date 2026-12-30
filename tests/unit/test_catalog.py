@@ -72,7 +72,7 @@ def _as_components(widget: dict[str, Any], found: list[dict[str, Any]]) -> str:
     part = {"id": name, "component": classes[widget["type"]]}
     found.append(part)
     for key, value in widget.items():
-        if key == "columns" and widget["type"] == "columns":
+        if key == "slides" or (key == "columns" and widget["type"] == "columns"):
             value = [[_as_components(w, found) for w in column] for column in value]
         elif key == "tabs":
             value = [
@@ -151,6 +151,7 @@ def test_the_catalog_says_what_may_stand_in_what() -> None:
     assert set(parts["Button"]["allowedParents"]) == {
         "Card",
         "Columns",
+        "Carousel",
         "Tabs",
         "Collapsible",
         "Actions",

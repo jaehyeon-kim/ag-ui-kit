@@ -43,6 +43,9 @@
     color-scheme: dark;
   }
   .agk {
+    /* The colour of a text is dark, and looks brown on a bar or a star. An area needs less
+       contrast than a text, 3 to 1 */
+    --agk-warning-area: color-mix(in srgb, var(--agk-warning) 58%, #ffb020);
     --agk-sans: var(
       --agk-font,
       system-ui,
@@ -434,7 +437,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--agk-warning);
+    background: var(--agk-warning-area);
   }
   .agk-history-running {
     background: var(--agk-primary);
@@ -1442,6 +1445,14 @@
   .agk-icon-button .q-icon {
     font-size: 20px;
   }
+  /* The sign is what a click brings: the sun in dark mode, and otherwise the moon */
+  .agk-mode-button .agk-sun,
+  .body--dark .agk-mode-button .q-icon:not(.agk-sun) {
+    display: none;
+  }
+  .body--dark .agk-mode-button .agk-sun {
+    display: inline-flex;
+  }
   .agk-button-quiet {
     background: transparent;
     color: var(--agk-muted);
@@ -2271,7 +2282,7 @@
     color: var(--agk-success);
   }
   .agk-bar-warning {
-    color: var(--agk-warning);
+    color: var(--agk-warning-area);
   }
   .agk-bar-danger {
     color: var(--agk-danger);
@@ -2320,7 +2331,7 @@
     --agk-event: var(--agk-success);
   }
   .agk-timeline .agk-event-warning {
-    --agk-event: var(--agk-warning);
+    --agk-event: var(--agk-warning-area);
   }
   .agk-timeline .agk-event-danger {
     --agk-event: var(--agk-danger);
@@ -2468,7 +2479,7 @@
     gap: 4px;
   }
 
-  /* Columns, tabs and parts that open */
+  /* Columns, carousels, tabs and parts that open */
   .agk-columns-place {
     width: 100%;
     container-type: inline-size;
@@ -2481,6 +2492,71 @@
   @container (max-width: 480px) {
     .agk-columns {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .agk-carousel {
+    width: 100%;
+    container-type: inline-size;
+  }
+  .agk-slides {
+    display: flex;
+    flex-flow: row nowrap;
+    gap: 12px;
+    padding: 2px !important;
+    margin: 0 !important;
+    overflow-x: auto;
+    list-style: none;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .agk-slides:focus-visible {
+    outline: 2px solid var(--agk-accent);
+    border-radius: var(--agk-corner-small);
+  }
+  .agk-slide {
+    display: flex;
+    flex: none;
+    width: 200px;
+    padding: 12px;
+    border: 1px solid var(--agk-border);
+    border-radius: var(--agk-corner-small);
+    scroll-snap-align: start;
+  }
+  /* The buttons of all small cards stand on one line */
+  .agk-slide > .agk-column-widgets > :is(.agk-button, .agk-actions):last-child {
+    margin-top: auto;
+  }
+  .agk-slide .agk-figure,
+  .agk-slide .agk-picture {
+    width: 100%;
+  }
+  .agk-slide .agk-picture {
+    height: 120px;
+    object-fit: cover;
+  }
+  .agk-slide-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 4px;
+  }
+  .agk-carousel-1 .agk-slide-buttons {
+    display: none;
+  }
+  /* Nothing to move where every small card is seen */
+  @container (min-width: 416px) {
+    .agk-carousel-2 .agk-slide-buttons {
+      display: none;
+    }
+  }
+  @container (min-width: 628px) {
+    .agk-carousel-3 .agk-slide-buttons {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .agk-slides {
+      scroll-behavior: smooth;
     }
   }
   .agk-column-widgets,
@@ -2766,7 +2842,7 @@
     text-shadow: none;
   }
   .agk-rating .q-rating__icon--active {
-    color: var(--agk-warning);
+    color: var(--agk-warning-area);
   }
   .agk-rating .q-rating__icon-container:focus-visible {
     border-radius: 6px;

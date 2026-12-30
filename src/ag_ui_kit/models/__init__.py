@@ -69,7 +69,14 @@ from ag_ui_kit.models.forms import (
     TagsInput,
     TimeInput,
 )
-from ag_ui_kit.models.layout import Collapsible, Columns, Divider, Tab, Tabs
+from ag_ui_kit.models.layout import (
+    Carousel,
+    Collapsible,
+    Columns,
+    Divider,
+    Tab,
+    Tabs,
+)
 from ag_ui_kit.models.media import (
     Audio,
     Gallery,
@@ -123,6 +130,7 @@ __all__ = [
     "CardCheck",
     "CardError",
     "CardWidget",
+    "Carousel",
     "Cell",
     "Chart",
     "Checkbox",

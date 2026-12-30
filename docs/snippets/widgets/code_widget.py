@@ -2,7 +2,7 @@
 
 Keyboard: Tab goes to the button that copies the code, then to the code, which the arrow keys scroll.
 
-Terminal: The lines of a `diff` differ by their signs and have no colours. A long line wraps. There is no button that copies the code.
+Terminal: A long line wraps. There is no button that copies the code. The key `c` does it when the code has the focus.
 """
 
 # --8<-- [start:example]

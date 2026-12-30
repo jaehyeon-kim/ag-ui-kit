@@ -8,7 +8,7 @@ An **approval** is a question of the agent that the user answers in the chat bef
 
 In Pydantic AI, `requires_approval=True` stops the run before the tool starts:
 
-```python title="examples/shop_assistant/agent.py:cancel-order"
+```python title="docker/shop_agent.py:cancel-order"
 @agent.tool(requires_approval=True)
 def cancel_order(
     ctx: RunContext[StateDeps[ShopState]], order_id: int
@@ -18,66 +18,98 @@ def cancel_order(
         raise ModelRetry(f"There is no order {order_id}.")
     cancelled = ORDERS[order_id].model_copy(update={"status": "cancelled"})
     ORDERS[order_id] = cancelled
-    HISTORY[order_id].append(Event(time="Today", title="Cancelled"))
     state = ctx.deps.state
     state.orders = [cancelled if o.id == order_id else o for o in state.orders]
-    return ToolReturn(f"Order {order_id} is cancelled.", metadata=[_snapshot(ctx)])
+    return ToolReturn(f"Order {order_id} is cancelled.", metadata=[snapshot(ctx)])
 ```
 
 The `output_type` of the agent needs `DeferredToolRequests`, so that a run can end with a question:
 
-```python title="examples/shop_assistant/agent.py:agent"
+```python title="docker/shop_agent.py:agent" hl_lines="6"
 agent = Agent(
-    example_model(answer),
+    os.environ.get("LLM_MODEL") or "ollama:qwen3.5:4b",
     name="shop_assistant",
     deps_type=StateDeps[ShopState],
     # DeferredToolRequests lets a run end with a question for the user
     output_type=[str, DeferredToolRequests],
     instructions=(
         "You help the staff of a shop with its orders. "
-        "The interface shows the orders as a table, so do not repeat them. "
-        "Only a delivered order can be returned. Ask for the reason and the day of the "
-        "pick-up, with the tool return_form if you have it."
+        "The interface shows the orders as a table, so answer in one short sentence and "
+        "do not repeat them. "
+        "To cancel an order, call cancel_order at once: the interface asks for the "
+        "approval, so never ask for it yourself."
     ),
+    # The model is looked up when the first message arrives
+    defer_model_check=True,
 )
 ```
 
-A toolset of an MCP server has `.approval_required()` instead. It takes a function that picks the calls to ask about:
+The first argument names the model. One of Ollama also needs the variable `OLLAMA_BASE_URL`, such as `http://127.0.0.1:11434/v1`.
 
-```python title="examples/local_services_agent/agent.py:toolset"
-# `down` is left out, because it can remove data
-TOOLS = {"list", "explain", "ps", "info", "logs", "up"}
+The endpoint keeps the conversation in a store of Pydantic AI. The next run brings only the answer of the user, and the store has the call that waits for it:
 
-
-def with_approval(odctl: MCPToolset[Any]) -> AbstractToolset[Any]:
-    """
-    Keep the tools the agent may use, and ask the user before `up`.
-
-    Args:
-        odctl (MCPToolset[Any]): The tools of `odctl mcp --allow-changes`.
-
-    Returns:
-        AbstractToolset[Any]: The tools for the agent.
-    """
-    allowed = odctl.filtered(lambda ctx, tool: tool.name in TOOLS)
-    # `up` can replace a container, and with it the data inside
-    return allowed.approval_required(lambda ctx, tool, args: tool.name == "up")
+```python title="docker/shop_agent.py:endpoint" hl_lines="3 12"
+# Keeps the messages of each thread on this side. A resumed run then continues from the
+# call that the agent really made, and not from what a client sends back.
+conversations = InMemoryConversationStore()
 
 
-odctl = MCPToolset[Any](
-    StdioTransport(
-        "odctl",
-        ["mcp", "--allow-changes"],
-        # Docker reads variables such as DOCKER_HOST, so the process gets them all
-        env=dict(os.environ),
-        cwd=str(FOLDER),
-    ),
-    process_tool_call=report_start,
-    init_timeout=30,
-    # The first start of a service downloads its images
-    read_timeout=1800,
+async def run(request: Request) -> Response:
+    """Answer one AG-UI run."""
+    return await AGUIAdapter.dispatch_request(
+        request,
+        agent=agent,
+        deps=StateDeps(ShopState()),
+        conversation_store=conversations,
+        # The store counts the requests of the whole conversation, and the default
+        # limit of 50 would end a long one
+        usage_limits=UsageLimits(request_limit=1000),
+    )
+
+
+app = Starlette(routes=[Route("/", run, methods=["POST"])])
+```
+
+`InMemoryConversationStore` forgets the conversations when the agent stops.
+
+### Tools of an MCP Server
+
+A toolset of an MCP server has `.approval_required()` instead. It takes a function that picks the calls to ask about, and `.filtered()` leaves out the tools that the agent must not have:
+
+```python title="docs/snippets/approvals/mcp_tools.py:toolset" hl_lines="4 11"
+# `server` is a server of the MCP SDK in the same program. An address works too, such
+# as MCPToolset("https://example.com/mcp")
+stock = MCPToolset(server, process_tool_call=record)
+allowed = stock.filtered(lambda ctx, tool: tool.name != "delete_item")
+
+agent = Agent(
+    FunctionModel(stream_function=answer),
+    deps_type=StateDeps[Shop],
+    output_type=[str, DeferredToolRequests],
+    toolsets=[
+        allowed.approval_required(lambda ctx, tool, args: tool.name == "order_item")
+    ],
 )
 ```
+
+`process_tool_call` is optional. This function sends each result to the chat as [shared state](shared-state.md), so a card changes when the stock does:
+
+```python title="docs/snippets/approvals/mcp_tools.py:record"
+class Shop(BaseModel):
+    """What the interface shows."""
+
+    stock: dict[str, int] = {}
+
+
+async def record(ctx, call_tool, name, args):
+    """Call a tool of the server, and send its result to the interface as state."""
+    result = await call_tool(name, args)
+    ctx.deps.state.stock = result
+    changed = StateSnapshotEvent(snapshot=ctx.deps.state.model_dump())
+    return ToolReturn(result, metadata=[changed])
+```
+
+### Other Frameworks
 
 [Connect an Agent](connect-an-agent.md#features-to-switch-on) names the setting of the other frameworks. A [front-end tool](front-end-tools.md) asks with its own option.
 
@@ -220,7 +252,7 @@ def question(order_id):
             "variant": "h2",
             "text": "How to pay back?",
         },
-        {"id": "text", "component": "Text", "text": f"Order {order_id} cost 48 €."},
+        {"id": "text", "component": "Text", "text": f"Order {order_id} cost $48."},
         {"id": "row", "component": "Row", "children": names},
         *[
             choice(
@@ -298,4 +330,9 @@ uv run --all-extras python docs/snippets/approvals/example.py web
 uv run --all-extras python docs/snippets/approvals/example.py terminal
 ```
 
-[`agent_card.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/approvals/agent_card.py) in the same folder holds the A2UI card. It takes `agent` in a first terminal, then `web` or `terminal` in a second one.
+Two more files of the folder take `agent` in a first terminal, then `web` or `terminal` in a second one:
+
+- [`agent_card.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/approvals/agent_card.py) holds the A2UI card
+- [`mcp_tools.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/approvals/mcp_tools.py) holds the tools of an MCP server
+
+The [Docker image](run-in-docker.md) runs [`docker/shop_agent.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docker/shop_agent.py) with a language model.

@@ -1,13 +1,18 @@
 """Helpers the docs tests share: the repository root, loading a script as a module, and
 the titled code blocks of the pages."""
 
+import importlib
 import importlib.util
 import re
 import sys
 import textwrap
 from collections.abc import Iterator
+from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
+
+import scripted_model
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -24,6 +29,38 @@ def load(name: str, path: Path) -> ModuleType:
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+@contextmanager
+def app_folder(folder: Path) -> Iterator[None]:
+    """Import from `folder` as a script in it does. Another example has files of the same
+    names, so the modules are forgotten at the end."""
+    names = {path.stem for path in folder.glob("*.py")}
+    before = {name: sys.modules.pop(name) for name in names if name in sys.modules}
+    sys.path.insert(0, str(folder))
+    try:
+        yield
+    finally:
+        sys.path.remove(str(folder))
+        for name in names:
+            sys.modules.pop(name, None)
+        sys.modules.update(before)
+
+
+@cache
+def example_app(name: str) -> SimpleNamespace:
+    """The modules of the folder `name` in `examples`, without its two chats. Its agents
+    answer from the script of the same name, because no test calls a language model."""
+    folder = REPO / "examples" / name
+    names = {path.stem for path in folder.glob("*.py")} - {"web", "terminal"}
+    with app_folder(folder):
+        app = SimpleNamespace(**{n: importlib.import_module(n) for n in sorted(names)})
+        script = Path(__file__).parent / "scripts" / f"{name}.py"
+        app.scripted = load(f"script_of_{name}", script)
+    app.scripted_model = scripted_model
+    for agent, answers in app.scripted.SCRIPTS.items():
+        getattr(app.agent, agent).model = scripted_model.scripted_model(answers)
+    return app
 
 
 def section(path: Path, name: str) -> str:

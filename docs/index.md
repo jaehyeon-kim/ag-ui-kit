@@ -6,44 +6,49 @@ ag-ui-kit is a Python client for [AG-UI](https://docs.ag-ui.com/), the open prot
 
 === "Web"
 
-    ![The Shop Assistant in a web page: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](assets/moving/shop-assistant-web.gif)
+    ![The support chat of an online shop: the customer asks where the order is, cancels the second linen shirt and confirms it, and the page shows the order as cancelled](assets/moving/support-desk-web.gif)
 
 === "Terminal"
 
-    ![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](assets/moving/shop-assistant-terminal.gif)
+    ![The same chat in a terminal: a table shows two linen shirts, and the customer confirms that the second one is cancelled](assets/moving/support-desk-terminal.gif)
 
-This is the [Shop Assistant](examples/shop-assistant.md), an example agent that lists the orders of a shop and cancels one after approval. One card function draws the table for both channels:
+This is the [Support Desk](examples/support-desk.md), an example with a customer who asks about orders. One card function draws the table of the orders for both channels:
 
-```python title="examples/shop_assistant/cards.py:orders"
-@cards.state("/orders")
-def orders(rows: list[dict[str, Any]]) -> Card:
+```python title="examples/support_desk/cards.py:orders"
+@cards.tool("my_orders")
+def my_orders(orders: list[dict[str, Any]]) -> Card:
     """
-    Show the orders of the agent's state as a table.
+    Show the orders that have not arrived.
 
     Args:
-        rows (list[dict[str, Any]]): The orders.
+        orders (list[dict[str, Any]]): The result of `my_orders`.
 
     Returns:
-        Card: A header and the table.
+        Card: The table, or a line that says that everything has arrived.
     """
-    late = sum(row["status"] == "late" for row in rows)
-    columns = {
-        "id": "Order",
-        "customer": "Customer",
-        "item": "Item",
-        "days_late": "Days late",
-        "status": "Status",
-    }
+    if not orders:
+        return Card(widgets=[Text(text="All your orders have arrived.")])
+    rows = [order | {"status": status_of(order)} for order in orders]
+    columns = {"item": "Item", "ordered": "Ordered", "status": "Status"}
     return Card(
         widgets=[
-            Header(text="Orders", subtitle=f"{late} late"),
-            Table.from_records(
-                rows,
-                columns=columns,
-                badges={"late": "warning", "cancelled": "muted"},
-            ),
+            Header(text="On the way to you"),
+            Table.from_records(rows, columns=columns, badges=_BADGES),
         ]
     )
+
+
+def status_of(order: dict[str, Any]) -> str:
+    """
+    Say how far an order is, in one word where the customer has to wait.
+
+    Args:
+        order (dict[str, Any]): The order.
+
+    Returns:
+        str: The status, or `late`.
+    """
+    return "late" if order["is_late"] else str(order["status"])
 ```
 
 ---
@@ -78,6 +83,7 @@ These commands need no Python code. [CLI Reference](cli.md) lists all of them wi
 | `ag-ui-kit run URL` | a chat [in the terminal](guides/terminal-channel.md#open-a-chat) |
 | `ag-ui-kit ask URL QUESTION` | one question [from a script](guides/terminal-channel.md#ask-from-a-script) |
 | `ag-ui-kit export FILE` | the conversations of a store [as Markdown or JSON files](guides/conversations.md#save-a-conversation-as-a-file) |
+| `ag-ui-kit examples` | lists and downloads the [examples](examples/index.md#run-an-example) |
 | `ag-ui-kit check` | finds the event that [breaks a rule of AG-UI](guides/test-an-interface.md) |
 
 ---
@@ -89,7 +95,7 @@ These commands need no Python code. [CLI Reference](cli.md) lists all of them wi
 - [Guides](guides/index.md): each part with its options and limits
 - [Widgets](widgets/index.md): each widget with its fields, pictures and code
 - [Chat Components](chat-components.md): the parts around the cards, with pictures and code
-- [Examples](examples/index.md): five complete agents, three of which use desflow and odctl
+- [Examples](examples/index.md): three complete applications, for a shop, a warehouse and a delivery service
 - [AI Assistants](ai/index.md): the rules and tools of ag-ui-kit for a coding assistant
 - [CLI Reference](cli.md) and [Python API](api.md): every command, class and function
 

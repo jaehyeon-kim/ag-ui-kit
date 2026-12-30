@@ -46,6 +46,11 @@ _HOLDS: dict[str, tuple[str, dict[str, Any], str]] = {
         {"type": "array", "minItems": 1, "items": _CHILDREN},
         "[ids]",
     ),
+    "Carousel": (
+        "slides",
+        {"type": "array", "minItems": 1, "items": _CHILDREN},
+        "[ids]",
+    ),
     "Tabs": (
         "tabs",
         {
@@ -73,8 +78,8 @@ _INSTRUCTIONS = f"""\
 `components` is a flat list. Each entry has a unique `id`, a `component` with its type, and the
 fields of the type beside them. One entry has the id "root" and is a {ROOT}, such as
 {{"id": "root", "component": "{ROOT}", "widgets": ["title", "sales"]}}. A field of `ids` is a list
-of the ids of other entries, and each entry stands in one place only. Columns, Tabs and
-Collapsible may hold another one of the three, and that one may not hold a third.
+of the ids of other entries, and each entry stands in one place only. Columns,
+Carousel, Tabs and Collapsible may hold another one of the four, and that one may not hold a third.
 
 A click on a Button starts your next run with a message "A2UI user action:" and its event, whose
 `context` holds the answer of every box of the card under the id of the box. A card with boxes
@@ -109,7 +114,7 @@ class Catalog:
     """Python functions that a value, a check or a button of a card can call. `catalog_function`
     sets more for a function, for example that the agent may call it."""
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) -> None:  # noqa: C901
         """Check the widgets.
 
         Raises:
@@ -432,7 +437,7 @@ def child_lists(component: dict[str, Any]) -> list[Any]:
     if not isinstance(name, str) or name not in _HOLDS:
         return []
     value = component.get(_HOLDS[name][0])
-    if name == "Columns":
+    if name in ("Columns", "Carousel"):
         return value if isinstance(value, list) else [value]
     if name == "Tabs":
         if not isinstance(value, list):

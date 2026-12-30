@@ -26,6 +26,8 @@ from starlette.datastructures import Headers
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from ag_ui_kit.web.brand import file_of
+from ag_ui_kit.web.mode import chosen_mode
 from ag_ui_kit.web.theme import Theme
 
 HEALTH = "/health"
@@ -149,14 +151,14 @@ class Gate:
         source = self._source(scope, headers, user)
         if not self._may_try(source, user):
             text = "Too many wrong passwords. Try again in a minute."
-            return self._ask(text, 429)
+            return self._ask(headers, text, 429)
         # Every comparison takes the same time, also for a name that nobody has
         expected = self._passwords.get(user, "")
         is_right = secrets.compare_digest(password.encode(), expected.encode())
         if not (is_right and expected):
             self._wrong.append((time.monotonic(), source, user))
             await asyncio.sleep(WRONG_LOGIN_WAIT)
-            return self._ask("The user name or the password is wrong.")
+            return self._ask(headers, "The user name or the password is wrong.")
         self._logins = {key: one for key, one in self._logins.items() if one.is_valid}
         key = secrets.token_urlsafe(32)
         self._logins[key] = Login(user)
@@ -210,14 +212,17 @@ class Gate:
     def _refuse(self, headers: Headers) -> Response:
         """Ask a person to log in, and tell a program that it has to."""
         if "text/html" in headers.get("accept", ""):
-            return self._ask()
+            return self._ask(headers)
         return PlainTextResponse("Log in first", 401, {"Cache-Control": "no-store"})
 
-    def _ask(self, error: str = "", status: int = 401) -> Response:
-        """Show the login page."""
+    def _ask(self, headers: Headers, error: str = "", status: int = 401) -> Response:
+        """Show the login page, in the mode that the user has chosen in the chat."""
         line = f'<p class="error" role="alert">{escape(error)}</p>' if error else ""
+        page = self._page.replace(_ERROR, line)
+        if mode := chosen_mode(_cookies(headers)):
+            page = page.replace("<html ", f'<html data-mode="{mode}" ', 1)
         return HTMLResponse(
-            self._page.replace(_ERROR, line),
+            page,
             # NiceGUI loads an open page again when it finds this status
             status_code=status,
             headers={
@@ -253,7 +258,9 @@ def draw_page(title: str, theme: Theme, logo: str | None) -> str:
         colors = (
             f":root {{ {light}color-scheme: light; }}\n"
             "      @media (prefers-color-scheme: dark) "
-            f"{{ :root {{ {dark}color-scheme: dark; }} }}"
+            f"{{ :root {{ {dark}color-scheme: dark; }} }}\n"
+            f'      :root[data-mode="light"] {{ {light}color-scheme: light; }}\n'
+            f'      :root[data-mode="dark"] {{ {dark}color-scheme: dark; }}'
         )
     else:
         chosen = light if theme.mode == "light" else dark
@@ -315,7 +322,7 @@ def _picture(logo: str) -> str:
     if logo.startswith(("http://", "https://", "data:")):
         return logo
     kind = mimetypes.guess_type(logo)[0] or "image/png"
-    data = base64.b64encode(Path(logo).read_bytes()).decode()
+    data = base64.b64encode(file_of(logo).read_bytes()).decode()
     return f"data:{kind};base64,{data}"
 
 

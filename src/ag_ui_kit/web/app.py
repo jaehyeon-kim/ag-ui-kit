@@ -65,6 +65,7 @@ from ag_ui_kit.web.headers import ReferrerPolicy
 from ag_ui_kit.web.history import History
 from ag_ui_kit.web.inspector import InspectorPanel
 from ag_ui_kit.web.login import log_out, name_to_log_out
+from ag_ui_kit.web.mode import ModeSwitch
 from ag_ui_kit.web.notices import Notices
 from ag_ui_kit.web.pages import PageView
 from ag_ui_kit.web.settings import SettingsPanel
@@ -241,6 +242,8 @@ def run(
     async def page() -> None:
         # Before the page is sent, so that it is never seen without its styles
         load_styles()
+        # A theme with a mode of its own leaves no choice
+        mode = ModeSwitch() if look.mode == "system" else None
         language = json.dumps((labels or Labels()).language)
         ui.context.client.run_javascript(f"document.documentElement.lang = {language}")
         # The storage of a tab is known only once the browser has connected
@@ -275,6 +278,7 @@ def run(
                 voice,
                 names_page=title is None,
                 login_name=name_to_log_out(),
+                mode=mode,
                 times=times,
                 notices=notices,
             )
@@ -477,7 +481,7 @@ def _check_limit(keep_running: float | None) -> None:
 class _Chat:
     """The elements of one chat on one page."""
 
-    def __init__(
+    def __init__(  # noqa: C901
         self,
         session: Window,
         theme: Theme,
@@ -489,6 +493,7 @@ class _Chat:
         on_close: Callable[[], None] | None = None,
         names_page: bool = False,
         login_name: str | None = None,
+        mode: ModeSwitch | None = None,
         times: bool = False,
         notices: bool = True,
     ) -> None:
@@ -531,6 +536,8 @@ class _Chat:
         # The answer whose comment was sent, and the button that asked for one
         self._commented = ""
         self._bad_button: ui.button | None = None
+        # Whether the user has answered the open question here, and not in another window
+        self._has_answered = False
         self._offered: list[str] = []
         self._settings: SettingsPanel | None = None
         self._refusals: Counter[str] = Counter()
@@ -556,6 +563,8 @@ class _Chat:
                         panel.draw_opener()
                     if notices:
                         self._notices = Notices(session, on_open=self._open)
+                    if mode is not None:
+                        mode.draw(self._labels)
                     if login_name is not None:
                         icon_button("sym_r_logout", f"Log out ({login_name})", log_out)
                     if on_close is not None:
@@ -664,7 +673,7 @@ class _Chat:
         if self._labels.hint:
             ui.label(self._labels.hint).classes("agk-hint")
 
-    def _draw_actions(self, item: MessageItem) -> None:
+    def _draw_actions(self, item: MessageItem) -> None:  # noqa: C901
         """Draw the buttons below an answer: copy, rate, answer again and own ones."""
         labels, session = self._labels, self._session
         copy = icon_button("sym_r_content_copy", labels.copy)
@@ -800,6 +809,13 @@ class _Chat:
             self._box.value = texts[-1]
             self.focus()
 
+    def close_list(self) -> bool:
+        """Close the list of conversations, and tell whether it was open."""
+        if self._history is None or not self._history.is_open:
+            return False
+        self._history.hide()
+        return True
+
     def focus(self) -> None:
         """Put the cursor into the message box."""
         focus(self._box)
@@ -821,7 +837,7 @@ class _Chat:
                 .on(
                     "keydown",
                     self._bring_back,
-                    js_handler="(event) => agk.boxKey(event, emit)",
+                    js_handler="(event) => window.agk?.boxKey(event, emit)",
                 )
             )
             self._box.props["aria-label"] = self._labels.message
@@ -904,10 +920,11 @@ class _Chat:
             Whether the session was idle. Otherwise it refuses a choice, and the page says why.
         """
         idle = self._session.status == "idle"
+        self._has_answered = self._session.status == "waiting"
         self._do(self._session.interact(interaction))
         return idle
 
-    def _show_status(self, status: Status, suggestions: list[str]) -> None:
+    def _show_status(self, status: Status, suggestions: list[str]) -> None:  # noqa: C901
         """Lock the box while the agent works, and offer the suggestions."""
         for page in self._pages.values():
             page.show_status()
@@ -934,11 +951,7 @@ class _Chat:
         is_empty = status == "idle" and not self._session.items
         switch(self._root, "agk-empty", on=is_empty)
         self._place_suggestions(below_box=is_empty)
-        # A box that is switched off loses the cursor, and the user would click it each time
-        locked = status == "waiting"
-        self._box.props(
-            add="readonly" if locked else "", remove="" if locked else "readonly"
-        )
+        self._lock_box(is_locked=status == "waiting")
         back = self._session.take_waiting()
         if back.text or back.attachments:
             # The run failed or was stopped, or the messages were meant for another
@@ -964,6 +977,18 @@ class _Chat:
                     text, color=None, on_click=lambda text=text: self._ask(text)
                 )
                 button.props("no-caps unelevated").classes("agk-button agk-suggestion")
+
+    def _lock_box(self, *, is_locked: bool) -> None:
+        """Lock the message box while a question is open, and go back to it after."""
+        # A box that is switched off loses the cursor, and the user would click it each time
+        self._box.props(
+            add="readonly" if is_locked else "",
+            remove="" if is_locked else "readonly",
+        )
+        if self._has_answered and not is_locked:
+            # The buttons of the question are gone, and the focus with them
+            self._has_answered = False
+            focus(self._box, on_touch=False)
 
     def _place_suggestions(self, *, below_box: bool) -> None:
         """Offer the suggestions below the box of an empty chat, and above it later."""
@@ -1078,9 +1103,7 @@ class _Panel:
             self._panel = ui.element("div").classes(f"agk-panel agk-panel-{layout}")
             self._panel.props["role"] = "dialog"
             self._panel.props["aria-label"] = session.title
-            self._panel.on(
-                "keydown.escape", lambda: self._show(False), js_handler=ON_ESCAPE
-            )
+            self._panel.on("keydown.escape", self._leave, js_handler=ON_ESCAPE)
             with self._panel:
                 self._chat = _Chat(
                     session,
@@ -1093,6 +1116,11 @@ class _Panel:
                 )
         self._button.set_visibility(not is_open)
         self._panel.set_visibility(is_open)
+
+    def _leave(self) -> None:
+        """Close the list of conversations if it is open, and otherwise the panel."""
+        if not self._chat.close_list():
+            self._show(False)
 
     def _show(self, is_open: bool) -> None:
         """Open or close the panel, and take the focus along."""
@@ -1127,6 +1155,17 @@ def is_this_computer(host: str) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return host == "localhost"
+
+
+def draw_logo(brand: Brand | None = None) -> None:
+    """Draw the logo of a brand at the current place of a NiceGUI page.
+
+    Args:
+        brand: The brand. Without it, the icon of ag-ui-kit.
+    """
+    load_styles()
+    with ui.element("div").classes("agk"):
+        _draw_logo(brand or Brand())
 
 
 def _draw_logo(brand: Brand) -> None:

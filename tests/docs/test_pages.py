@@ -1,6 +1,7 @@
 """The written pages follow the page rules, and the generated ones match the code."""
 
 import json
+import posixpath
 import re
 
 import markdown
@@ -89,7 +90,7 @@ def test_sidebar_titles_are_short():
 def test_cli_reference_covers_every_visible_command(gen_pages):
     reference = gen_pages.cli_reference()
     commands = gen_pages.visible_commands()
-    assert {"run", "check", "validate", "widgets", "mcp"} <= set(commands)
+    assert {"run", "check", "examples get", "mcp"} <= set(commands)
     for name in commands:
         assert f"\n## ag-ui-kit {name}\n" in reference
         assert f"Usage: ag-ui-kit {name} " in reference
@@ -123,6 +124,14 @@ def test_the_catalog_is_at_the_address_that_it_names(gen_pages):
 def test_a_moved_page_opens_the_new_one(gen_pages):
     html = gen_pages.redirect("../approvals/")
     assert 'content="0; url=../approvals/"' in html
+
+
+def test_every_old_address_leads_to_a_page(gen_pages):
+    """The target is a path from the folder of the old page."""
+    for old, target in gen_pages.MOVED_PAGES.items():
+        assert not (DOCS / f"{old}.md").exists(), old
+        new = posixpath.normpath(f"{old}/{target}")
+        assert (DOCS / f"{new}.md").exists() or (DOCS / new / "index.md").exists(), old
 
 
 def test_local_addresses_become_nofollow_links():

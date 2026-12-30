@@ -80,8 +80,8 @@ def test_each_workflow_runs_its_checks_before_it_goes_on():
     called = "./.github/workflows/checks.yml"
     assert jobs["pull-request"]["checks"]["uses"] == called
     assert jobs["pull-request"]["checks-passed"]["needs"] == ["checks", "image"]
-    assert set(jobs["pipeline"]) == {"unit-tests", "docs-build", "docs"}
-    assert set(jobs["pipeline"]["docs"]["needs"]) == {"unit-tests", "docs-build"}
+    assert set(jobs["pipeline"]) == {"docs-build", "docs"}
+    assert jobs["pipeline"]["docs"]["needs"] == "docs-build"
     assert set(jobs["publish"]) == {"release", "package", "image", "pypi-publish"}
     assert jobs["publish"]["package"]["needs"] == "release"
     assert jobs["publish"]["pypi-publish"]["needs"] == ["package", "image"]
@@ -106,15 +106,22 @@ def test_only_a_release_pushes_the_image():
     assert jobs["image"]["join"]["if"] == "inputs.version"
 
 
-def test_main_runs_the_commands_of_the_pull_request():
-    """The two copies of a check may differ only in the version of Python."""
+def test_main_builds_the_docs_as_the_pull_request_does():
+    jobs = [
+        yaml.safe_load((WORKFLOWS / name).read_text())["jobs"]["docs-build"]
+        for name in ("pipeline.yml", "checks.yml")
+    ]
+    assert jobs[0] == jobs[1]
 
-    def command(workflow, job):
-        steps = yaml.safe_load((WORKFLOWS / workflow).read_text())["jobs"][job]["steps"]
-        return steps[-1]["run"].replace("--python ${{ matrix.python }} ", "")
 
-    for job in ("unit-tests", "docs-build"):
-        assert command("pipeline.yml", job) == command("checks.yml", job)
+def test_a_pull_request_runs_every_folder_of_tests():
+    """A new folder without a job would never run on GitHub."""
+    jobs = yaml.safe_load((WORKFLOWS / "checks.yml").read_text())["jobs"]
+    commands = " ".join(
+        step.get("run", "") for j in jobs.values() for step in j["steps"]
+    )
+    folders = {path.parent.name for path in (REPO / "tests").glob("*/test_*.py")}
+    assert {name for name in folders if f"tests/{name}" not in commands} == set()
 
 
 def test_the_scripts_of_the_workflows_exist():

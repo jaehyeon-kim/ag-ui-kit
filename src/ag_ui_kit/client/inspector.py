@@ -14,7 +14,12 @@ from typing import Any, Literal
 
 from ag_ui.core import BaseEvent
 
-from ag_ui_kit.client.json_text import is_too_deep, load_json, replace_texts
+from ag_ui_kit.client.json_text import (
+    is_too_deep,
+    load_json,
+    replace_halves,
+    replace_texts,
+)
 from ag_ui_kit.client.usage import Usage
 from ag_ui_kit.config import (
     MAX_INSPECTED_RUNS,
@@ -95,7 +100,8 @@ def text_of(event: BaseEvent) -> str:
     Returns:
         The JSON text.
     """
-    value = json.loads(event.model_dump_json(by_alias=True))
+    # A script can hold half of an emoji, which Pydantic's own JSON refuses
+    value = replace_halves(event.model_dump(mode="json", by_alias=True))
     for name, info in type(event).model_fields.items():
         if getattr(event, name) is None and not info.is_required():
             value.pop(info.serialization_alias or info.alias or name, None)

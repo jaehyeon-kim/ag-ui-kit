@@ -543,7 +543,7 @@ class Interfaces:
         surface = self._surfaces.get(surface_id)
         return None if surface is None else surface.data
 
-    def _apply(self, operation: dict[str, Any], is_saved: bool, made: set[str]) -> None:
+    def _apply(self, operation: dict[str, Any], is_saved: bool, made: set[str]) -> None:  # noqa: C901
         surface_id = surface_of(operation)
         if len(surface_id) > _MAX_ID:
             raise InterfaceError("the id of an interface is too long")
@@ -695,7 +695,7 @@ class Interfaces:
             # The same drawing can be pressed again, so it still knows its passwords
             self._is_pressed = True
 
-    def _act(
+    def _act(  # noqa: C901
         self, widget_id: str, values: dict[str, Any]
     ) -> UserAction | CardCall | None:
         self.calls.press()
@@ -1047,7 +1047,7 @@ class _Drawing:
             text += f", not {written[:80]!r}"
         self.mistakes.append(text)
 
-    def _widget(
+    def _widget(  # noqa: C901
         self, catalog: Catalog, component: dict[str, Any], scope: Scope, depth: int
     ) -> list[Any]:
         """Draw a widget from the fields that the agent wrote."""
@@ -1364,7 +1364,7 @@ class _Drawing:
             )
         ]
 
-    def _line(self, groups: list[list[Any]], widgets: list[Any]) -> list[Any] | None:
+    def _line(self, groups: list[list[Any]], widgets: list[Any]) -> list[Any] | None:  # noqa: C901
         """Draw a row as one line or as fields, or return None when it takes more."""
         if len(widgets) < 2:
             return widgets
@@ -1781,7 +1781,7 @@ class _Drawing:
 
     # Components of a catalog that is not known here
 
-    def _unknown(
+    def _unknown(  # noqa: C901
         self, component: dict[str, Any], scope: Scope, depth: int
     ) -> list[Any]:
         """Draw what the properties hold: rows as a table, values as fields, and an action."""
@@ -1945,7 +1945,7 @@ def _with_children(
 ) -> dict[str, Any]:
     """Return the field of a container with the widgets in the place of their ids."""
     place = child_field(name)
-    if name == "Columns":
+    if name in ("Columns", "Carousel"):
         return {place: held}
     if name == "Tabs":
         return {

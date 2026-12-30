@@ -11,7 +11,17 @@ from typing import Annotated
 
 import typer
 
-from ag_ui_kit.cli import ask, check, export, mcp, run, serve, validate, widgets
+from ag_ui_kit.cli import (
+    ask,
+    check,
+    examples,
+    export,
+    mcp,
+    run,
+    serve,
+    validate,
+    widgets,
+)
 
 app = typer.Typer(
     help="Chat with an AG-UI agent in the terminal or in a browser, and check its cards "
@@ -31,7 +41,9 @@ app = typer.Typer(
   [dim]# See one widget as JSON and as Python code[/dim]\n
   $ [bold cyan]ag-ui-kit widgets table[/bold cyan]\n\n
   [dim]# Find the event that breaks a rule of AG-UI[/dim]\n
-  $ [bold cyan]ag-ui-kit check answer.sse[/bold cyan]
+  $ [bold cyan]ag-ui-kit check answer.sse[/bold cyan]\n\n
+  [dim]# Download an example agent with its chat[/dim]\n
+  $ [bold cyan]ag-ui-kit examples get support-desk[/bold cyan]
 """,
 )
 
@@ -73,5 +85,5 @@ def _use_utf8() -> None:
             stream.reconfigure(encoding=encoding, errors=errors)
 
 
-for _module in (run, serve, ask, export, widgets, validate, check, mcp):
+for _module in (run, serve, ask, export, widgets, validate, check, examples, mcp):
     _module.register(app)

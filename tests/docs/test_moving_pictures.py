@@ -28,12 +28,9 @@ SUBJECTS = {
     "inspector": ["guides/inspector.md"],
     "settings": ["guides/web-channel.md"],
     "usage": ["guides/web-channel.md"],
-    "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
-    "shop-return": ["examples/shop-assistant.md"],
-    "shop-operations": ["examples/shop-operations.md"],
-    "support-desk": ["examples/support-desk.md"],
-    "simulation-agent": ["examples/simulation-agent.md"],
-    "local-services-agent": ["examples/local-services-agent.md"],
+    "support-desk": ["index.md", "../README.md", "examples/support-desk.md"],
+    "delivery-dispatch": ["examples/delivery-dispatch.md"],
+    "warehouse-operations": ["examples/warehouse-operations.md"],
 }
 PAGES = {
     f"{subject}-{channel}": pages
@@ -42,8 +39,9 @@ PAGES = {
 } | {
     "agent-interfaces-web": ["guides/agent-interfaces.md", "../README.md"],
     "agent-pages-packing-web": ["guides/agent-pages.md"],
-    "support-desk-photo-web": ["examples/support-desk.md"],
-    "support-desk-cancel-web": ["examples/support-desk.md"],
+    "support-desk-refund-web": ["examples/support-desk.md"],
+    "support-desk-swap-web": ["examples/support-desk.md"],
+    "delivery-dispatch-media-web": ["examples/delivery-dispatch.md"],
     "messages-web": ["guides/web-channel.md"],
     "messages-terminal": ["guides/terminal-channel.md"],
     "commands-web": ["guides/web-channel.md"],
@@ -84,3 +82,11 @@ def test_each_example_shows_both_channels():
     shown = {page for pages in SUBJECTS.values() for page in pages}
     examples = {f"examples/{path.name}" for path in (DOCS / "examples").glob("*-*.md")}
     assert examples and examples <= shown
+
+
+def test_every_image_is_on_a_page():
+    pages = [REPO / "README.md", *DOCS.rglob("*.md")]
+    text = "".join(page.read_text(encoding="utf-8") for page in pages)
+    images = [path.name for path in (DOCS / "assets" / "images").glob("*.png")]
+    assert images
+    assert [name for name in images if f"assets/images/{name}" not in text] == []

@@ -45,7 +45,8 @@ async def answer(session: ChatSession, approve: bool) -> None:
     item = next(
         i for i in session.items if isinstance(i, ApprovalItem) and i.status == "open"
     )
-    await click(session, item, "Approve" if approve else "Deny")
+    labels = session.labels
+    await click(session, item, labels.approve if approve else labels.deny)
 
 
 async def click(

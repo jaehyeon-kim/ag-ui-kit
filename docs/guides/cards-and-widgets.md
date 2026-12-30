@@ -16,7 +16,7 @@ Each decorator of `ComponentRegistry` registers a function for one kind of data:
 | `@cards.approval("cancel_order")` | the arguments of a call that waits for an [approval](approvals.md) | above the buttons of the question |
 
 - **Result:** the function returns a `Card`, or `None` for no card.
-- **Without a function:** a tool call is one line that opens to its arguments and its result as JSON. An activity shows its content as fields, and state is not shown.
+- **Without a function:** a tool call is one line that opens to its arguments and its result as JSON. An activity shows its content as fields, and state is not shown. The records that Pydantic AI keeps for itself, whose types begin with `pydantic_ai_`, are not shown either.
 - **Two functions for one name:** the second registration raises a `ValueError`.
 - **An error in the function:** the chat shows a notice with the reason in place of the card, writes the traceback to the logger `ag_ui_kit.client` and calls [`on_error`](web-channel.md#answers-and-texts). The run goes on.
 
@@ -80,7 +80,7 @@ def orders(result):
 
 - `Table.from_records` turns a list of mappings into a table. `columns` picks the keys and names the columns. An empty list needs `columns`.
 - `BarChart.from_records` draws the same list as bars. `labels` is the key that names the points, and `series` picks the keys with numbers. `LineChart` and `RadarChart` have the same method. A missing number is a gap, and a value that is no number raises a `ValueError`.
-- [`Tabs`](../widgets/layout/tabs.md), [`Columns`](../widgets/layout/columns.md) and [`Collapsible`](../widgets/layout/collapsible.md) hold widgets. One of them can hold another, and that one holds no third.
+- [`Tabs`](../widgets/layout/tabs.md), [`Columns`](../widgets/layout/columns.md), [`Carousel`](../widgets/layout/carousel.md) and [`Collapsible`](../widgets/layout/collapsible.md) hold widgets. One of them can hold another, and that one holds no third.
 
 The numbers come from the result of the tool, so the model cannot change them.
 

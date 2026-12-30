@@ -125,6 +125,23 @@ class CardGroup(VerticalGroup):
         .card-columns.-narrow { layout: vertical; }
         .card-columns.-narrow > .card-widgets { margin: 1 0 0 0; }
         .card-columns.-narrow > .card-widgets:first-child { margin: 0; }
+        .card-slides {
+            height: auto;
+            scrollbar-size-horizontal: 1;
+            scrollbar-color: $foreground 25%;
+            scrollbar-color-hover: $foreground 40%;
+            scrollbar-color-active: $primary;
+            scrollbar-background: $foreground 6%;
+            scrollbar-background-hover: $foreground 6%;
+            scrollbar-background-active: $foreground 6%;
+        }
+        .card-slides > .card-widgets {
+            width: 30;
+            margin: 0 1 0 0;
+            padding: 0 1;
+            border: round $foreground 30%;
+        }
+        .card-slides:focus > .card-widgets { border: round $primary; }
         CardTabs { height: auto; }
         CardTabs ContentSwitcher { height: auto; }
         CardTabs TabPane.card-widgets { height: auto; padding: 1 0 0 0; }

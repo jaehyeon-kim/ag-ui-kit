@@ -207,6 +207,8 @@ _ANSWERS: dict[str, Literal["approved", "denied", "answered", "cancelled"]] = {
 _MISSING = object()
 _SAVED_YET = 0.1
 """Seconds after which a page looks again whether the run has ended."""
+# Pydantic AI keeps records for itself under these names, such as a change of its tools
+_RECORDS = "pydantic_ai_"
 _REASONING_EVENTS = (
     ReasoningStartEvent,
     ReasoningMessageStartEvent,
@@ -1203,7 +1205,7 @@ class ChatSession:
                     self._ends_after_telling = False
                     raise asyncio.CancelledError
 
-    async def interact(self, interaction: Interaction) -> None:
+    async def interact(self, interaction: Interaction) -> None:  # noqa: C901
         """Take what the user did with a widget.
 
         An answer to a question whose run is still being saved waits for the end of the run.
@@ -1836,7 +1838,7 @@ class ChatSession:
                 _log.error("an error after the chat was given up", exc_info=error)
             raise
 
-    async def _end_work(self, task: asyncio.Task[None]) -> None:
+    async def _end_work(self, task: asyncio.Task[None]) -> None:  # noqa: C901
         """Close what the steps left open, save it, and take what comes next."""
         error = None if task.cancelled() else task.exception()
         # Another window works on the conversation, or has a question open in it
@@ -2999,7 +3001,7 @@ class ChatSession:
         if failed is not None:
             raise failed
 
-    async def _restore(self, item: Item, is_waiting: bool) -> None:
+    async def _restore(self, item: Item, is_waiting: bool) -> None:  # noqa: C901
         """Build the card of a saved item, and end what was going on.
 
         An approved call goes on once the other questions are answered too.
@@ -3046,7 +3048,7 @@ class ChatSession:
         if isinstance(item, ActivityItem) and item.card is None:
             item.card = _activity_card(item)
 
-    async def _expire_questions(self) -> None:
+    async def _expire_questions(self) -> None:  # noqa: C901
         """Close the questions of an earlier visit that cannot be answered any more."""
         gone: dict[str, ToolCall | None] = {}
         # One answer has to address all that the agent asked, so they expire together
@@ -3090,7 +3092,7 @@ class ChatSession:
 
     # What the chat shows
 
-    async def _show(self, event: BaseEvent) -> None:
+    async def _show(self, event: BaseEvent) -> None:  # noqa: C901
         """Show what one event changed."""
         if isinstance(event, _REASONING_EVENTS):
             await self._show_reasoning(event)
@@ -3389,6 +3391,9 @@ class ChatSession:
         message = self._run_state.find(message_id)
         if not isinstance(message, ActivityMessage):
             return
+        name = message.activity_type
+        if name.startswith(_RECORDS) and not self._has_function(name):
+            return
         item = self._find(ActivityItem, message_id)
         new = item is None
         if item is None:
@@ -3419,8 +3424,14 @@ class ChatSession:
         return (
             self.a2ui is not None
             and item.name == interfaces.ACTIVITY
-            and self.cards.find("activity", item.name) is None
-            and self.components.find("activity", item.name) is None
+            and not self._has_function(item.name)
+        )
+
+    def _has_function(self, activity: str) -> bool:
+        """Tell whether the application draws activities of a type itself."""
+        return any(
+            drawn.find("activity", activity) is not None
+            for drawn in (self.cards, self.components)
         )
 
     def _read_interface(
@@ -3617,7 +3628,7 @@ class ChatSession:
         if item is not None:
             await self._remove(item)
 
-    async def _use_interface(self, item: Item, interaction: Interaction) -> None:
+    async def _use_interface(self, item: Item, interaction: Interaction) -> None:  # noqa: C901
         """Take what the user typed and pressed in an interface of the agent."""
         # A check can wait for the agent, and the same click goes on with its answer
         for _ in range(MAX_FUNCTION_RUNS + 1):

@@ -99,6 +99,11 @@ class History:
         # Another window may have changed it meanwhile
         self.refresh()
 
+    @property
+    def is_open(self) -> bool:
+        """Whether the list lies over the chat."""
+        return "agk-history-open" in self._place.classes
+
     def hide(self) -> None:
         """Close the list on a narrow screen. Beside the chat it stays."""
         if self._changing is not None:
@@ -113,7 +118,7 @@ class History:
 
     def _set_open(self, is_open: bool) -> bool:
         """Open or close the list, and tell whether that changed something."""
-        was_open = "agk-history-open" in self._place.classes
+        was_open = self.is_open
         for element in (self._place, self._veil):
             switch(element, "agk-history-open", on=is_open)
         if self._opener is not None:

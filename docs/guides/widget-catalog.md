@@ -39,7 +39,7 @@ A list without a widget, a box without `Button`, two entries of one name and a m
 
 ## Components of a Card
 
-The components are a flat list. The one with the id `root` is a `Card`, and `Card`, `Columns`, `Tabs`, `Collapsible` and `Actions` name what they hold by its id:
+The components are a flat list. The one with the id `root` is a `Card`, and `Card`, `Columns`, `Carousel`, `Tabs`, `Collapsible` and `Actions` name what they hold by its id:
 
 ```python title="docs/snippets/widget-catalog/example.py:components" hl_lines="3 4 13 14"
 COMPONENTS = [

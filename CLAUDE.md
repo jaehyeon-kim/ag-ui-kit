@@ -8,6 +8,7 @@ A Python package that puts any AG-UI agent on the web, with NiceGUI, and in the 
 
 - Always pass `--all-extras` to `uv sync` and `uv run`. A plain `uv sync` removes the extras from the environment.
 - Run `tests/unit tests/terminal tests/conformance` in full once before a push or a pull request, not after each step. While fixing, run only the failed tests and the tests of the files you changed.
+- Run `tests/random` and `tests/browser` once before a push too, each in a run of its own. `tests/browser` opens Google Chrome without a window.
 - Run the full `tests/docs` only before a merge or a release, and the strict build at most once per commit.
 - No test calls a real model, Docker or the network. Use `ScriptedAgent` for an interface and `FunctionModel` for an agent.
 

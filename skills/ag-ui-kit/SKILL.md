@@ -51,7 +51,7 @@ A card is a list of widgets. [references/widgets.md](${CLAUDE_SKILL_DIR}/referen
 | Text | `Text`, `Markdown`, `Header`, `Section`, `Fields`, `Alert`, `Badges`, `Code` |
 | Charts | `BarChart` to compare, `LineChart` for a change over time, `PieChart` for shares, `ScatterChart` for two numbers of each point, `RadarChart`, `GaugeChart` for one number between limits, `HeatmapChart` |
 | Data | `Table`, `Metrics` for a few figures, `Progress`, `Tasks`, `Timeline`, `Tree`, `Diagram` |
-| Layout | `Divider`, `Columns`, `Tabs`, `Collapsible`, the last three of which hold widgets |
+| Layout | `Divider`, `Columns`, `Carousel`, `Tabs`, `Collapsible`, the last four of which hold widgets |
 | Forms | `Actions` for a row of the others, `Button`, `Select`, `Input`, `NumberInput`, `DateInput`, `TimeInput`, `PasswordInput`, `TagsInput`, `Checkbox`, `Slider`, `Rating` |
 | Media | `Image`, `Gallery`, `Video`, `Audio`, `Links`, `Map` |
 
@@ -160,7 +160,7 @@ An agent can send the card of its question as A2UI, in the `metadata` of the int
 - [ ] The agent's answer passes `ag-ui-kit check answer.sse`. [references/testing.md](${CLAUDE_SKILL_DIR}/references/testing.md) has the request that saves it.
 - [ ] The user knows how to start the agent and the interface.
 
-`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one as JSON and as Python code. `widgets`, `validate` and `check` take `--json`. `validate` and `check` exit with 1 when they find a mistake.
+`ag-ui-kit widgets` lists the widgets, and `ag-ui-kit widgets table` shows one as JSON and as Python code. `widgets`, `validate` and `check` take `--json`. `validate` and `check` exit with 1 when they find a mistake. `ag-ui-kit examples` lists complete agents with their chats, and `ag-ui-kit examples get support-desk` downloads one as a folder with a `requirements.txt`.
 
 When the MCP server of ag-ui-kit is connected, its tools `list_widgets`, `show_example`, `validate_card` and `check_stream` return the same documents. The user starts it with `ag-ui-kit mcp --allow-changes` to let `check_stream` post a message to a live agent, which then runs its tools and may call a paid model.
 

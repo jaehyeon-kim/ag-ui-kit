@@ -26,6 +26,8 @@ The public classes and functions of ag-ui-kit, from their docstrings. The names 
 
 ::: ag_ui_kit.A2UI
 
+::: ag_ui_kit.Carousel
+
 ::: ag_ui_kit.Catalog
 
 ::: ag_ui_kit.catalog_function
@@ -297,6 +299,12 @@ The module `ag_ui_kit.web`, which needs the extra `web`.
 ::: ag_ui_kit.web.WebChannel
 
 ::: ag_ui_kit.web.draw_card
+
+::: ag_ui_kit.web.draw_logo
+
+::: ag_ui_kit.web.draw_mode_button
+
+::: ag_ui_kit.web.favicon
 
 ---
 

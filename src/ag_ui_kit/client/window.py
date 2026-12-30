@@ -1107,7 +1107,7 @@ class Window(ChatSession):
             raise asyncio.CancelledError
         work.result()
 
-    async def _change_room(self, room: Room) -> None:
+    async def _change_room(self, room: Room) -> None:  # noqa: C901
         """Take the items of the open conversation away, and show those of another one.
 
         After a page that failed, the change goes on, and its first error is raised at the

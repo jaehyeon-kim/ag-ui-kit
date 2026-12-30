@@ -77,6 +77,10 @@ A theme changes only the chat, and not the page around it.
 
 A wrong value raises a `ValueError` that names it. So does a `text` or `muted` colour with a contrast below 4.5 on `page`, `surface` or `quiet`. A link or a state in a colour that would be hard to read is shown in a darker or lighter shade.
 
+With the mode `"system"`, a page of `web.run` has a button for light and dark in its title bar. The browser keeps the choice in the cookie `agk-mode` for a year, and the login page of `ag-ui-kit serve` follows it. With `"light"` or `"dark"` there is no button.
+
+On a page with `web.chat`, `web.draw_mode_button()` draws the button where it is called, such as in the header. It sets the mode of the whole page, so the page calls it once and does not call `ui.dark_mode`.
+
 ---
 
 ## Add a Logo
@@ -85,13 +89,15 @@ A wrong value raises a `ValueError` that names it. So does a `text` or `muted` c
 
 | Field | What it is |
 |---|---|
-| `logo` | the picture before the title, and above the greeting of an empty chat |
+| `logo` | the picture before the title, and above the greeting of an empty chat. The default is the icon of ag-ui-kit, and `None` shows none |
 | `logo_dark` | the logo of the dark mode. It needs `logo` |
-| `icon` | the icon of the browser tab, for `web.run` |
+| `icon` | the icon of the browser tab, with the same default |
 | `assistant` | what stands beside the answers |
 | `user` | what stands beside the messages of the user |
 
 A picture is the path of a file, or an address that starts with `https://`, `http://` or `data:image/`. A file ends in `.gif`, `.ico`, `.jpeg`, `.jpg`, `.png`, `.svg` or `.webp`. The server gives out only that file, and not its folder. `icon`, `assistant` and `user` also take an emoji or up to three letters. A file that does not exist, or another type, raises a `ValueError`.
+
+`web.run` sets the icon of the tab. A page with `web.chat` starts with `ui.run` of NiceGUI, and `ui.run(favicon=web.favicon(brand))` sets it there. `web.draw_logo(brand)` draws the logo in another part of the page, such as its header. Without a `Brand`, both show the icon of ag-ui-kit.
 
 ---
 

@@ -44,7 +44,10 @@ def skill():
 def commands():
     """The options of each visible command."""
     found = {}
-    for name, command in get_command(app).commands.items():
+    listed = dict(get_command(app).commands)
+    for part, command in listed["examples"].commands.items():
+        listed[f"examples {part}"] = command
+    for name, command in listed.items():
         if not command.hidden:
             options = {o for p in command.params for o in p.opts if o.startswith("--")}
             found[name] = options - _COMMON

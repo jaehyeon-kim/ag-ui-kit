@@ -79,7 +79,7 @@ class RunState:
         # Calls without a result that a run started again, until their arguments arrive
         self._restarted: set[str] = set()
 
-    def apply(self, event: BaseEvent, warn: Warn) -> None:
+    def apply(self, event: BaseEvent, warn: Warn) -> None:  # noqa: C901
         """Take one event into the messages, the state or the interrupts.
 
         Args:

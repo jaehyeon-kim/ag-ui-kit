@@ -389,7 +389,7 @@ class WebChannel(Channel):
         """Tell whether an item shows something else than its view."""
         return bool(view.drawn != self._look(item))
 
-    def _draw(self, view: _View, item: Item) -> None:
+    def _draw(self, view: _View, item: Item) -> None:  # noqa: C901
         """Draw an item into its view."""
         if not self._is_new(view, item):
             return

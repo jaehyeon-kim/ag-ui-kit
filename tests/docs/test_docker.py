@@ -2,24 +2,32 @@
 is checked by `scripts/check_image.py`, because no test needs Docker."""
 
 import re
+import runpy
 from ipaddress import ip_address, ip_network
 
 import pytest
 import yaml
-from docs_helpers import REPO, load
-from pydantic_ai.models.openai import OpenAIChatModel
+from docs_helpers import REPO, app_folder, load
+from example_chat import answer, rows, tools
+from pydantic_ai.models import infer_model
+from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.models.ollama import OllamaModel
+from scripted_model import scripted_model
+from snippet_runs import served
+from starlette.testclient import TestClient
 from typer.main import get_command
 
-from ag_ui_kit import ChatSession, HttpAgent
+from ag_ui_kit import Card, ChatSession, ComponentRegistry, Table
 from ag_ui_kit.cli import app
-from ag_ui_kit.client.items import MessageItem
-from examples.shop_assistant import agent as shop
+from ag_ui_kit.client.items import StateItem
 
 GUIDE = (REPO / "docs" / "guides" / "run-in-docker.md").read_text()
 IMAGE = (REPO / "docker" / "Dockerfile").read_text()
 FILES = REPO / "docs" / "snippets" / "run-in-docker"
 COMPOSE = yaml.safe_load((FILES / "compose.yaml").read_text())
+shop = load("shop_agent", REPO / "docker" / "shop_agent.py")
 serve_shop = load("serve_shop", REPO / "docker" / "serve_shop.py")
+script = load("script_of_shop", REPO / "tests" / "docs" / "scripts" / "shop_agent.py")
 
 
 def _variables():
@@ -118,28 +126,98 @@ def test_the_chat_believes_the_login_proxy_only():
     assert "PASSWORD_HASH" in proxy["environment"]
 
 
-async def test_the_example_agent_says_which_setting_is_missing(monkeypatch):
-    import httpx
-
-    monkeypatch.setattr(shop.agent, "_model", serve_shop.choose_model({}))
-    transport = httpx.ASGITransport(app=shop.app)
-    session = ChatSession(HttpAgent("http://agent/", transport=transport))
-    await session.send("Which orders are late?")
-    answer = [i.text for i in session.items if isinstance(i, MessageItem)][-1]
-    assert "Set `LLM_MODEL`" in answer
-    assert serve_shop.DEFAULT_BASE_URL in answer
+def test_the_example_agent_says_which_setting_is_missing(monkeypatch):
+    """The program of the image, up to the start of its server."""
+    for name in ("LLM_MODEL", "LLM_BASE_URL", "OLLAMA_BASE_URL"):
+        monkeypatch.setenv(name, "")
+    started = []
+    monkeypatch.setattr("uvicorn.run", lambda app, **_: started.append(app))
+    monkeypatch.syspath_prepend(REPO / "docker")
+    with app_folder(REPO / "docker"):
+        runpy.run_path(str(REPO / "docker" / "serve_shop.py"), run_name="__main__")
+    (app,) = started
+    with TestClient(app) as client:
+        assert client.get("/health").json() == {"status": "ok"}
+        request = {
+            "threadId": "t",
+            "runId": "r",
+            "messages": [{"id": "m", "role": "user", "content": "Which are late?"}],
+            "state": {},
+            "tools": [],
+            "context": [],
+            "forwardedProps": {},
+        }
+        assert "Set `LLM_MODEL`" in client.post("/", json=request).text
 
 
 @pytest.mark.parametrize(
-    ("settings", "address"),
+    ("settings", "model", "address"),
     [
-        ({}, serve_shop.DEFAULT_BASE_URL),
-        ({"LLM_BASE_URL": ""}, serve_shop.DEFAULT_BASE_URL),
-        ({"LLM_BASE_URL": "http://models:1234/v1"}, "http://models:1234/v1"),
+        ({"LLM_MODEL": "ollama:qwen3.5:4b"}, "qwen3.5:4b", serve_shop.DEFAULT_BASE_URL),
+        ({"LLM_MODEL": "qwen3:4b"}, "qwen3:4b", serve_shop.DEFAULT_BASE_URL),
+        (
+            {"LLM_MODEL": "ollama:a", "LLM_BASE_URL": "http://models:1234/v1"},
+            "a",
+            "http://models:1234/v1",
+        ),
     ],
 )
-def test_the_example_agent_asks_the_model_server(settings, address):
-    model = serve_shop.choose_model({"LLM_MODEL": "qwen3:4b", **settings})
-    assert isinstance(model, OpenAIChatModel)
-    assert model.model_name == "qwen3:4b"
-    assert model.base_url.rstrip("/") == address
+def test_the_example_agent_asks_the_model_server(settings, model, address, monkeypatch):
+    settings = dict(settings)
+    serve_shop.prepare(settings)
+    monkeypatch.setenv("OLLAMA_BASE_URL", settings["OLLAMA_BASE_URL"])
+    found = infer_model(settings["LLM_MODEL"])
+    assert isinstance(found, OllamaModel)
+    assert found.model_name == model
+    assert found.base_url.rstrip("/") == address
+
+
+def test_a_cloud_model_keeps_its_name():
+    settings = {"LLM_MODEL": "openai:gpt-5"}
+    serve_shop.prepare(settings)
+    assert settings["LLM_MODEL"] == "openai:gpt-5"
+
+
+cards = ComponentRegistry()
+
+
+@cards.state("/orders")
+def _orders(orders):
+    """Show the numbers and the states of the orders."""
+    return Card(
+        widgets=[
+            Table.from_records(orders, columns={"id": "Order", "status": "Status"})
+        ]
+    )
+
+
+@pytest.mark.parametrize("approve", [True, False])
+async def test_the_example_agent_cancels_after_approve(approve, monkeypatch):
+    """The state that the guides describe changes with the order."""
+    monkeypatch.setattr(shop, "ORDERS", shop.start_orders())
+    with shop.agent.override(model=scripted_model(script.answer)):
+        session = ChatSession(served(shop), cards=cards)
+        await session.send("Cancel order 1042")
+        assert session.status == "waiting"
+        await answer(session, approve=approve)
+    end = "cancelled" if approve else "late"
+    assert shop.ORDERS[1042].status == end
+    (shown,) = [item for item in session.items if isinstance(item, StateItem)]
+    assert rows(shown) == [[1041, "late"], [1042, end], [1044, "late"]]
+    assert tools(session)[:2] == [
+        ("list_orders", "done"),
+        ("cancel_order", "done" if approve else "denied"),
+    ]
+
+
+async def test_the_example_agent_answers_in_a_long_conversation():
+    """Pydantic AI counts the requests of all of it, and stops at 50 by default."""
+
+    async def fine(messages, info):
+        yield "Fine."
+
+    with shop.agent.override(model=FunctionModel(stream_function=fine)):
+        session = ChatSession(served(shop))
+        for number in range(52):
+            await session.send(f"Message {number}")
+    assert not [item.text for item in session.items if item.kind == "notice"]

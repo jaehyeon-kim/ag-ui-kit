@@ -33,7 +33,11 @@ class CommandList:
         self._list.props["aria-label"] = session.labels.commands
         box.props("role=combobox aria-autocomplete=list aria-expanded=false")
         box.props["aria-controls"] = f"c{self._list.id}"
-        box.on("keydown", self._press, js_handler="(event) => agk.listKey(event, emit)")
+        box.on(
+            "keydown",
+            self._press,
+            js_handler="(event) => window.agk?.listKey(event, emit)",
+        )
         box.on_value_change(self.show)
 
     def show(self) -> None:

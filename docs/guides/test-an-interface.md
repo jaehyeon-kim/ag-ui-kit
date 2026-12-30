@@ -125,7 +125,7 @@ A function in `actions` runs only after the check, so it needs no check of its o
 
 ## Tests of an Agent
 
-An agent runs without its model too. In Pydantic AI, a `FunctionModel` with a `stream_function` takes the place of the model, because the AG-UI adapter streams the answer. The four [examples](../examples/index.md) are tested this way. `HttpAgent(url, transport=httpx.ASGITransport(app))` reaches the application of the agent without a server.
+An agent runs without its model too. In Pydantic AI, a `FunctionModel` with a `stream_function` takes the place of the model, because the AG-UI adapter streams the answer. The [examples](../examples/index.md) are tested this way. `HttpAgent(url, transport=httpx.ASGITransport(app))` reaches the application of the agent without a server.
 
 ---
 

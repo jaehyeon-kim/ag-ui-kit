@@ -552,7 +552,7 @@ class ChatApp(App[None]):
         text = f"{_FRAMES[self._frame]} {self.labels.working} {stop}"
         self.query_one("#status", Static).update(content(text))
 
-    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:  # noqa: C901
         """
         Offer an action in the footer only while it does something.
 
