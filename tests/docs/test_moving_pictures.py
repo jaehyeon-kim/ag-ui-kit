@@ -13,6 +13,8 @@ SUBJECTS = {
     "streaming": ["guides/web-channel.md", "guides/terminal-channel.md"],
     "tool-card": ["guides/cards-and-widgets.md"],
     "approval": ["guides/approvals.md"],
+    "approval-card": ["guides/approvals.md"],
+    "catalog-functions": ["guides/catalog-functions.md"],
     "front-end-tool": ["guides/front-end-tools.md"],
     "card-form": ["guides/cards-and-widgets.md"],
     "shared-state": ["guides/shared-state.md"],
@@ -22,7 +24,10 @@ SUBJECTS = {
     "attachments": ["guides/attachments.md"],
     "agent-interfaces": ["guides/agent-interfaces.md"],
     "agent-pages": ["guides/agent-pages.md"],
+    "background": ["guides/conversations.md"],
     "inspector": ["guides/inspector.md"],
+    "settings": ["guides/web-channel.md"],
+    "usage": ["guides/web-channel.md"],
     "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
     "shop-return": ["examples/shop-assistant.md"],
     "shop-operations": ["examples/shop-operations.md"],
@@ -35,10 +40,15 @@ PAGES = {
     for channel in ("web", "terminal")
 } | {
     "agent-interfaces-web": ["guides/agent-interfaces.md", "../README.md"],
+    "agent-pages-packing-web": ["guides/agent-pages.md"],
     "messages-web": ["guides/web-channel.md"],
     "messages-terminal": ["guides/terminal-channel.md"],
     "commands-web": ["guides/web-channel.md"],
     "voice-web": ["guides/web-channel.md"],
+    "ratings-web": ["guides/web-channel.md"],
+    "ratings-terminal": ["guides/terminal-channel.md"],
+    "settings-terminal": ["guides/web-channel.md", "guides/terminal-channel.md"],
+    "earlier-terminal": ["guides/terminal-channel.md"],
     "commands-terminal": ["guides/terminal-channel.md"],
 }
 

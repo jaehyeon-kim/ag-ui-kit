@@ -1,6 +1,10 @@
 # Local Services Agent
 
-An agent that answers "Is Kafka running? Start it if not." It uses the tools of [odctl](https://jaehyeon.me/odctl/), which runs data services in Docker, through its MCP server. It asks before it starts anything.
+The Local Services Agent is a Pydantic AI agent that looks up the data services on a computer, and starts one after an approval. Its tools come from the MCP server of [odctl](https://jaehyeon.me/odctl/), which runs the services in Docker. It shows:
+
+- [an approval](#tools-and-the-approval) for one tool of an MCP server
+- [progress](#progress-of-a-start) of a tool that takes minutes, as an activity
+- [cards](#other-cards) for the result of a tool and for the approval
 
 === "Web"
 
@@ -10,18 +14,24 @@ An agent that answers "Is Kafka running? Start it if not." It uses the tools of 
 
     ![In a terminal, the agent finds no container and asks before it starts Kafka. A bar and a list show each service as it starts, and then a table shows the running containers](../assets/moving/local-services-agent-terminal.gif)
 
-## Before the First Run
+---
 
-It needs Docker and odctl. `odctl init` creates the folder with the settings of the services:
+<a id="before-the-first-run"></a>
+
+## Requirements
+
+The agent needs Docker and odctl. `odctl init` creates the folder with the settings of the services:
 
 ```bash
 uv tool install "odctl[mcp]>=1.15.0"
 (cd examples/local_services_agent && odctl init)
 ```
 
+---
+
 ## Tools and the Approval
 
-The agent gets the tools that read, and `up`, which starts services. `down` is left out, because it can remove data. `.approval_required()` stops the run before `up`:
+`MCPToolset` of Pydantic AI starts the server and offers its tools to the model. `filtered` keeps the tools that read, and `up`, which starts services. `approval_required` ends the run with a question before `up`:
 
 ```python title="examples/local_services_agent/agent.py:toolset"
 # `down` is left out, because it can remove data
@@ -58,6 +68,8 @@ odctl = MCPToolset[Any](
 )
 ```
 
+The agent lists `DeferredToolRequests` as an output, because a run can end with a question:
+
 ```python title="examples/local_services_agent/agent.py:agent"
 agent = Agent(
     example_model(answer),
@@ -76,9 +88,11 @@ agent = Agent(
 )
 ```
 
+---
+
 ## Progress of a Start
 
-`up` answers only when every service runs, which can take minutes. `process_tool_call` names a function that makes each call to the server. While `up` runs, this one asks odctl every second how far each service has come, and sends the answer to the chat as an activity:
+`up` answers only when every service runs, which can take minutes. `process_tool_call` of the toolset takes a function that makes each call to the server. While `up` runs, `report_start` asks odctl every second how far each service has come, and sends the answer to the chat as an activity:
 
 ```python title="examples/local_services_agent/agent.py:progress"
 # A server of odctl runs one tool at a time, so a second one looks while `up` runs.
@@ -203,6 +217,8 @@ def start(content: dict[str, Any]) -> Card:
     )
 ```
 
+---
+
 ## Other Cards
 
 `ps` returns the containers, and its card shows them as a table:
@@ -266,6 +282,8 @@ def up(arguments: dict[str, Any]) -> Card:
     return Card(widgets=[Header(text="Start these services?"), fields])
 ```
 
+---
+
 ## Runnable Example
 
 The folder [`examples/local_services_agent`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/local_services_agent) holds the complete example. Start the agent, then open the chat in a second terminal:
@@ -280,7 +298,7 @@ uv run --all-extras python -m examples.local_services_agent.web
 uv run --all-extras python -m examples.local_services_agent.terminal
 ```
 
-With Kafka stopped, the chat asks first. After Approve it shows the containers. This output is from the test of the example, which replays the answers of odctl:
+Send "Is Kafka running? Start it if not.". With Kafka stopped, the chat asks first. After Approve, the conversation in the terminal reads:
 
 ```text
 ┃ Is Kafka running? Start it if not.
@@ -322,4 +340,4 @@ With Kafka stopped, the chat asks first. After Approve it shows the containers. 
   Kafka is running at 127.0.0.1:9092.
 ```
 
-The first start downloads the images, which takes minutes. `odctl down kafka-lite`, in the example's folder, stops Kafka again.
+The first start downloads the images, which takes minutes. `odctl down kafka-lite`, in the folder of the example, stops Kafka again.

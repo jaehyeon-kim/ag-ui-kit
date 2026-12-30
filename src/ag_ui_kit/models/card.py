@@ -87,7 +87,7 @@ _CUSTOM: dict[str, type[CustomWidget]] = {}
 
 
 class CustomWidget(Model):
-    """The base of a widget of your own, which a card checks, holds and sends as any other.
+    """The base of a custom widget, which a card checks, holds and sends as any other.
 
     Its type holds a point, so that it is never the name of a later widget of ag-ui-kit.
     Register a function that draws it with `ComponentRegistry.widget` for each channel. A

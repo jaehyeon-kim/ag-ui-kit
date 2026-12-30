@@ -1,4 +1,4 @@
-"""Use it for a message that the user should not miss. `Text` with a style is enough for a remark, and `Badges` for a state in one word.
+"""Use it for a warning, an error or a notice that has to stand out. `Text` with a style is enough for a remark, and `Badges` for a state in one word.
 
 Keyboard: It takes no focus. A screen reader says the meaning before the title, such as "Warning".
 

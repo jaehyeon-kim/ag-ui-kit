@@ -43,13 +43,23 @@
           view = null;
           tell("closed");
         };
+        // Tells the chat about the Escape key, which leaves the full screen. A page can use the
+        // key for something of its own, and the chat has a button too.
+        const hearEscape = () =>
+          addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") return;
+            setTimeout(() => {
+              const method = "ui/notifications/ag-ui-kit-escape";
+              if (!event.defaultPrevented) parent.postMessage({ jsonrpc: "2.0", method }, "*");
+            });
+          });
         const open = (html) => {
           view = document.createElement("iframe");
           view.setAttribute("sandbox", FLAGS);
           view.title = document.title;
           // A second document in the frame is one that the page has gone to
           view.addEventListener("load", () => ++loads > 1 && view && close());
-          view.srcdoc = html;
+          view.srcdoc = `<script>(${hearEscape})()<\/script>${html}`;
           document.body.append(view);
         };
 

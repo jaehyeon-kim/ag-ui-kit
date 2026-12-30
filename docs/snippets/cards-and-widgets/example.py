@@ -1,4 +1,4 @@
-"""Shows the late orders as a table and a chart, with a button. Run it with `web` or `terminal`."""
+"""Draws the result of a tool as a table and a chart, with a button. Run it with `web` or `terminal`."""
 
 import sys
 
@@ -22,7 +22,7 @@ ORDERS = [
     {"id": 1044, "customer": "Lena Fischer", "days_late": 2},
 ]
 
-# Plays the part of the agent. Your chat has the agent's address here.
+# Scripted agent for the example. Pass the URL of an AG-UI endpoint in its place.
 agent = ScriptedAgent(
     [
         [

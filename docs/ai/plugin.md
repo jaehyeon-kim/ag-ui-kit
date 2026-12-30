@@ -2,7 +2,11 @@
 
 The plugin adds the [agent skill](agent-skill.md) and the [MCP server](mcp-server.md) to Claude Code, Codex or Antigravity with one install.
 
-## Before You Install
+---
+
+<a id="before-you-install"></a>
+
+## Requirements
 
 The plugin does not install ag-ui-kit. Its server runs the command `ag-ui-kit`, which needs the extra `mcp`:
 
@@ -12,9 +16,9 @@ uv tool install "ag-ui-kit[mcp]"
 
 Without the extra, `ag-ui-kit mcp` ends with an error that names this line.
 
-## Install
+---
 
-Run the lines of your tool.
+## Install
 
 Claude Code:
 
@@ -38,13 +42,17 @@ agy plugin install https://github.com/jaehyeon-kim/ag-ui-kit
 
 `ag-ui-kit@ag-ui-kit` is the name of the plugin, an `@`, and the name of the marketplace. Start a new session after the install, so the tool loads the skill and the server.
 
+---
+
 ## Check the Install
 
 - **Claude Code:** `claude plugin list` shows `ag-ui-kit@ag-ui-kit` as enabled.
 - **Codex:** `codex plugin list` shows ag-ui-kit with its status.
 - **Antigravity:** `agy plugin list` shows the plugin and its version.
 
-Then ask for something that needs it, such as "show the result of my agent's list_orders tool as a table with ag-ui-kit". The assistant loads the skill, and it can call the tool `list_widgets`.
+A request such as "show the result of the tool list_orders as a table with ag-ui-kit" then loads the skill, and the assistant can call the tool `list_widgets`.
+
+---
 
 ## Update
 
@@ -53,6 +61,8 @@ Then ask for something that needs it, such as "show the result of my agent's lis
 - **Antigravity:** run the install line again.
 
 Update the command with it: `uv tool upgrade ag-ui-kit`.
+
+---
 
 ## Limits
 

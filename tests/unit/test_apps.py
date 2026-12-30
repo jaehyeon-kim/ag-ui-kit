@@ -34,6 +34,7 @@ from ag_ui_kit import (
 from ag_ui_kit.client import apps as pages
 from ag_ui_kit.client.errors import AgUiKitError
 from ag_ui_kit.client.items import ActivityItem
+from ag_ui_kit.client.page_requests import download_of, state_of
 from ag_ui_kit.client.scripted import Step, call_frontend_tool, say, show_activity
 
 HOSTILE = "<img src=x onerror=alert(1)>"
@@ -432,3 +433,43 @@ async def test_a_function_that_is_not_async_holds_up_nobody() -> None:
     assert (await session.open_page(item)).html == "<p>Map</p>"
     assert threads
     assert threads[0] != threading.get_ident()
+
+
+@pytest.mark.parametrize(
+    ("look", "modes", "prefers"),
+    [
+        ({}, None, False),
+        ({"preferredDisplayMode": "fullscreen"}, None, True),
+        (
+            {
+                "availableDisplayModes": ["inline", "new", "fullscreen"],
+                "preferredDisplayMode": "fullscreen",
+            },
+            ("inline", "fullscreen"),
+            True,
+        ),
+        (
+            {
+                "availableDisplayModes": ["inline"],
+                "preferredDisplayMode": "fullscreen",
+            },
+            ("inline",),
+            False,
+        ),
+        ({"availableDisplayModes": 7, "preferredDisplayMode": 7}, None, False),
+    ],
+)
+async def test_an_app_says_how_it_can_be_shown(
+    look: dict[str, Any], modes: Any, prefers: bool
+) -> None:
+    """A mode that is not known is left out, and the page is shown all the same."""
+    page = await _open_app(_resource(_meta={"ui": look}))
+    assert (page.display_modes, page.prefers_full_screen) == (modes, prefers)
+
+
+def test_half_of_an_emoji_in_what_a_page_saves() -> None:
+    state = state_of({"state": {"note": "cut \ud83d"}})
+    assert state == {"note": "cut \ufffd"}
+    resource = {"uri": "file:///a.txt", "text": "cut \ud83d"}
+    params = {"contents": [{"type": "resource", "resource": resource}]}
+    assert download_of(params)

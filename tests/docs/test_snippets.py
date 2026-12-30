@@ -5,8 +5,12 @@ import copy
 import json
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
+from types import ModuleType
 
+import httpx
 import pytest
 from docs_helpers import FENCE, REPO, load, pages
 from example_chat import answer, tools
@@ -22,10 +26,21 @@ from snippet_runs import (
     screens,
     served,
 )
+from typer.testing import CliRunner
 
-from ag_ui_kit import A2UI, ChatSession, Interaction, Labels, check_stream, web
+from ag_ui_kit import (
+    A2UI,
+    ChatSession,
+    HttpAgent,
+    Interaction,
+    Labels,
+    StoreError,
+    check_stream,
+    web,
+)
+from ag_ui_kit.cli import app
 from ag_ui_kit.client.a2ui import InterfaceError, Interfaces, new_surface
-from ag_ui_kit.client.items import ActivityItem
+from ag_ui_kit.client.items import ActivityItem, ToolItem
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.cards.forms import CardBoxes
@@ -99,6 +114,63 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
     assert len(run_file(path, channel, monkeypatch=monkeypatch)) == 1
 
 
+@pytest.mark.parametrize("channel", ["web", "terminal"])
+@pytest.mark.parametrize("name", ["settings", "usage"])
+def test_an_option_of_both_channels_opens_on_both(name, channel, monkeypatch):
+    path = SNIPPETS / "web-channel" / f"{name}.py"
+    assert len(run_file(path, channel, monkeypatch=monkeypatch)) == 1
+
+
+async def test_the_agent_answers_with_the_model_of_the_settings():
+    """The choice of the user reaches the agent, and the fixed value goes along."""
+    options = example("web-channel", "settings").options
+    options = {name: options[name] for name in ("settings", "forwarded_props")}
+    agent = served(example("web-channel", "settings_agent"))
+    session = ChatSession(agent, **options)
+    await session.send(LATE)
+    assert session.items[-1].text == "Orders 1041 and 1042."
+    # `include_usage` lets the agent report its tokens
+    assert session.usage.total_tokens
+    await session.set_settings({"model": "large-model", "short": False})
+    await session.send(LATE)
+    assert session.items[-1].text == "Orders 1041 and 1042 are late."
+    scripted = example("web-channel", "settings").agent
+    session = ChatSession(scripted, **options)
+    await session.set_settings({"model": "large-model", "short": True})
+    await session.send(LATE)
+    shown = session.items[-1].text
+    assert shown == "A short answer from **large-model** for Main Street."
+
+
+async def test_the_tokens_of_a_user_are_counted():
+    module = example("web-channel", "usage")
+    session = ChatSession(module.agent, on_usage=module.options["on_usage"], user="ann")
+    await session.send(LATE)
+    await session.send(LATE)
+    assert module.TOKENS == {"ann": 2 * 1204}
+
+
+async def test_the_inspector_shows_the_tokens_of_the_page():
+    session = ChatSession(example("inspector").agent, inspector=True)
+    await session.send(LATE)
+    labels = Labels()
+    lines = labels.usage_of_models(session.inspector.runs[-1].usage)
+    total = labels.usage(session.usage)
+    lines.append(labels.inspector_conversation.format(count=total))
+    assert_on_page("guides/inspector.md", "tokens", "\n".join(lines))
+
+
+def test_ask_prints_the_answer_of_the_page(monkeypatch):
+    """The command asks the agent of Getting Started, over HTTP."""
+    transport = httpx.ASGITransport(app=example("getting-started", "agent").app)
+    monkeypatch.setattr(
+        HttpAgent, "_client", lambda self: httpx.AsyncClient(transport=transport)
+    )
+    result = CliRunner().invoke(app, ["ask", "http://127.0.0.1:8000", LATE])
+    assert result.exit_code == 0
+    assert_on_page("guides/terminal-channel.md", "ask", result.stdout.rstrip())
+
+
 @pytest.mark.parametrize(
     "file",
     [
@@ -107,17 +179,19 @@ def test_a_guide_opens_on_both_channels(topic, channel, monkeypatch, tmp_path):
         "docs/snippets/connect-an-agent/http_agent.py",
         "docs/snippets/cards-and-widgets/action.py",
         "docs/snippets/conversations/users.py",
+        "docs/snippets/conversations/own_store.py",
         "docs/snippets/agent-interfaces/example.py",
         "docs/snippets/widget-catalog/example.py",
         "docs/snippets/cards-and-widgets/own_widget.py",
         "docs/snippets/agent-pages/example.py",
+        "docs/snippets/agent-pages/packing.py",
         "docs/snippets/inspector/example.py",
         "docs/snippets/several-agents/headers.py",
         "docs/snippets/terminal-channel/example.py",
         "docs/snippets/terminal-channel/own_app.py",
         "docs/snippets/terminal-channel/own_style.py",
         "docs/snippets/web-channel/example.py",
-        "docs/snippets/your-own-style/example.py",
+        "docs/snippets/theme-and-layout/example.py",
         "docs/snippets/web-channel/answers.py",
         "docs/snippets/web-channel/commands.py",
         "docs/snippets/web-channel/voice.py",
@@ -136,6 +210,205 @@ def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
     # Some keep a file in the current folder
     monkeypatch.chdir(tmp_path)
     assert len(run_file(REPO / file, monkeypatch=monkeypatch)) == 1
+
+
+@pytest.mark.parametrize("channel", ["web", "terminal"])
+@pytest.mark.parametrize(
+    "file",
+    [
+        "connect-an-agent/renewed_token.py",
+        "approvals/agent_card.py",
+        "catalog-functions/example.py",
+        "catalog-functions/agent_function.py",
+    ],
+)
+def test_a_part_of_a_guide_opens_on_both_channels(file, channel, monkeypatch):
+    assert len(run_file(SNIPPETS / file, channel, monkeypatch=monkeypatch)) == 1
+
+
+async def test_a_token_is_renewed_before_it_ends(monkeypatch):
+    """Two requests share a token, and the third gets a new one."""
+    module = example("connect-an-agent", "renewed_token")
+    tokens = iter(
+        [{"text": "one", "ends": time.time() + 600}, {"text": "two", "ends": 0}]
+    )
+    users, sent = [], []
+
+    async def fetch(user):
+        users.append(user)
+        return next(tokens)
+
+    def answered(request):
+        sent.append(request.headers["authorization"])
+        return httpx.Response(401)
+
+    monkeypatch.setattr(module, "fetch_token", fetch)
+    monkeypatch.setattr(
+        HttpAgent,
+        "_client",
+        lambda self: httpx.AsyncClient(transport=httpx.MockTransport(answered)),
+    )
+    session = ChatSession(
+        "http://127.0.0.1:8000", headers=module.options["headers"], user="ann"
+    )
+    await session.send(LATE)
+    await session.send(LATE)
+    module.TOKENS["ann"]["ends"] = time.time() + 5
+    await session.send(LATE)
+    assert sent == ["Bearer one", "Bearer one", "Bearer two"]
+    assert users == ["ann", "ann"]
+
+
+async def test_a_card_of_the_agent_answers_its_question():
+    """A button picks the refund, and another one keeps the order."""
+    module = example("approvals", "agent_card")
+    last = []
+    for button in ("Voucher", "Keep the order"):
+        app = ChatApp(served(module), **module.options)
+        asked, answered = await screens(app, ["Cancel order 1042.", button])
+        assert "Order 1042 cost 48 €." in asked
+        last.append(answered)
+    assert "Order 1042 is cancelled. The refund goes to a voucher." in last[0]
+    assert "is cancelled" not in last[1]
+
+
+async def test_a_card_calls_the_functions_of_the_application():
+    """The stock is worked out again after an order, which the shelf has to have space for."""
+    module = example("catalog-functions")
+    session = ChatSession(module.agent, a2ui=module.options["a2ui"])
+    await session.send("Show the scarves.")
+
+    def card():
+        found = [i for i in session.items if getattr(i, "card", None) is not None]
+        return found[-1]
+
+    _, stock, count, order = card().card.widgets
+    assert stock.items[0].value == 4
+    for pieces, now in ((50, 4), (30, 34)):
+        click = Interaction(
+            item_id=card().id, widget_id=order.id, values={count.id: pieces}
+        )
+        await session.interact(click)
+        assert module.SHELVES["scarf"] == now
+        assert card().card.widgets[1].items[0].value == now
+    assert "Ordered 30 pieces. The new stock is 34." in card().card.model_dump_json()
+
+
+async def test_the_agent_calls_a_function_of_the_application():
+    module = example("catalog-functions")
+    session = ChatSession(module.agent, a2ui=module.options["a2ui"])
+    await session.send("How many cups are there?")
+    assert session.items[-1].text == "There are **31 cups** in the warehouse."
+
+
+async def test_a_card_calls_the_functions_of_the_agent():
+    module = example("catalog-functions", "agent_function")
+    app = ChatApp(module.agent, **module.options)
+    shown, reserved = await screens(app, ["Show the scarf.", "Reserve one"])
+    assert "48 €" in shown
+    assert "One scarf is reserved until Friday." in reserved
+
+
+async def test_the_page_of_the_packing_tells_the_agent():
+    """The text of the page goes along with the next message, and its state is kept."""
+    module = example("agent-pages", "packing")
+    session = ChatSession(module.agent, apps=module.options["apps"])
+    await session.send("Pack order 1042.")
+    (item,) = (item for item in session.items if session.is_page(item))
+    page = await session.open_page(item)
+    for method in (
+        "ui/update-model-context",
+        "ui/set-view-state",
+        "ui/download-file",
+        "ui/request-display-mode",
+    ):
+        assert method in page.html
+    text = {"type": "text", "text": "Packed: Tea cup"}
+    session.set_page_context(item, {"content": [text]})
+    await session.save_page_state(item, {"state": {"packed": ["Tea cup"]}})
+    await session.send("What is packed?")
+    assert "Packed: Tea cup" in session.items[-1].text
+    assert item.view_state == {"packed": ["Tea cup"]}
+
+
+async def test_a_failed_call_shows_the_reason_and_no_card():
+    module = example("chat-components", "failed_call")
+    session = ChatSession(module.agent, cards=module.options.get("cards"))
+    await session.send(LATE)
+    (call,) = (item for item in session.items if isinstance(item, ToolItem))
+    assert (call.status, call.card) == ("failed", None)
+    assert call.text == "The order service does not answer."
+
+
+async def test_a_store_of_ones_own():
+    """It does each step of the list, and refuses a change that somebody else overtook."""
+    module = example("conversations", "own_store")
+    store = module.MemoryStore()
+    session = ChatSession(module.agent, conversations=store, user="ann")
+    for text in ("Which orders are late?", "What sold best?"):
+        await session.send(text)
+        await session.new()
+    late, sold = "Which orders are late?", "What sold best?"
+
+    async def titles(**options):
+        return [entry.title for entry in await session.list_conversations(**options)]
+
+    assert await titles() == [sold, late]
+    assert await titles(limit=1) == [sold]
+    assert await titles(search="1042 LATE?") == [late]
+    first = (await session.list_conversations())[-1].id
+    await session.pin(first)
+    assert await titles() == [late, sold]
+    await session.rename(first, " Late ")
+    await session.open(first)
+    await session.send("And now?")
+    assert await titles() == ["Late", sold]
+    assert "And now?" in (await session.export(first)).text
+    await session.branch(session.items[-1].id)
+    assert len(await titles()) == 3
+    revision, content = store.load("ann", first)
+    assert store.load("ann", first, after=revision) is None
+    assert not store.save("ann", first, content, revision=revision - 1)
+    assert store.list_conversations("bob") == []
+    with pytest.raises(StoreError):
+        store.pin("bob", first)
+    await session.delete_all()
+    assert await titles() == []
+
+
+async def test_a_rating_finds_the_trace_of_its_answer(monkeypatch):
+    """The agent and the chat make the same id. The package langfuse is a stand-in here,
+    which takes what its version 5 takes."""
+    traces, scores = [], []
+
+    class Langfuse:
+        def create_trace_id(self, *, seed):
+            return f"trace of {seed}"
+
+        @contextmanager
+        def start_as_current_observation(self, *, name, trace_context):
+            traces.append(trace_context["trace_id"])
+            yield
+
+        def create_score(self, **score):
+            scores.append(score)
+
+    stand_in = ModuleType("langfuse")
+    stand_in.get_client = Langfuse
+    monkeypatch.setitem(sys.modules, "langfuse", stand_in)
+    monkeypatch.setattr("pydantic_ai.Agent.instrument_all", lambda: None)
+    chat = example("web-channel", "langfuse_chat")
+    agent = served(example("web-channel", "langfuse_agent"))
+    session = ChatSession(agent, on_rating=chat.rated)
+    await session.send("Which orders are late?")
+    answer = session.items[-1]
+    assert answer.text == "Orders 1041 and 1042 are late."
+    await session.rate(answer.id, "down", "Order 1044 is missing.")
+    await session.rate(answer.id, None)
+    assert [score["trace_id"] for score in scores] == traces * 2
+    shown = [(score["value"], score["comment"]) for score in scores]
+    assert shown == [("bad", "Order 1044 is missing."), ("taken back", None)]
+    assert len({(score["score_id"], score["timestamp"]) for score in scores}) == 1
 
 
 async def test_each_user_sends_their_own_token(monkeypatch):
@@ -381,8 +654,9 @@ def test_each_output_has_a_run():
         "guides/cards-and-widgets.md": 3,
         "guides/connect-an-agent.md": 2,
         "guides/front-end-tools.md": 2,
+        "guides/inspector.md": 1,
         "guides/shared-state.md": 3,
-        "guides/terminal-channel.md": 1,
+        "guides/terminal-channel.md": 2,
         "guides/test-an-interface.md": 3,
         "guides/widget-catalog.md": 1,
         "how-it-works.md": 1,

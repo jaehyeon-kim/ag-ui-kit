@@ -12,7 +12,7 @@ import pytest
 from mcp import Client
 from typer.testing import CliRunner
 
-from ag_ui_kit import ScriptedAgent, terminal
+from ag_ui_kit import ChatSession, ConversationStore, ScriptedAgent, terminal
 from ag_ui_kit.cli import app
 from ag_ui_kit.client import check as client_check
 from ag_ui_kit.client.agent import HttpAgent
@@ -60,7 +60,8 @@ def test_the_version_is_printed() -> None:
 
 
 @pytest.mark.parametrize(
-    "command", ["run", "serve", "widgets", "validate", "check", "mcp"]
+    "command",
+    ["run", "serve", "ask", "export", "widgets", "validate", "check", "mcp"],
 )
 def test_each_command_has_help_with_an_example(command: str) -> None:
     """The help ends with a line to copy."""
@@ -73,14 +74,76 @@ def test_each_command_has_help_with_an_example(command: str) -> None:
 
 def test_run_opens_the_terminal_chat(monkeypatch: pytest.MonkeyPatch) -> None:
     """The address reaches the chat, and a word that is no address is refused."""
-    seen: list[str] = []
-    monkeypatch.setattr(terminal, "run", seen.append)
+    seen: list[Any] = []
+    monkeypatch.setattr(terminal, "run", lambda url, **o: seen.append((url, o)))
     assert _run("run", "http://127.0.0.1:8000/").exit_code == 0
-    assert _run("run", "HTTP://127.0.0.1:8000/A").exit_code == 0
-    assert seen == ["http://127.0.0.1:8000/", "HTTP://127.0.0.1:8000/A"]
+    options = ("--times", "--no-notices")
+    assert _run("run", "HTTP://127.0.0.1:8000/A", *options).exit_code == 0
+    assert seen == [
+        ("http://127.0.0.1:8000/", {"times": False, "notices": True}),
+        ("HTTP://127.0.0.1:8000/A", {"times": True, "notices": False}),
+    ]
     refused = _run("run", "127.0.0.1:8000")
     assert refused.exit_code == 2
     assert "Start it with http://" in refused.stderr
+
+
+async def _talk(store: ConversationStore, user: str, text: str) -> str:
+    """Keep a conversation, and return its id."""
+    agent = ScriptedAgent([say("Yes.")])
+    session = ChatSession(agent, conversations=store, user=user)
+    await session.send(text)
+    return session.thread_id
+
+
+async def test_export_writes_a_file_for_each_conversation(tmp_path: Path) -> None:
+    """All of them, or those of one user, or one, and never over another file."""
+    file = tmp_path / "chats.db"
+    store = ConversationStore(file)
+    first = await _talk(store, "ann", "Same title")
+    await _talk(store, "ann", "Same title\n\x1b[31m")
+    await _talk(store, "bob", "Of Bob")
+    folder = tmp_path / "a" / "b"
+    done = _run("export", file, "--output", folder)
+    assert done.exit_code == 0, done.output
+    assert "Wrote 3 conversation(s)." in done.stdout
+    assert "\x1b" not in done.stdout
+    texts = [path.read_text(encoding="utf-8") for path in folder.glob("*.md")]
+    assert min(text.split("\n")[0] for text in texts) == "# Of Bob"
+    assert sum("\nann, " in text for text in texts) == 2
+    # A second time, the first files stay
+    one = ("--user", "ann", "--conversation", first, "--format", "json")
+    for count in (1, 2):
+        assert _run("export", file, "--output", folder, *one).exit_code == 0
+        assert len(list(folder.glob("*.json"))) == count
+    values = json.loads(next(folder.glob("*.json")).read_text(encoding="utf-8"))
+    assert (values["id"], values["user"]) == (first, "ann")
+
+
+async def test_export_refuses_what_it_cannot_read(tmp_path: Path) -> None:
+    """No file is made of a wrong name, and a damaged conversation stops no other."""
+    missing = tmp_path / "missing.db"
+    refused = _run("export", missing)
+    assert refused.exit_code == 2
+    assert "is not a file" in refused.stderr
+    assert not missing.exists()
+    file = tmp_path / "chats.db"
+    store = ConversationStore(file)
+    await _talk(store, "", "Good")
+    store.save("", "bad\x1b[31m", "{", revision=0, title="Bad")
+    for options, words in (
+        (("--format", "pdf"), "Use markdown or json"),
+        (("--user", "eve"), "has no such conversation"),
+        (("--conversation", "x"), "has no such conversation"),
+    ):
+        refused = _run("export", file, "--output", tmp_path, *options)
+        assert refused.exit_code == 2
+        assert words in refused.stderr
+    partly = _run("export", file, "--output", tmp_path)
+    assert partly.exit_code == 1
+    assert "Error: bad[31m: " in partly.stderr
+    assert "Wrote 1 conversation(s)." in partly.stdout
+    assert _run("export", file, "--output", file).exit_code == 2
 
 
 def test_widgets_are_listed_and_shown() -> None:
@@ -266,7 +329,8 @@ from typer.testing import CliRunner
 from ag_ui_kit.cli import app
 def run(*arguments):
     return CliRunner().invoke(app, list(arguments))
-for command in ("run", "serve", "widgets", "validate", "check", "mcp"):
+for command in ("run", "serve", "ask", "export", "widgets", "validate", "check",
+    "mcp"):
     assert run(command, "--help").exit_code == 0
 for arguments, extra in ((("run", "http://a/"), "terminal"),
     (("serve", "http://a/"), "web"),

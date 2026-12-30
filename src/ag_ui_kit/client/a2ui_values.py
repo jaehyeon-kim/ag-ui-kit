@@ -24,6 +24,9 @@ from ag_ui_kit.config import (
 Path = tuple[str, ...]
 """The steps into the data of an interface, from its root."""
 
+OwnFunctions = Callable[[str, dict[str, Any], Any], Any]
+"""Runs a function that A2UI does not have, by its name, its arguments and its catalog."""
+
 _EMAIL = re.compile(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+")
 _MONTHS = [
     "January",
@@ -211,14 +214,18 @@ def is_true(value: Any) -> bool:
 class Values:
     """Works out the values of one interface for one drawing."""
 
-    def __init__(self, data: Any, *, is_v1: bool, work: Work) -> None:
+    def __init__(
+        self, data: Any, *, is_v1: bool, work: Work, own: OwnFunctions | None = None
+    ) -> None:
         """Take the data of the interface.
 
         Args:
             data: The data.
             is_v1: Whether the agent writes A2UI 1.0, where `path` alone is no binding.
             work: Counts what the drawing costs.
+            own: Runs the functions of the application and of the agent.
         """
+        self._own = own
         self._data = data
         self._is_v1 = is_v1
         self._work = work
@@ -290,6 +297,7 @@ class Values:
                 {k: self.value(v, scope, depth + 1) for k, v in arguments.items()},
                 scope,
                 depth,
+                value.get("catalogId"),
             )
         return {
             key[1:] if key.startswith("@@") else key: self.value(v, scope, depth + 1)
@@ -314,7 +322,12 @@ class Values:
         return text
 
     def _call(
-        self, name: str, arguments: dict[str, Any], scope: Scope, depth: int
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        scope: Scope,
+        depth: int,
+        catalog: Any,
     ) -> Any:
         """Run one of the known functions."""
         if name == "@index":
@@ -322,19 +335,25 @@ class Values:
             first = int(offset) if offset is not None and _is_number(offset) else 0
             return None if scope.index is None else scope.index + first
         if name == "formatString":
-            return _Template(self, as_words(arguments.get("value")), scope, depth).fill(
-                self._work
-            )
+            template = as_words(arguments.get("value"))
+            return _Template(self, template, scope, depth, catalog).fill(self._work)
         if name == "regex":
             pattern, text = as_words(arguments.get("pattern")), arguments.get("value")
             return matches(pattern, as_words(text), self._work.steps)
         function = _FUNCTIONS.get(name)
         if function is None:
+            if self._own is not None and not name.startswith("@"):
+                return self._own(name, arguments, catalog)
             raise UnknownFunctionError(f"the function {name[:80]} is not known")
         return function(arguments)
 
     def call(
-        self, name: str, arguments: dict[str, Any], scope: Scope, depth: int
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        scope: Scope,
+        depth: int,
+        catalog: Any,
     ) -> Any:
         """Run a function that a text names.
 
@@ -343,18 +362,22 @@ class Values:
             arguments: Its arguments, worked out already.
             scope: Where the component stands.
             depth: How many functions stand around it.
+            catalog: The catalog that the text belongs to.
 
         Returns:
             What the function returns.
         """
         self._work.count(1)
-        return self._call(name, arguments, scope, depth + 1)
+        return self._call(name, arguments, scope, depth + 1, catalog)
 
 
 class _Template:
     """Fills the `${...}` in a text of `formatString`."""
 
-    def __init__(self, values: Values, text: str, scope: Scope, depth: int) -> None:
+    def __init__(
+        self, values: Values, text: str, scope: Scope, depth: int, catalog: Any
+    ) -> None:
+        self._catalog = catalog
         self._values = values
         self._text = text
         self._scope = scope
@@ -406,7 +429,8 @@ class _Template:
         self._place = found.end()
         if self._text.startswith("(", self._place):
             self._place += 1
-            return self._values.call(word, self._arguments(depth), self._scope, depth)
+            arguments = self._arguments(depth)
+            return self._values.call(word, arguments, self._scope, depth, self._catalog)
         if word in ("true", "false", "null"):
             return {"true": True, "false": False, "null": None}[word]
         if _NUMBER.fullmatch(word):
@@ -597,6 +621,18 @@ def _any_of(arguments: dict[str, Any]) -> bool:
 
 def _refuse_url(_: dict[str, Any]) -> NoReturn:
     raise UnknownFunctionError("openUrl works on a button alone")
+
+
+def is_built_in(name: str) -> bool:
+    """Tell whether A2UI has a function of this name itself.
+
+    Args:
+        name: The name.
+
+    Returns:
+        True for one that no application can have.
+    """
+    return name in _FUNCTIONS or name in ("formatString", "regex")
 
 
 _FUNCTIONS: dict[str, Callable[[dict[str, Any]], Any]] = {

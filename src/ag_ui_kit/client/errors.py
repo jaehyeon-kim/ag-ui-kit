@@ -29,6 +29,10 @@ class PageError(AgUiKitError):
     """A page of the agent cannot be shown, or it asked for what it may not have."""
 
 
+class PageStateError(PageError):
+    """The state of a page is not saved now, and a later try may work."""
+
+
 class StoreError(AgUiKitError):
     """The file of conversations cannot be used, or it has no such conversation."""
 

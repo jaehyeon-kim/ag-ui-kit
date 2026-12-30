@@ -40,7 +40,7 @@ class Colors:
     primary: str | None = None
     """The main button, the ring around what has the focus, and links."""
     page: str | None = None
-    """The ground of the page of `web.run`. In a page of yours, the chat has no ground."""
+    """The background of the page of `web.run`. With `web.chat`, the chat has none."""
     surface: str | None = None
     """The ground of a card and of the message box."""
     quiet: str | None = None
@@ -108,8 +108,8 @@ class Theme:
     radius: int | None = None
     """The radius of a card's corners in pixels, from 0 to 24. The other corners follow it."""
     css: str | Path | None = None
-    """Styles of your own, as the path of a file or as text. They are stronger than the
-    styles of the chat."""
+    """A stylesheet, as the path of a file or as text. Its styles are stronger than the styles
+    of the chat."""
 
     def __post_init__(self) -> None:
         """Check the values, because a browser ignores a wrong one without a word.

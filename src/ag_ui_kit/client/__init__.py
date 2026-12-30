@@ -18,14 +18,16 @@ from ag_ui_kit.client.errors import (
     StoreError,
     StreamError,
 )
+from ag_ui_kit.client.functions import CatalogFunction, catalog_function
 from ag_ui_kit.client.items import Attachment, Interaction
 from ag_ui_kit.client.labels import Labels
 from ag_ui_kit.client.media import Media
 from ag_ui_kit.client.registry import ComponentRegistry
 from ag_ui_kit.client.scripted import ScriptedAgent
 from ag_ui_kit.client.session import ChatSession
-from ag_ui_kit.client.store import Conversation, ConversationStore
+from ag_ui_kit.client.store import Conversation, ConversationStore, Store
 from ag_ui_kit.client.tools import FrontendTool, frontend_tool
+from ag_ui_kit.client.usage import Usage
 
 __all__ = [
     "A2UI",
@@ -38,6 +40,7 @@ __all__ = [
     "AttachmentError",
     "Attachments",
     "Catalog",
+    "CatalogFunction",
     "ChatBusyError",
     "ChatSession",
     "Command",
@@ -54,8 +57,11 @@ __all__ = [
     "Page",
     "PageError",
     "ScriptedAgent",
+    "Store",
     "StoreError",
     "StreamError",
+    "Usage",
+    "catalog_function",
     "check_stream",
     "frontend_tool",
 ]

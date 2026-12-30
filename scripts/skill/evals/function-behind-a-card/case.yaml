@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: function-behind-a-card
+expected_outcome: |
+  chat.py passes both functions in a Catalog with an id to A2UI, reserve needs a click, the agent may call neither, and a test that passed shows it.
+context:
+  scaffold_script: place-files.sh

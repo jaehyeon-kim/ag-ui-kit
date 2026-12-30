@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from functools import partial
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -23,8 +24,10 @@ from ag_ui_kit import (
     AppRequest,
     Apps,
     ChatSession,
+    ConversationStore,
     HttpAgent,
     ScriptedAgent,
+    StoreError,
     check_stream,
     web,
 )
@@ -47,7 +50,7 @@ class _Browser:
         self.user = user
         self.calls: list[tuple[str, list[Any]]] = []
         pattern = re.compile(
-            r"agk\.(\w+Page)\(getHtmlElement\(\d+\), \.\.\.(.*)\)", re.DOTALL
+            r"agk\.(\w+Page|endCall)\(getHtmlElement\(\d+\), \.\.\.(.*)\)", re.DOTALL
         )
         user.javascript_rules[pattern] = self._note
 
@@ -505,3 +508,377 @@ def test_the_lines_of_a_message_are_tidied_in_no_time() -> None:
     long = "a" + " " * 900_000 + "b"
     assert _message({"content": {"type": "text", "text": long}}) == ""
     assert time.perf_counter() - started < 2
+
+
+# What an app keeps, saves and tells
+
+
+def _file(uri: str, **content: Any) -> dict[str, Any]:
+    return {"type": "resource", "resource": {"uri": uri, **content}}
+
+
+async def test_a_file_is_saved_only_by_the_user() -> None:
+    apps = Apps(request=_weather)
+    async with _open(APP, apps) as (browser, session):
+        saved: list[tuple[Any, ...]] = []
+        browser.user.client.download = lambda *file: saved.append(file)  # type: ignore[union-attr,method-assign]
+        contents = [
+            _file("file:///a/../%2Fetc/export%20\u202e1.json", text="{}"),
+            _file("file:///x.png", blob="AAEC"),
+        ]
+        browser.ask(1, "ui/download-file", {"contents": contents})
+        await _until(lambda: bool(browser.question()))
+        assert "export 1.json (2 B)\nx.png (3 B)" in browser.question()
+        assert not saved
+        browser.press("Save")
+        assert await browser.answer(1) == ({}, None)
+        octets = "application/octet-stream"
+        assert saved == [
+            (b"{}", "export 1.json", octets),
+            (b"\x00\x01\x02", "x.png", octets),
+        ]
+        assert len([i for i in session.items if isinstance(i, MessageItem)]) == 1
+        browser.ask(2, "ui/download-file", {"contents": contents})
+        await _until(lambda: bool(browser.question()))
+        browser.press("Cancel")
+        assert (await browser.answer(2))[1]["code"] == -32000
+        assert len(saved) == 2
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        None,
+        [],
+        ["x"],
+        [_file("file:///x")],
+        [_file("file:///x", blob="?")],
+        [_file("file:///x", text="x")] * 6,
+        [{"type": "resource_link", "uri": "javascript:alert(1)"}],
+        [{"type": "resource_link", "uri": "/_nicegui"}],
+        [{"type": "resource_link", "uri": "https://a.example"}] * 2,
+    ],
+)
+async def test_a_wrong_file_is_refused(contents: Any) -> None:
+    async with _open(APP, Apps(request=_weather)) as (browser, _):
+        browser.ask(1, "ui/download-file", {"contents": contents})
+        assert (await browser.answer(1))[1]["code"] == -32000
+        assert not browser.question()
+
+
+def _tells(text: str, **more: Any) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": text}], **more}
+
+
+async def test_an_app_tells_the_agent_what_the_user_sees() -> None:
+    """Each text takes the place of the one before, and goes until the user stops it."""
+    runs = [APP, say("One"), say("Two"), say("Three")]
+    agent = ScriptedAgent(runs)
+    chats: list[ChatSession] = []
+    apps = Apps(request=_weather, context_servers=["weather"])
+    async with user_simulation(
+        lambda: chats.append(web.chat(agent, apps=apps))
+    ) as user:
+        await user.open("/")
+        browser, session = _Browser(user), chats[0]
+        await session.send("Show it")
+        browser.ask(1, "ui/update-model-context", _tells("old"))
+        params = _tells(f"Oslo\u200b {HOSTILE}", structuredContent={"id": 7})
+        browser.ask(2, "ui/update-model-context", params)
+        assert await browser.answer(2) == ({}, None)
+        (place,) = browser.find("agk-app-context")
+        with user:
+            seen = [e.text for e in ElementFilter(kind=ui.label).within(instance=place)]
+        assert seen[1] == f'Oslo {HOSTILE}\n{{"id": 7}}'
+        await session.send("And now?")
+        (context,) = agent.inputs[1].context or []
+        assert context.value == seen[1]
+        assert "Weather" in context.description
+        browser.press("Do not send it")
+        assert not place.visible
+        browser.ask(3, "ui/update-model-context", _tells("again"))
+        assert (await browser.answer(3))[1]["message"] == "the user said no"
+        await session.send("And then?")
+        assert not agent.inputs[2].context
+
+
+@pytest.mark.parametrize(
+    ("servers", "params"),
+    [
+        ([], _tells("x")),
+        (["other"], _tells("x")),
+        (["weather"], _tells("x" * 4001)),
+        (["weather"], {"content": [{"type": "image", "data": ""}]}),
+        (["weather"], {"content": "x"}),
+        (["weather"], {"structuredContent": [1]}),
+    ],
+)
+async def test_a_context_that_is_not_allowed_is_refused(
+    servers: list[str], params: dict[str, Any]
+) -> None:
+    apps = Apps(request=_weather, context_servers=servers)
+    async with _open(APP, apps) as (browser, session):
+        browser.ask(1, "ui/update-model-context", params)
+        assert (await browser.answer(1))[1]["code"] == -32000
+        assert not session._contexts_of_pages()
+
+
+async def test_the_context_goes_with_its_page() -> None:
+    apps = Apps(request=_weather, context_servers=["weather"])
+    async with _open(APP, apps) as (browser, session):
+        browser.ask(1, "ui/update-model-context", _tells("Oslo"))
+        await browser.answer(1)
+        assert session._contexts_of_pages()
+        await session.new()
+        assert not session._contexts_of_pages()
+
+
+async def test_a_page_opens_again_as_the_user_left_it(tmp_path: Path) -> None:
+    """The state is in the file and in the next frame, and never with the agent."""
+    store = ConversationStore(tmp_path / "chats.db")
+    chats: list[ChatSession] = []
+    agent = ScriptedAgent([APP, say("One")])
+    apps = Apps(request=_weather)
+    async with user_simulation(
+        lambda: chats.append(
+            web.chat(agent, apps=apps, conversations=store, user="ada")
+        )
+    ) as user:
+        await user.open("/")
+        browser, session = _Browser(user), chats[0]
+        await session.send("Show it")
+        for key, state in enumerate(({"tab": 1}, {"tab": 2, "draft": "private"})):
+            browser.ask(key, "ui/set-view-state", {"state": state})
+        assert await browser.answer(0) == await browser.answer(1) == ({}, None)
+        first = session.thread_id
+        await session.new()
+        browser.calls.clear()
+        await session.open(first)
+        await _until(lambda: any(name == "openPage" for name, _ in browser.calls))
+        settings = next(v[0] for name, v in browser.calls if name == "openPage")
+        assert settings["state"] == {"tab": 2, "draft": "private"}
+        await session.send("And now?")
+        assert "private" not in agent.inputs[1].model_dump_json()
+        # The conversation takes it along
+        await session.delete(first)
+    assert b"private" not in b"".join(p.read_bytes() for p in tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "params", [{}, {"state": [1]}, {"state": {"a": "x" * 140_000}}]
+)
+async def test_a_wrong_state_is_refused_for_ever(params: dict[str, Any]) -> None:
+    async with _open(APP, Apps(request=_weather)) as (browser, _):
+        browser.ask(1, "ui/set-view-state", params)
+        assert (await browser.answer(1))[1]["code"] == -32602
+
+
+async def test_a_state_that_cannot_be_saved_now(tmp_path: Path) -> None:
+    """The page learns that a later try may work."""
+    store = ConversationStore(tmp_path / "chats.db")
+    chats: list[ChatSession] = []
+    async with user_simulation(
+        lambda: chats.append(
+            web.chat(
+                ScriptedAgent([APP]),
+                apps=Apps(request=_weather),
+                conversations=store,
+                user="ada",
+            )
+        )
+    ) as user:
+        await user.open("/")
+        browser = _Browser(user)
+        await chats[0].send("Show it")
+
+        def broken(*_: Any, **__: Any) -> bool:
+            raise StoreError("the disk is full")
+
+        store.save = broken  # type: ignore[method-assign]
+        browser.ask(1, "ui/set-view-state", {"state": {}})
+        assert (await browser.answer(1))[1]["code"] == -32603
+
+
+async def test_a_page_of_the_agent_itself_keeps_nothing() -> None:
+    async with _open(HTML) as (browser, _):
+        browser.ask(1, "ui/set-view-state", {"state": {}})
+        assert (await browser.answer(1))[1]["code"] == -32603
+        browser.ask(2, "ui/update-model-context", _tells("x"))
+        assert (await browser.answer(2))[1]["code"] == -32000
+
+
+async def test_a_page_saves_its_work_before_it_goes() -> None:
+    """Before another conversation, and before the page is drawn again or removed."""
+    changed = show_activity("html", {"title": "New", "html": "<p>y</p>"})
+    agent = ScriptedAgent([HTML, changed, HTML])
+    chats: list[ChatSession] = []
+    async with user_simulation(
+        lambda: chats.append(web.chat(agent, apps=Apps()))
+    ) as user:
+        await user.open("/")
+        session = chats[0]
+        left: list[str] = []
+        user.javascript_rules[re.compile(r".*agk\.closePage.*", re.DOTALL)] = lambda _: (
+            left.append(session.thread_id)
+        )
+        await session.send("Show it")
+        page = next(i for i in session.items if isinstance(i, ActivityItem))
+        first = session.thread_id
+        page.data = {**page.data, "html": "<p>z</p>"}
+        await session._change(page)
+        assert left == [first]
+        await session._change(page)
+        assert left == [first]
+        await session.new()
+        assert left[1] == first
+
+
+async def test_an_app_learns_that_the_user_stopped_the_run() -> None:
+    """A page can be there before the result of its tool."""
+    step = show_activity(
+        "mcp-apps", {"resourceUri": "ui://weather/map", "serverId": "weather"}
+    )
+    for is_stopped in (True, False):
+        chats: list[ChatSession] = []
+        agent = ScriptedAgent([[step, say("Thank you.")]], delay=0.05)
+        async with user_simulation(
+            partial(_add_chat, chats, agent, Apps(request=_weather))
+        ) as user:
+            await user.open("/")
+            calls, session = _Browser(user).calls, chats[0]
+            sending = asyncio.create_task(session.send("Show it"))
+            await _until(partial(_has, calls, "openPage"))
+            assert not [v for n, v in calls if n == "endCall"]
+            if is_stopped:
+                await session.stop()
+            await asyncio.wait({sending})
+            ended = [v for n, v in calls if n == "endCall"]
+            assert ended == [["The run ended before the result." if is_stopped else ""]]
+
+
+def _has(calls: list[tuple[str, list[Any]]], name: str) -> bool:
+    return any(called == name for called, _ in calls)
+
+
+def _add_chat(chats: list[ChatSession], agent: ScriptedAgent, apps: Apps) -> None:
+    chats.append(web.chat(agent, apps=apps))
+
+
+async def test_no_stays_no_when_the_agent_changes_the_page() -> None:
+    apps = Apps(request=_weather, context_servers=["weather"])
+    async with _open(APP, apps) as (browser, session):
+        browser.ask(1, "ui/update-model-context", _tells("Oslo"))
+        await browser.answer(1)
+        browser.press("Do not send it")
+        item = next(i for i in session.items if isinstance(i, ActivityItem))
+        item.data = {**item.data, "toolInput": {"order": 2}}
+        await session._change(item)
+        browser.ask(2, "ui/update-model-context", _tells("Oslo"))
+        assert (await browser.answer(2))[1]["message"] == "the user said no"
+        assert not session._contexts_of_pages()
+
+
+async def test_a_second_window_keeps_what_a_page_tells(tmp_path: Path) -> None:
+    store = ConversationStore(tmp_path / "chats.db")
+    apps = Apps(request=_weather, context_servers=["weather"])
+    chats: list[ChatSession] = []
+    agent = ScriptedAgent([APP, say("One")])
+    async with user_simulation(
+        lambda: chats.append(
+            web.chat(agent, apps=apps, conversations=store, user="ann")
+        )
+    ) as user:
+        await user.open("/")
+        browser, session = _Browser(user), chats[0]
+        await session.send("Show it")
+        browser.ask(1, "ui/update-model-context", _tells("Oslo"))
+        await browser.answer(1)
+        second = User(user.http_client)
+        await second.open("/")
+        await chats[1].open(session.thread_id)
+        (place,) = browser.find("agk-app-context")
+        assert place.visible
+        assert len(session._contexts_of_pages()) == 1
+        # A no in one window counts in the other one
+        browser.press("Do not send it")
+        await _until(lambda: not place.visible)
+        assert not chats[1]._contexts_of_pages()
+        # Also after the program has started again
+        again = ChatSession(ScriptedAgent([]), conversations=store, user="ann")
+        saved = partial(store.load, "ann", session.thread_id)
+        await _until(lambda: 'quiet_pages":["' in str(saved()))
+        await again.open(session.thread_id)
+        assert again._quiet_pages
+
+
+async def test_a_state_after_an_error_of_the_store(tmp_path: Path) -> None:
+    """A store of the application can raise anything, and the page asks again."""
+    store = ConversationStore(tmp_path / "chats.db")
+    chats: list[ChatSession] = []
+    async with user_simulation(
+        lambda: chats.append(
+            web.chat(
+                ScriptedAgent([APP]),
+                apps=Apps(request=_weather),
+                conversations=store,
+                user="ada",
+            )
+        )
+    ) as user:
+        await user.open("/")
+        browser, save = _Browser(user), store.save
+        await chats[0].send("Show it")
+
+        def broken(*_: Any, **__: Any) -> bool:
+            raise ConnectionError("the database went away")
+
+        store.save = broken  # type: ignore[method-assign]
+        browser.ask(1, "ui/set-view-state", {"state": {"n": 1}})
+        assert (await browser.answer(1))[1]["code"] == -32603
+        store.save = save  # type: ignore[method-assign]
+        browser.ask(2, "ui/set-view-state", {"state": {"n": 2}})
+        assert await browser.answer(2) == ({}, None)
+
+
+async def test_what_a_page_tells_reads_no_list_and_keeps_the_suggestions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page can tell something new with each step of a slider."""
+    store = ConversationStore(tmp_path / "chats.db")
+    apps = Apps(request=_weather, context_servers=["weather"])
+    chats: list[ChatSession] = []
+    async with user_simulation(
+        lambda: chats.append(
+            web.chat(
+                ScriptedAgent([APP]),
+                apps=apps,
+                conversations=store,
+                user="ann",
+                suggestions=["Go on"],
+            )
+        )
+    ) as user:
+        await user.open("/")
+        browser = _Browser(user)
+        await chats[0].send("Show it")
+        await asyncio.sleep(0.05)
+        reads: list[str] = []
+        read = store.list_conversations
+
+        def count(*arguments: Any, **options: Any) -> Any:
+            reads.append("read")
+            return read(*arguments, **options)
+
+        monkeypatch.setattr(store, "list_conversations", count)
+        (row,) = browser.find("agk-suggestions")
+        before = [element.id for element in row]
+        for key in range(5):
+            browser.ask(key, "ui/update-model-context", _tells(f"step {key}"))
+            await browser.answer(key)
+        await asyncio.sleep(0.05)
+        (place,) = browser.find("agk-app-context")
+        assert place.visible
+        assert (reads, [element.id for element in row]) == ([], before)
+        # Another status with the same suggestions, such as after a new title
+        await chats[0]._tell_status()
+        assert [element.id for element in row] == before

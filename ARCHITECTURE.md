@@ -26,6 +26,7 @@ The agent and the interface are two programs. Between them is AG-UI: the interfa
 ```
 
 - `ChatSession`: one conversation. It posts the runs, keeps the messages and the shared state, runs front-end tools, and holds the approvals that wait. `session.items` is what the screen shows, from top to bottom. It imports no toolkit, so a test uses it without a screen.
+- `Window`: the `ChatSession` that a page or the terminal app holds. It passes each call to the session of the open conversation. That session lives in a room of the process, which several windows share and which outlives them, so a run goes on without its page. A room without a window ends its run after `keep_running` seconds.
 - With a mapping of agents, a session holds one conversation for each of them and shows that of the chosen one. The work of a sub-agent is a group of items: a `SubagentItem`, and the items that hold its id in `subagent`.
 - `Delivery`: tells one channel about each change of an item, one at a time. For a channel without `streams` or `edits` in its `ChannelCapabilities`, it leaves out those changes.
 - `WebChannel`, `ChatApp`: draw an item as elements of NiceGUI or widgets of Textual, change it in place, and turn a click back into an `Interaction`.
@@ -65,7 +66,7 @@ The diagram lists the modules from the top of the source to the bottom, one laye
 
 `ag-ui-kit mcp` starts the server, and the server calls the functions of the other commands. So `cli/mcp.py` imports `mcp_server` inside its command, when both are loaded.
 
-`ag-ui-kit serve` puts one middleware, the `Gate` of `web/login.py`, in front of the whole NiceGUI app and then calls `web.run`. The gate answers `/health`, asks for the login, and writes who has logged in into the request. The page reads the user from there, and the conversations are kept under that name.
+`ag-ui-kit serve` puts one middleware, the `Gate` of `web/login.py`, in front of the whole NiceGUI app and then calls `web.run`. The gate answers `/health`, asks for the login, and writes who has logged in into the request. The page reads the user from there, and the conversations are kept under that name. With `--user-header`, the `ProxyGate` of `web/proxy_login.py` stands there in its place and takes the user from a header of the login proxy.
 
 `web`, `terminal` and `mcp_server` need an extra. Nothing imports them at the top of a module outside their own folder, so the core works without a toolkit.
 
@@ -98,17 +99,28 @@ The answer of an agent passes through one module after the other. Each module do
   scripted         ScriptedAgent and the steps of its script
   check            the first four on a saved answer, for `ag-ui-kit check`
   items            what a chat shows: messages, tool calls, state, activities, approvals, sub-agents
-  store            ConversationStore, the SQLite file with the conversations of each user
+  window           Window, and the rooms in which the sessions outlive a page
+  store            Store, what a chat needs to keep conversations, and ConversationStore, its SQLite file
   saved            the content of one conversation as JSON, written and read again
+  export           one conversation as Markdown or JSON, and a file that replaces no other
+  ask              one question to an agent and its answer, for `ag-ui-kit ask`
   attachments      the files of a message: the limits, and the way into AG-UI and back
   inspector        the events of the last runs as text, before `sse` parses them, and their file
   a2ui             A2UI, and an interface of the agent as a card, with the limits on its size
   catalog          Catalog, the widgets as a catalog of A2UI, and what is wrong in an interface of it
   a2ui_values      the values in such an interface: paths into its data, functions and templates
+  functions        the Python functions of a Catalog, and the check of their arguments
+  function_calls   the calls between a card and the agent, in both directions
+  question_cards   the card that an agent puts into an interrupt, and its answer
   apps             Apps, and a page of the agent: read from the MCP server or its activity, with limits
+  page_requests    what such a page may give to the chat: files, words for the model, its state
   patterns         the patterns in such an interface, matched in a time that has a limit
+  settings         the settings of the agent that a user chooses, sent with each run
+  usage            the tokens of a conversation, as the agent reports them
+  failures         the marks on a result that say that a tool of the agent failed
   commands         Command, and which ones a text in the message box may mean
   labels           every text that a chat shows of its own, for another language
+  markdown_text    the code in a Markdown text, for the export and the web
   json_text        JSON that an agent wrote, for `sse` and `tools`, with the limit on its depth
   media            Media, the servers that a chat loads pictures and maps from
   kept             what the user typed and opened in a card, for its next drawing
@@ -128,8 +140,8 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `src/ag_ui_kit/config.py` | settings that more than one module uses, such as the size limit of an event |
 | `src/ag_ui_kit/client/` | the AG-UI client and the session, as above |
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
-| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards/` with the six modules of the models and one function for each widget, `markdown.py` with the HTML an answer may hold, `formulas.py` with LaTeX as MathML, `headers.py` with what the page tells other servers, `history.py` with the list of conversations, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `inspector.py` with the panel of events, `voice.py` with the microphone and the reading aloud, `pages.py` with the pages of the agent and what they may ask for, `frame.html`, the document that keeps such a page apart, `elements.py` with the button that two or more of them draw, `login.py` and `login.html` with the login of `ag-ui-kit serve`, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
-| `src/ag_ui_kit/terminal/` | `app.py` and `channel.py` for Textual, `cards/` with the same six modules, `rows.py` with the tables of a card, `markdown.py` with safe Markdown, `pictures.py` with the pictures that a terminal can draw, `box.py` with the message box and what stands above it, `lists.py` with the screens of the conversations and the agents, `inspector.py` with the screen of the events, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
+| `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards/` with the six modules of the models and one function for each widget, `markdown.py` with the HTML an answer may hold, `formulas.py` with LaTeX as MathML, `headers.py` with what the page tells other servers, `history.py` with the list of conversations, `tabs.py` with the conversation that a browser tab shows, `notices.py` with what the browser says when the user looks elsewhere, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `inspector.py` with the panel of events, `settings.py` with the settings of the agent, `voice.py` with the microphone and the reading aloud, `pages.py` with the pages of the agent and what they may ask for, `frame.html`, the document that keeps such a page apart, `elements.py` with the button and the menu that two or more of them draw, `login.py` and `login.html` with the login of `ag-ui-kit serve`, `proxy_login.py` with that of a proxy, `theme.py` and `brand.py` with the look an application may set, `chat.css` and `chat.js` for the browser |
+| `src/ag_ui_kit/terminal/` | `app.py` and `channel.py` for Textual, `cards/` with the same six modules, `rows.py` with the tables of a card, `markdown.py` with safe Markdown, `pictures.py` with the pictures that a terminal can draw, `box.py` with the message box and what stands above it, `earlier.py` with the search in earlier messages and the editor, `lists.py` with the screens of the conversations and the agents, `notices.py` with the bell and the title of the window, `inspector.py` with the screen of the events, `settings.py` with that of the settings, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
 | `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
 | `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |
 | `tests/unit/` | each module, the public API, the commands, the MCP tools and the web channel |

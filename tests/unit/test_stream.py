@@ -8,12 +8,14 @@ from typing import Any
 
 import httpx
 import pytest
+import uvicorn
 from ag_ui.core import RunAgentInput, UserMessage
 
 from ag_ui_kit import AgentError, HttpAgent, ScriptedAgent, StreamError, check_stream
 from ag_ui_kit.client import agent, sse
+from ag_ui_kit.client.agent import shown_address
 from ag_ui_kit.client.enforce import parse_event
-from ag_ui_kit.client.scripted import ask_approval, call_tool, say
+from ag_ui_kit.client.scripted import ask_approval, call_tool, delegate, say
 from ag_ui_kit.client.sse import read_events
 
 START = {"type": "RUN_STARTED", "threadId": "t", "runId": "r"}
@@ -360,6 +362,49 @@ def test_an_address_needs_its_scheme() -> None:
     assert HttpAgent("HTTPS://localhost/A").url == "HTTPS://localhost/A"
 
 
+@pytest.mark.parametrize("port", ["99999", "abc"])
+def test_an_address_with_an_impossible_port(port: str) -> None:
+    with pytest.raises(AgentError, match="is not right") as caught:
+        HttpAgent(f"http://ann:hunter2@127.0.0.1:{port}/")
+    assert "hunter2" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "login",
+    [
+        "ann:hunt/er2",
+        "ann:hunt#er2",
+        "ann:hunt?er2",
+        "ann:x@hunt:y/er2",
+        "ann:hunt]/er2",
+    ],
+)
+def test_a_password_that_breaks_the_address_is_not_shown(login: str) -> None:
+    address = f"http://{login}@127.0.0.1/"
+    assert shown_address(address) == "http://..."
+    with pytest.raises(AgentError, match="write / as %2F") as caught:
+        HttpAgent(address)
+    assert "hunt" not in str(caught.value)
+    assert "er2" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("address", "shown"),
+    [
+        ("http://127.0.0.1:8000/@ann?key=x", "http://127.0.0.1:8000/@ann"),
+        ("http://ann:hunter2@[::1]:8000/a", "http://[::1]:8000/a"),
+        ("https://ann@shop.example/a#b", "https://shop.example/a"),
+        ("http://[::1]/a@b", "http://[::1]/a@b"),
+        ("http://ann:/hunter2@127.0.0.1/", "http://..."),
+        ("http://127.0.0.1/@ann", "http://127.0.0.1/@ann"),
+        ("http://127.0.0.1:/a", "http://127.0.0.1:/a"),
+        ("localhost:8000", "localhost:8000"),
+    ],
+)
+def test_the_part_of_an_address_that_a_message_shows(address: str, shown: str) -> None:
+    assert shown_address(address) == shown
+
+
 @pytest.mark.parametrize(
     ("answer", "name", "warned"),
     [
@@ -483,3 +528,39 @@ def test_a_role_that_is_no_text_is_an_error() -> None:
         parse_event(
             {"type": "TEXT_MESSAGE_START", "messageId": "m", "role": 1}, lambda _: None
         )
+
+
+def test_a_result_in_a_snapshot_is_a_result() -> None:
+    call = {"id": "c", "type": "function", "function": {"name": "f", "arguments": "{}"}}
+    messages = [
+        {"id": "a", "role": "assistant", "toolCalls": [call]},
+        {"id": "t", "role": "tool", "toolCallId": "c", "content": "42"},
+    ]
+    report = check_stream(
+        _sse(
+            START,
+            {"type": "TOOL_CALL_START", "toolCallId": "c", "toolCallName": "f"},
+            {"type": "TOOL_CALL_END", "toolCallId": "c"},
+            {"type": "MESSAGES_SNAPSHOT", "messages": messages},
+            END,
+        )
+    )
+    assert report.valid
+    assert report.calls_without_result == []
+
+
+def test_uvicorn_serves_a_script() -> None:
+    """It takes a method for an application of an old kind, and fails with each request."""
+    config = uvicorn.Config(ScriptedAgent([say("Hi")]).app)
+    config.load()
+    assert config.interface == "asgi3"
+
+
+async def test_a_served_script_that_breaks_a_rule_ends_with_an_error() -> None:
+    """The one who runs it reads what is wrong with the script."""
+    twice = [delegate("r", say(text), subagent_id="x") for text in ("a", "b")]
+    served = ScriptedAgent([twice])
+    transport = httpx.ASGITransport(app=served.app)
+    text = await HttpAgent("http://agent.test/", transport=transport).fetch(INPUT)
+    assert '"RUN_ERROR"' in text
+    assert "already started" in text

@@ -1,4 +1,4 @@
-"""The chat as part of a Textual program: a key of its own that asks for the late orders."""
+"""A subclass of ChatApp with one more key, which asks for the late orders."""
 
 from typing import ClassVar
 

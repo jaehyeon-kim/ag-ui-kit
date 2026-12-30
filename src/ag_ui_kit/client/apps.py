@@ -98,6 +98,13 @@ class Apps:
     or `https://*.example.com`. An MCP app reaches those of them that it names itself."""
     allowed_tools: Iterable[str] = ()
     """The tools of its MCP server that an app may call by itself, without asking the user."""
+    full_screen: bool = True
+    """Whether a page may fill the window after the user has clicked or typed in it."""
+    context_servers: Iterable[str] = ()
+    """The MCP servers whose apps may add a text for the agent to each run, such as what the
+    user selected. A server is named as in `serverId` of the activity, or as in the address
+    `ui://name/page`, which the server chooses itself. So let the agent send `serverId`
+    when it uses a server that you do not trust. The user sees the text and can stop it."""
     request: Callable[[AppRequest], Any] | None = None
     """Asks the MCP server, and returns the result as MCP describes it. It may be async, and
     only then can it use the page with NiceGUI, because another function runs in a thread.
@@ -110,7 +117,7 @@ class Apps:
             TypeError: A list is given as one text.
             ValueError: A server is not written as an address without a path.
         """
-        for name in ("allowed_servers", "allowed_tools"):
+        for name in ("allowed_servers", "allowed_tools", "context_servers"):
             value = getattr(self, name)
             if isinstance(value, str):
                 raise TypeError(f"{name} is {value!r}, and it takes a list")
@@ -140,6 +147,14 @@ class Page:
     """The arguments of the tool call that the app belongs to."""
     result: dict[str, Any] = field(default_factory=dict)
     """The result of that call, as MCP describes it."""
+    has_result: bool = True
+    """Whether the call has ended. An app may be shown before."""
+    display_modes: tuple[str, ...] | None = None
+    """How the app can be shown, None when its server does not say."""
+    prefers_full_screen: bool = False
+    """Whether the app is mainly useful in the whole window."""
+    has_context: bool = False
+    """Whether the app may tell the agent something with each run."""
 
 
 def is_origin(text: str) -> bool:
@@ -166,9 +181,24 @@ def title_of(item: ActivityItem, labels: Labels) -> str:
     """
     data = item.data if isinstance(item.data, dict) else {}
     if item.name == APP:
-        server = _text(data.get("serverId")) or _host(_text(data.get("resourceUri")))
+        server = server_of(item)
         return _line(tool_label(server)) if server else labels.page
     return _line(_text(data.get("title"))) or labels.page
+
+
+def server_of(item: ActivityItem) -> str:
+    """Return the name of the MCP server of an app.
+
+    Args:
+        item: The activity that holds the app.
+
+    Returns:
+        The name, empty for a page of the agent itself.
+    """
+    data = item.data if isinstance(item.data, dict) else {}
+    if item.name != APP:
+        return ""
+    return _text(data.get("serverId")) or _host(_text(data.get("resourceUri")))
 
 
 def card_of(item: ActivityItem, labels: Labels) -> Card:
@@ -241,6 +271,9 @@ async def read_page(
     if kind != _PAGE_TYPE:
         raise PageError(f"the app is of the type {kind[:80]!r} and not {_PAGE_TYPE!r}")
     policy = _nested(resource, "_meta", "ui", "csp")
+    look = _nested(resource, "_meta", "ui")
+    modes = look.get("availableDisplayModes")
+    known = tuple(m for m in _entries(modes) if m in ("inline", "fullscreen", "pip"))
     arguments = data.get("toolInput")
     return Page(
         title=title,
@@ -250,6 +283,11 @@ async def read_page(
         loads_from=_allowed(policy.get("resourceDomains"), servers, address),
         arguments=arguments if isinstance(arguments, dict) else {},
         result=_result(data.get("result")),
+        has_result=data.get("result") is not None,
+        display_modes=known if isinstance(modes, list) else None,
+        prefers_full_screen=look.get("preferredDisplayMode") == "fullscreen"
+        and (not isinstance(modes, list) or "fullscreen" in known),
+        has_context=server_of(item) in tuple(apps.context_servers),
     )
 
 

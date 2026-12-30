@@ -28,7 +28,7 @@ import urllib.request
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import count, pairwise
 from pathlib import Path
 from typing import Any
@@ -165,6 +165,13 @@ class Filled:
 
 
 @dataclass(frozen=True)
+class Searched:
+    """A text that the user types into the box above the list of conversations."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class Dropped:
     """A file that the user drops on the message box."""
 
@@ -186,7 +193,7 @@ class WebScene:
     chat: Callable[[], tuple[Any, dict[str, Any]]]
     # A text is the button to press. After `during`, the next step does not wait for the
     # answer.
-    presses: tuple[str | Typed | Filled | Dropped | Inside, ...]
+    presses: tuple[str | Typed | Filled | Searched | Dropped | Inside, ...]
     height: int
     width: int = WIDTH
     during: str = ""
@@ -243,8 +250,36 @@ def _conversations() -> tuple[Any, dict[str, Any]]:
             await session.send(text)
 
     asyncio.run(fill())
-    module.agent._delay = 0.12
+    module.agent._delay = 0.07
     return module.agent, {**module.options, "conversations": store}
+
+
+def _background() -> tuple[Any, dict[str, Any]]:
+    """Take a slow agent, and a file with one earlier conversation."""
+    from ag_ui_kit import ChatSession, ConversationStore, ScriptedAgent
+    from ag_ui_kit.client.scripted import say
+
+    def answer(run_input: Any) -> Any:
+        if "late" in run_input.messages[-1].content:
+            return say(_ANSWER)
+        return say("The wool scarf sold best this week, 38 times.")
+
+    agent = ScriptedAgent([answer], repeat=True)
+    store = ConversationStore(Path(tempfile.mkdtemp(prefix="chats-")) / "chats.db")
+    first = ChatSession(agent, conversations=store)
+    asyncio.run(first.send("What sold best this week?"))
+    agent._delay = 0.2
+    return agent, {
+        "title": "Shop Assistant",
+        "conversations": store,
+        "suggestions": ["Which orders are late?"],
+    }
+
+
+def _ratings() -> tuple[Any, dict[str, Any]]:
+    agent, options = _streaming()
+    rated = {"times": True, "on_rating": lambda message, session: None}
+    return agent, options | rated
 
 
 def _getting_started() -> tuple[Any, dict[str, Any]]:
@@ -301,6 +336,25 @@ def _agent_interfaces() -> tuple[Any, dict[str, Any]]:
         "a2ui": module.interfaces,
     }
     return module.agent, options
+
+
+def _widget_catalog() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    module = example("widget-catalog")
+    options = {
+        "title": "Shop Operations",
+        "suggestions": ["How many packers do we need tomorrow?"],
+        "a2ui": module.interfaces,
+    }
+    return module.agent, options
+
+
+def _approval_card() -> tuple[Any, dict[str, Any]]:
+    from snippet_runs import example
+
+    module = example("approvals", "agent_card")
+    return _serve_agent(module), module.options
 
 
 def _agent_pages() -> tuple[Any, dict[str, Any]]:
@@ -432,15 +486,44 @@ WEB = {
         560,
     ),
     "approval": WebScene(_guide("approvals"), ("Cancel order 1042.", "Approve"), 530),
+    "approval-card": WebScene(_approval_card, ("Cancel order 1042.", "Voucher"), 620),
+    "catalog-functions": WebScene(
+        _guide("catalog-functions"), ("Show the scarves.", "Order"), 560
+    ),
+    "agent-pages-packing": WebScene(
+        _guide("agent-pages", "packing"),
+        (
+            "Pack order 1042.",
+            Inside(23, 34),
+            Inside(23, 69),
+            "What is packed?",
+            Inside(170, 145),
+        ),
+        700,
+    ),
     "conversations": WebScene(
         _conversations,
         (
             "Which orders are late?",
-            Typed("Is order 1042 late too?"),
-            "New conversation",
+            Typed("Is 1042 late?"),
+            Searched("wool"),
+            "More: What sold best this week?",
+            "Pin",
         ),
         480,
         width=900,
+    ),
+    "background": WebScene(
+        _background,
+        ("Which orders are late?", "What sold best this week?", "Which orders"),
+        480,
+        width=900,
+        during="Which orders are late?",
+    ),
+    "ratings": WebScene(
+        _ratings,
+        ("Which orders are late?", "Bad answer", Typed("Order 1044 is missing.")),
+        520,
     ),
     "several-agents": WebScene(
         _several_agents(0.05),
@@ -487,6 +570,14 @@ WEB = {
         ("Which orders are late?", "Inspector", "Cancel order 1042."),
         560,
         width=1100,
+    ),
+    "settings": WebScene(
+        _guide("web-channel", "settings", 0.05),
+        ("Settings: Fast", "Thorough", "Save", "Which orders are late?"),
+        480,
+    ),
+    "usage": WebScene(
+        _guide("web-channel", "usage", 0.05), ("Which orders are late?",), 420
     ),
     "voice": WebScene(
         _snippet("web-channel", "voice", "voice=voice"),
@@ -567,12 +658,12 @@ def _from_settings() -> Any:
 
 
 def _own_style(is_plain: bool) -> Callable[[], tuple[Any, dict[str, Any]]]:
-    """Take the chat of Your Own Style, with the style of the shop or without."""
+    """Take the chat of Theme and Layout, with the style of the shop or without."""
 
     def chat() -> tuple[Any, dict[str, Any]]:
         from snippet_runs import example
 
-        module = example("your-own-style")
+        module = example("theme-and-layout")
         options: dict[str, Any] = {
             "title": "Main Street Shop",
             "suggestions": ["Cancel order 1042."],
@@ -602,6 +693,9 @@ STILLS = {
             600,
             width=960,
         )
+    },
+    "widget-catalog": {
+        "widget-catalog": WebScene(_widget_catalog, ("How many packers",), 860)
     },
     "web-own-style": {
         "own-light": WebScene(_own_style(False), _CANCEL, 480, width=400),
@@ -659,9 +753,10 @@ _INSIDE = """(() => {
     const box = frame.getBoundingClientRect();
     return [box.x + %d, box.y + %d];
 })()"""
-# The box of a message that is being changed, or the message box
+# The box for a comment, that of a message that is being changed, or the message box
 _FOCUS = """(() => {
-    const box = document.querySelector(".agk-edit textarea, .agk-composer textarea");
+    const places = ".agk-comment-box input, .agk-edit textarea, .agk-composer textarea";
+    const box = document.querySelector(places);
     box.focus();
     box.setSelectionRange(box.value.length, box.value.length);
 })()"""
@@ -684,7 +779,8 @@ _RESTS = """(() => {
     const names = [...document.querySelectorAll(".agk-chat button")]
       .filter((b) => b.getClientRects().length).map((b) => b.ariaLabel || b.innerText.trim());
     if (document.querySelector(".agk-mic[aria-busy=true]")) return false;
-    return !names.includes("Stop") || names.includes("Approve");
+    // A question waits for the user, and the button Stop stays
+    return !names.includes("Stop") || ["Approve", "Cancel"].some((n) => names.includes(n));
 })()"""
 
 
@@ -875,6 +971,16 @@ async def _fill(page: Browser, label: str, text: str) -> None:
         await asyncio.sleep(0.05)
 
 
+async def _search(page: Browser, text: str) -> None:
+    """Type a text into the box above the list of conversations."""
+    await page.run("document.querySelector('.agk-history-search input').focus()")
+    for letter in text:
+        await page.call("Input.insertText", text=letter)
+        await asyncio.sleep(0.05)
+    # The list follows the box after a moment
+    await asyncio.sleep(0.4)
+
+
 async def _drop(page: Browser, file: Path) -> None:
     """Hold a file over the message box, and let it go."""
     data = base64.b64encode(file.read_bytes()).decode()
@@ -938,6 +1044,8 @@ async def record_web(subject: str) -> list[Frame]:
                     await _type(page, step.text)
                 elif isinstance(step, Filled):
                     await _fill(page, step.label, step.text)
+                elif isinstance(step, Searched):
+                    await _search(page, step.text)
                 elif isinstance(step, Dropped):
                     await _drop(page, step.file)
                 elif isinstance(step, Inside):
@@ -967,6 +1075,8 @@ class Key:
 
     name: str
     pause: float = 0.9
+    waits: bool = field(default=True, repr=False)
+    """Whether the next step waits for the end of the answer."""
 
 
 @dataclass(frozen=True)
@@ -1002,15 +1112,59 @@ TERMINAL = {
     "approval": TerminalScene(
         _guide("approvals"), ("Cancel order 1042.", "Approve"), 24
     ),
+    "approval-card": TerminalScene(
+        _approval_card, ("Cancel order 1042.", "Voucher"), 28
+    ),
+    "catalog-functions": TerminalScene(
+        _guide("catalog-functions"), ("Show the scarves.", "Order"), 24
+    ),
     "conversations": TerminalScene(
         _conversations,
         (
-            Key("ctrl+l"),
-            Key("down", 1.2),
-            Key("enter", 0.8),
-            Typed("Is 1042 late?"),
-            Key("ctrl+l"),
-            Key("n", 1.5),
+            Key("ctrl+l", 0.5),
+            Key("down", 0.5),
+            Key("enter", 0.4),
+            Typed("Still late?"),
+            Key("ctrl+l", 0.5),
+            Key("slash", 0.8),
+            Typed("wool"),
+            Key("p", 0.9),
+        ),
+        20,
+    ),
+    "background": TerminalScene(
+        _background,
+        (
+            "Which orders are late?",
+            Key("ctrl+l", 1.2, waits=False),
+            Key("down", 1.2, waits=False),
+            Key("enter", 0.6, waits=False),
+            Key("ctrl+l", 1.2, waits=False),
+            Key("up", 1.2, waits=False),
+            Key("enter", 0.6),
+        ),
+        22,
+        during="Which orders are late?",
+    ),
+    "ratings": TerminalScene(
+        _ratings,
+        (
+            "Which orders are late?",
+            Key("ctrl+o"),
+            Key("minus", 1.2),
+            Typed("Order 1044 is missing."),
+        ),
+        24,
+    ),
+    "earlier": TerminalScene(
+        lambda: _messages(0.02),
+        (
+            Typed("Last week?"),
+            Typed("The oldest?"),
+            Key("up", 0.6),
+            Key("up", 0.6),
+            Key("f3"),
+            Typed("old"),
         ),
         20,
     ),
@@ -1040,6 +1194,14 @@ TERMINAL = {
         _snippet("attachments", "example", "attachments=photos"),
         (Key("ctrl+p"), Typed("par"), Typed("My parcel arrived like this.")),
         20,
+    ),
+    "settings": TerminalScene(
+        _guide("web-channel", "settings", 0.05),
+        (Key("f5"), "Thorough", "Save", "Which orders are late?"),
+        22,
+    ),
+    "usage": TerminalScene(
+        _guide("web-channel", "usage", 0.05), ("Which orders are late?",), 16
     ),
     "commands": TerminalScene(
         _snippet("web-channel", "commands", "commands=commands", "suggestions=suggest"),
@@ -1127,14 +1289,14 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
     screens: list[tuple[str, float]] = []
 
     def button(text: str) -> Any:
-        for found in app.query(Button):
+        for found in app.screen.query(Button):
             label = str(found.label).removeprefix("› ")
             if label.startswith(text) and not found.disabled:
                 return found
-        for tab in app.query(Tab):
+        for tab in app.screen.query(Tab):
             if tab.label_text == text:
                 return tab
-        for options in app.query(OptionList):
+        for options in app.screen.query(OptionList):
             for number, option in enumerate(options.options):
                 if str(option.prompt).endswith(f") {text}"):
                     options.highlighted = number
@@ -1201,7 +1363,7 @@ async def _screens(subject: str) -> list[tuple[str, float]]:
                 await asyncio.sleep(1.3 if is_done else 0)
             await take(step)
             await asyncio.sleep(0.5)
-            is_done = step != scene.during
+            is_done = step != scene.during and getattr(step, "waits", True)
             async with asyncio.timeout(60):
                 while is_done and app.session.status == "running":
                     await asyncio.sleep(0.05)

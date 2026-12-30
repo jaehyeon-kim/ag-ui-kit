@@ -1,4 +1,4 @@
-"""Use it for details that most users skip. `Tabs` divides a card into equal parts, and `Tree` opens on many levels. When a button finds a wrong answer in a closed part, the part opens.
+"""Use it for details that are not needed at first. `Tabs` divides a card into equal parts, and `Tree` opens on many levels. When a button finds a wrong answer in a closed part, the part opens.
 
 Keyboard: Tab goes to the title, and Enter or Space opens and closes the part.
 

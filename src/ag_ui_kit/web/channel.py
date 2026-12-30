@@ -7,8 +7,9 @@ import copy
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 from nicegui import ui
@@ -95,6 +96,8 @@ class _View:
     drawn: Any = field(default=None)
     """What the view shows now. An equal item is not drawn again, so that a text the user is
     typing into a card stays."""
+    page_id: str = ""
+    """The item whose page the view shows."""
     card: Drawing | None = None
     """The card that the view shows, whose next drawing keeps what the user typed."""
 
@@ -142,7 +145,11 @@ class WebChannel(Channel):
         on_retry: Callable[[], Any] | None = None,
         tool_groups: Callable[[], list[ToolGroup]] | None = None,
         on_edit: Callable[[MessageItem, str], Any] | None = None,
+        on_branch: Callable[[MessageItem], Any] | None = None,
+        times: bool = False,
         draw_page: Callable[[ActivityItem], bool] | None = None,
+        show_page: Callable[[str], None] | None = None,
+        close_page: Callable[[str], Awaitable[None]] | None = None,
         media: Media | None = None,
     ) -> None:
         """Prepare the channel. `start` draws it.
@@ -156,9 +163,15 @@ class WebChannel(Channel):
             draw_actions: Draws the buttons below a complete answer.
             on_retry: Called when the user wants a broken run to start again.
             tool_groups: Returns the tool calls that are shown as one line.
-            on_edit: Called with a message of the user and its new text.
+            on_edit: Called with a message of the user and its new text. When it returns a
+                task, the box sends nothing more until that has ended.
+            on_branch: Called with a message of the user to go on from in a new
+                conversation. Without it, no button offers that.
+            times: Whether each message shows when it was written.
             draw_page: Draws a page of the agent, and returns False for another activity.
                 Without it, a card shows the text beside the page.
+            show_page: Called with the id of an item with a page, when the item changed.
+            close_page: Called with the id of an item before its page is removed.
             media: From which server the images of a map come.
         """
         self._components = components or ComponentRegistry()
@@ -169,7 +182,11 @@ class WebChannel(Channel):
         self._on_retry = on_retry
         self._tool_groups = tool_groups
         self._on_edit = on_edit
+        self._on_branch = on_branch
+        self._times = times
         self._draw_page = draw_page
+        self._show_page = show_page
+        self._close_page = close_page
         self._media = media
         # By the id of a tool call, and by that of the first call of a group
         self._tools: dict[str, _View] = {}
@@ -268,8 +285,18 @@ class WebChannel(Channel):
         elif isinstance(item, SubagentItem):
             self._show_subagent(item)
         else:
+            if ref.page_id and self._is_new(ref, item):
+                await self._leave_page(ref)
             self._draw(ref, item)
+            if ref.page_id and self._show_page is not None:
+                self._show_page(ref.page_id)
             self._show_groups()
+
+    async def _leave_page(self, view: _View) -> None:
+        """Let the page in a view save its work before it goes."""
+        page_id, view.page_id = view.page_id, ""
+        if page_id and self._close_page is not None:
+            await self._close_page(page_id)
 
     async def stream(
         self, ref: _View, item: MessageItem | ReasoningItem, delta: str
@@ -294,6 +321,7 @@ class WebChannel(Channel):
             ref: The view of the item.
         """
         self._forget_text(ref)
+        await self._leave_page(ref)
         ref.element.delete()
         self._tools = {
             key: view for key, view in self._tools.items() if view is not ref
@@ -351,15 +379,23 @@ class WebChannel(Channel):
                 f"getHtmlElement({self._area.id}).scrollTop = 0"
             )
 
-    def _draw(self, view: _View, item: Item) -> None:
-        """Draw an item into its view."""
+    def _look(self, item: Item) -> tuple[Any, ...]:
+        """Return what the view of an item shows."""
         native = self._components.find(item.kind, item.name) is not None
         is_whole = native or isinstance(item, ActivityItem)
-        # The session changes an item in place, so what is compared has to be a copy
-        look = copy.deepcopy((_line(item), item.card, item.data if is_whole else None))
-        if view.drawn == look:
+        return (_line(item), item.card, item.data if is_whole else None)
+
+    def _is_new(self, view: _View, item: Item) -> bool:
+        """Tell whether an item shows something else than its view."""
+        return bool(view.drawn != self._look(item))
+
+    def _draw(self, view: _View, item: Item) -> None:
+        """Draw an item into its view."""
+        if not self._is_new(view, item):
             return
-        view.drawn = look
+        native = self._components.find(item.kind, item.name) is not None
+        # The session changes an item in place, so what is compared has to be a copy
+        view.drawn = copy.deepcopy(self._look(item))
         kept = view.card.kept() if view.card is not None else None
         view.card = None
         view.element.clear()
@@ -368,6 +404,10 @@ class WebChannel(Channel):
             switch(view.element, "agk-open", on=is_open)
         with view.element:
             if isinstance(item, MessageItem):
+                if self._times and item.time is not None and not item.subagent:
+                    # The browser writes it, which alone knows the clock of the user
+                    clock = ui.element("time").classes("agk-time agk-small")
+                    clock.props["datetime"] = item.time.isoformat()
                 _draw_message(view, item, self._labels)
                 self._show_actions(view, item)
                 is_of_user = item.role == "user" and not item.subagent
@@ -378,6 +418,12 @@ class WebChannel(Channel):
                             self._labels.edit,
                             lambda: self._edit(view, item),
                         )
+                        if self._on_branch is not None:
+                            icon_button(
+                                "sym_r_call_split",
+                                self._labels.branch,
+                                partial(self._on_branch, item),
+                            )
                 return
             if isinstance(item, NoticeItem):
                 self._draw_notice(item)
@@ -392,6 +438,7 @@ class WebChannel(Channel):
                 and self._draw_page is not None
                 and self._draw_page(item)
             ):
+                view.page_id = item.id
                 return
             if native and self._draw_component(item):
                 if isinstance(item, ApprovalItem):
@@ -421,8 +468,21 @@ class WebChannel(Channel):
 
         def send() -> None:
             text = str(box.value or "")
-            if text.strip() and self._on_edit is not None:
-                self._on_edit(item, text)
+            if not text.strip() or self._on_edit is None or sent:
+                # Also a second Enter
+                return
+            work = self._on_edit(item, text)
+            if isinstance(work, asyncio.Future):
+                # A change that was refused leaves the box, to try again
+                sent.append(work)
+                work.add_done_callback(stay)
+
+        def stay(work: asyncio.Future[Any]) -> None:
+            sent.remove(work)
+            if not box.is_deleted:
+                focus(box)
+
+        sent: list[asyncio.Future[Any]] = []
 
         view.element.clear()
         with view.element, ui.column().classes("agk-edit"):
@@ -454,6 +514,7 @@ class WebChannel(Channel):
             self._show_thought(view, item)
         elif view.markdown is not None:
             view.markdown.set_content(prepare(item.text))
+            _mark_busy(view, item)
         view.cost = time.perf_counter() - start
 
     def _forget_text(self, view: _View) -> None:
@@ -650,6 +711,15 @@ def _draw_message(view: _View, item: MessageItem, labels: Labels) -> None:
             ui.label(item.text).classes("agk-bubble")
         return
     view.markdown = draw_markdown(item.text)
+    _mark_busy(view, item)
+
+
+def _mark_busy(view: _View, item: MessageItem) -> None:
+    """Have a screen reader wait for a whole answer.
+
+    Each piece draws the answer again, which would be read from its start each time.
+    """
+    view.element.props["aria-busy"] = str(not item.done).lower()
 
 
 def _draw_tool(item: ToolItem, labels: Labels) -> None:
@@ -673,6 +743,10 @@ def _draw_tool(item: ToolItem, labels: Labels) -> None:
         if item.text:
             is_data = isinstance(item.data, dict | list)
             text = _as_lines(item.data) if is_data else item.text
+            if item.status == "failed":
+                # The reason comes first, and then what the tool returned all the same
+                rest = "" if item.data is None else f"\n\n{_as_lines(item.data)}"
+                text = f"{item.text}{rest}"
             _draw_code(labels.tool_result, text)
 
 

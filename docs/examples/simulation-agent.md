@@ -1,6 +1,11 @@
 # Simulation Agent
 
-An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by simulating a shop. It uses the tools of [desflow](https://jaehyeon.me/desflow/), a simulation library, through its MCP server.
+The Simulation Agent is a Pydantic AI agent that simulates a shop, and answers how long an order waits with 2, 3 and 4 packers. Its tools come from the MCP server of [desflow](https://jaehyeon.me/desflow/), a simulation library. It shows:
+
+- [tools from an MCP server](#tools-from-an-mcp-server) in place of Python functions
+- [shared state](#state-of-the-runs) that each call of a tool changes
+- [a diagram](#draw-the-model) of the simulated shop
+- [figures and a chart](#draw-the-runs) that grow with each run
 
 === "Web"
 
@@ -10,15 +15,23 @@ An agent that answers "How long does an order wait with 2, 3 and 4 packers?" by 
 
     ![In a terminal, the agent lists the parts of the shop with its bottleneck. The figures of each run follow, and below them bars compare the waits for 2, 3 and 4 packers](../assets/moving/simulation-agent-terminal.gif)
 
-## Before the First Run
+---
 
-Install desflow. The agent starts its server as a process:
+<a id="before-the-first-run"></a>
+
+## Requirements
+
+The agent starts the MCP server of desflow as a process, so the command `desflow` has to be installed:
 
 ```bash
 uv tool install "desflow[mcp,kafka]>=1.11.0"
 ```
 
+---
+
 ## Model of the Shop
+
+`shop.yaml` describes the shop for desflow, with the number of packers as a variable:
 
 ```yaml title="examples/simulation_agent/shop.yaml"
 # A shop that packs orders. PACKERS sets how many people pack.
@@ -48,11 +61,13 @@ tasks:
 run: {until: 3600}
 ```
 
-A run covers an hour of the shop and takes about a second. The file names no place to write to, so a run writes nothing.
+A run covers an hour of the shop. The file names no sink, so a run writes nothing.
+
+---
 
 ## Tools from an MCP Server
 
-The agent gets three tools of desflow: `check`, `explain` and `run`. The others are filtered out:
+`MCPToolset` of Pydantic AI starts the server and offers its tools to the model. `filtered` keeps `check`, `explain` and `run`:
 
 ```python title="examples/simulation_agent/agent.py:toolset"
 FOLDER = Path(__file__).parent
@@ -86,9 +101,11 @@ agent = Agent(
 )
 ```
 
+---
+
 ## State of the Runs
 
-The state holds the model of the shop and the figures of each run:
+The [shared state](../guides/shared-state.md) holds the model of the shop and the figures of each run:
 
 ```python title="examples/simulation_agent/agent.py:state"
 class Run(BaseModel):
@@ -131,7 +148,7 @@ class SimulationState(BaseModel):
     runs: list[Run] = []
 ```
 
-`process_tool_call` names a function that makes each call to the server. It adds each result to the state and sends the state to the chat, so a card changes as soon as a run ends:
+`process_tool_call` of the toolset takes a function that makes each call to the server. `record` adds the result to the state and returns a state snapshot with it, so a card changes as soon as a run ends:
 
 ```python title="examples/simulation_agent/agent.py:record"
 def read_model(explained: dict[str, Any]) -> ShopModel:
@@ -215,9 +232,11 @@ async def record(
     )
 ```
 
+---
+
 ## Draw the Model
 
-`explain` returns the parts of the shop and the ways between them. The card draws them as a [`Diagram`](../widgets/data/diagram.md), with the style `warning` for the bottleneck:
+The card function for `/model` draws the parts of the shop and the ways between them as a [`Diagram`](../widgets/data/diagram.md), with the style `warning` for the bottleneck:
 
 ```python title="examples/simulation_agent/cards.py:model"
 @cards.state("/model")
@@ -252,9 +271,11 @@ def model(shop: dict[str, Any] | None) -> Card | None:
 
 The browser shows boxes and arrows. The terminal writes each arrow as a line.
 
+---
+
 ## Draw the Runs
 
-The newest run stands at the top as [`Metrics`](../widgets/data/metrics.md), and [`BarChart`](../widgets/charts/bar-chart.md) compares the waits of all runs from the second one on. With `better="down"`, a shorter wait is green:
+The card function for `/runs` shows the newest run as [`Metrics`](../widgets/data/metrics.md). From the second run on, a [`BarChart`](../widgets/charts/bar-chart.md) compares the waits of all runs. With `better="down"`, a shorter wait is green:
 
 ```python title="examples/simulation_agent/cards.py:runs"
 @cards.state("/runs")
@@ -350,6 +371,8 @@ def runs_table(rows: list[dict[str, Any]]) -> Table:
     )
 ```
 
+---
+
 ## Runnable Example
 
 The folder [`examples/simulation_agent`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/simulation_agent) holds the complete example. Start the agent, then open the chat in a second terminal:
@@ -407,4 +430,4 @@ At the end, the terminal shows the whole conversation:
   packers, 0.19 seconds with 4 packers.
 ```
 
-One more packer takes the mean wait from about 10 seconds to about 1. The words on the arrows and the advice below "What to change" are desflow's own. Its 0.6 is the utilisation as a share of 1.
+The words on the arrows and the advice below "What to change" come from desflow. Its 0.6 is the utilisation as a share of 1.

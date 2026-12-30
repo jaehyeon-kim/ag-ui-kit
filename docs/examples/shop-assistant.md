@@ -1,8 +1,12 @@
 # Shop Assistant
 
-An agent that lists the orders of a shop, cancels one after a person approves it, and books a return with a form. Its tools are Python functions, so nothing else must run. It is the running example of the [guides](../guides/index.md).
+The Shop Assistant is an agent that lists the orders of a shop, cancels one after an approval, and books a return with a form. Its tools are Python functions, so it needs no other program. It shows:
 
-The user types "Which orders are late? Cancel order 1042.":
+- [shared state](#state) that a table follows
+- [an approval](#approval) with a card
+- [a timeline with a photo](#order-with-a-photo)
+- [a form](#form-for-a-return) that a front-end tool opens
+- [conversations](#keep-the-conversations) that the chat and the agent keep
 
 === "Web"
 
@@ -12,9 +16,11 @@ The user types "Which orders are late? Cancel order 1042.":
 
     ![The Shop Assistant in a terminal: a table of late orders appears, the user approves that order 1042 is cancelled, and the table shows it as cancelled](../assets/moving/shop-assistant-terminal.gif)
 
+---
+
 ## State
 
-The agent and the chat share the orders on the screen:
+The [shared state](../guides/shared-state.md) of the agent and the chat holds the orders on the screen:
 
 ```python title="examples/shop_assistant/agent.py:state"
 class Order(BaseModel):
@@ -33,7 +39,7 @@ class ShopState(BaseModel):
     orders: list[Order] = []
 ```
 
-`list_orders` puts the orders into the state and sends it to the chat with its result:
+`list_orders` puts the orders into the state, and sends the state to the chat with its result:
 
 ```python title="examples/shop_assistant/agent.py:list-orders"
 @agent.tool
@@ -52,7 +58,7 @@ def _snapshot(ctx: RunContext[StateDeps[ShopState]]) -> StateSnapshotEvent:
     return StateSnapshotEvent(snapshot=ctx.deps.state.model_dump())
 ```
 
-One function draws the table, in the browser and in the terminal:
+A card function for `/orders` draws the table, in the browser and in the terminal:
 
 ```python title="examples/shop_assistant/cards.py:orders"
 @cards.state("/orders")
@@ -86,9 +92,11 @@ def orders(rows: list[dict[str, Any]]) -> Card:
     )
 ```
 
+---
+
 ## Approval
 
-`cancel_order` waits for a person. When it runs, it changes the state, so the table shows the order as cancelled:
+`cancel_order` has `requires_approval=True`, so it runs only after an [approval](../guides/approvals.md). It changes the state, and the table then shows the order as cancelled:
 
 ```python title="examples/shop_assistant/agent.py:cancel-order"
 @agent.tool(requires_approval=True)
@@ -106,7 +114,7 @@ def cancel_order(
     return ToolReturn(f"Order {order_id} is cancelled.", metadata=[_snapshot(ctx)])
 ```
 
-The agent lists `DeferredToolRequests` as an output, because a run can now end with a question:
+The agent lists `DeferredToolRequests` as an output, because a run can end with a question:
 
 ```python title="examples/shop_assistant/agent.py:agent"
 agent = Agent(
@@ -124,7 +132,7 @@ agent = Agent(
 )
 ```
 
-The card says which order it is about. ag-ui-kit adds Approve and Deny:
+The card function of the approval names the order. ag-ui-kit adds the buttons Approve and Deny:
 
 ```python title="examples/shop_assistant/cards.py:approval"
 @cards.approval("cancel_order")
@@ -146,9 +154,11 @@ def cancel_order(arguments: dict[str, Any]) -> Card:
     )
 ```
 
+---
+
 ## Order with a Photo
 
-Order 1039 arrived damaged. The user types "Return order 1039.", fills in a form, and sees what happened to the order until now:
+"Return order 1039." opens a form. After it is sent, a card shows the history of the order with a photo:
 
 === "Web"
 
@@ -158,7 +168,7 @@ Order 1039 arrived damaged. The user types "Return order 1039.", fills in a form
 
     ![The Shop Assistant in a terminal: the user fills in a form for the return of order 1039, and a card shows a timeline that ends with the booked return](../assets/moving/shop-return-terminal.gif)
 
-`get_order` returns the order with everything that happened to it:
+`get_order` returns an order with its history:
 
 ```python title="examples/shop_assistant/agent.py:details"
 class Event(BaseModel):
@@ -191,7 +201,7 @@ def _details(order_id: int) -> OrderDetails:
     return OrderDetails(**order.model_dump(), history=HISTORY[order_id])
 ```
 
-The card draws the history as a [`Timeline`](../widgets/data/timeline.md), with the photo beside it as an [`Image`](../widgets/media/image.md). "Show order 1039." opens the same card, with a button that starts the return:
+The card draws the history as a [`Timeline`](../widgets/data/timeline.md), and the photo as an [`Image`](../widgets/media/image.md). "Show order 1039." opens the same card, with a button that starts the return:
 
 ```python title="examples/shop_assistant/cards.py:order"
 PHOTOS = Path(__file__).parent / "photos"
@@ -248,11 +258,13 @@ def _photo(file: Path) -> Image:
     )
 ```
 
-The photo is a file beside the cards, so its bytes go into the address of the picture. A photo on a web server needs only its `https` address.
+The photo is a file beside `cards.py`, so its bytes go into the address of the picture. A photo on a web server needs only its `https` address.
+
+---
 
 ## Form for a Return
 
-`return_form` is a [function of the interface](../guides/front-end-tools.md) that the agent can call. Its card is the form:
+`return_form` is a [front-end tool](../guides/front-end-tools.md) that the agent calls. The card of its result is the form:
 
 ```python title="examples/shop_assistant/cards.py:form"
 @frontend_tool
@@ -315,7 +327,7 @@ def form(result: dict[str, int]) -> Card:
 
 "Book the return" sends nothing while a box with `required=True` is empty. Cancel has `checks=False`, so it works with empty boxes.
 
-A button with a function in `actions` runs that function. This one writes the answers as a message of the user:
+A button whose id is in `actions` runs that function. This one writes the answers as a message of the user:
 
 ```python title="examples/shop_assistant/cards.py:send"
 async def send_return(interaction: Interaction, session: ChatSession) -> None:
@@ -369,9 +381,11 @@ def return_order(
     return ToolReturn(_details(order_id), metadata=changes)
 ```
 
+---
+
 ## Keep the Conversations
 
-Both channels keep the conversations in the file `shop_assistant.db`, as [Conversations](../guides/conversations.md) shows. This is the web page:
+Both channels keep the [conversations](../guides/conversations.md) in the file `shop_assistant.db`. This is the web page:
 
 ```python title="examples/shop_assistant/web.py:run" hl_lines="8"
 if __name__ in {"__main__", "__mp_main__"}:
@@ -386,7 +400,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
-The agent keeps a copy of its own. An answer to a question comes in a new run, and `conversation_store` keeps the messages of each thread on the agent's side, so the new run continues from the call that the agent really made:
+The agent keeps a separate copy. The answer to an approval comes in a new run, and `conversation_store` holds the messages of each thread on the side of the agent. The new run then continues from the call that the agent made, and not from what a client sends back:
 
 ```python title="examples/shop_assistant/agent.py:endpoint"
 # Keeps the messages of each thread on this side. A resumed run then continues from the
@@ -412,21 +426,24 @@ if __name__ == "__main__":
 
 `InMemoryConversationStore` forgets the conversations when the process ends.
 
+---
+
 ## Runnable Example
 
-The folder [`examples/shop_assistant`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/shop_assistant) holds the complete example. Start the agent, then open the chat in a second terminal:
+The folder [`examples/shop_assistant`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/shop_assistant) holds the example. Start the agent:
 
 ```bash
 uv run --all-extras python -m examples.shop_assistant.agent
 ```
 
+Then open one of the chats in a second terminal:
+
 ```bash
 uv run --all-extras python -m examples.shop_assistant.web
-# or
 uv run --all-extras python -m examples.shop_assistant.terminal
 ```
 
-After Approve, the conversation ends with these lines:
+Send "Which orders are late? Cancel order 1042.". After Approve, the conversation in the terminal reads:
 
 ```text
 ┃ Which orders are late? Cancel order 1042.

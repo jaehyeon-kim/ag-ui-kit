@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from ag_ui.core import (
     BaseEvent,
+    MessagesSnapshotEvent,
     RunAgentInput,
     RunErrorEvent,
     RunFinishedCancelledOutcome,
@@ -15,6 +16,7 @@ from ag_ui.core import (
     RunFinishedInterruptOutcome,
     ToolCallResultEvent,
     ToolCallStartEvent,
+    ToolMessage,
     UserMessage,
 )
 from pydantic import BaseModel, Field
@@ -113,6 +115,10 @@ def check_stream(text: str) -> StreamCheck:
                 calls[part.tool_call_id] = part.tool_call_name
             elif isinstance(part, ToolCallResultEvent):
                 calls.pop(part.tool_call_id, None)
+            elif isinstance(part, MessagesSnapshotEvent):
+                for restated in part.messages:
+                    if isinstance(restated, ToolMessage):
+                        calls.pop(restated.tool_call_id, None)
             elif isinstance(part, RunFinishedEvent | RunErrorEvent):
                 last_end = part
     if number == 0:

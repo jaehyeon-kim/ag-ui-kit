@@ -11,7 +11,7 @@ from ag_ui_kit import Card, Progress
 example = Progress(label="Import of the orders", value=68)
 # --8<-- [end:example]
 
-# Your Own Text: `max` is how much there is to do, and `text` stands beside the label in
+# Custom Text: `max` is how much there is to do, and `text` stands beside the label in
 # place of the share.
 # --8<-- [start:text]
 own_text = Progress(

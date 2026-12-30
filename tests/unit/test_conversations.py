@@ -227,14 +227,14 @@ def test_a_title_is_short() -> None:
 
 
 async def test_a_text_that_no_file_can_hold(store: ConversationStore) -> None:
-    """The chat answers and says once that it is not saved."""
+    """Half of an emoji becomes a sign that a file can hold, and the chat is saved."""
     errors: list[Exception] = []
     session = ChatSession(_says("Yes."), conversations=store, on_error=errors.append)
     await session.send("half \ud800 pair")
-    notices = [i for i in session.items if isinstance(i, NoticeItem)]
-    assert len(notices) == len(errors) == 1
-    assert "not saved" in notices[0].text
-    assert session.status == "idle"
+    assert not errors
+    again = ChatSession(_says("Yes."), conversations=store)
+    await again.open(session.thread_id)
+    assert _shown(again)[0] == ("message", "half \ufffd pair")
 
 
 @pytest.mark.parametrize(
@@ -984,3 +984,23 @@ async def test_an_answer_from_inside_the_run_is_refused() -> None:
     await asyncio.wait_for(session.send("Go"), 10)
     assert refused == [session.labels.busy_running]
     assert session.status == "waiting"
+
+
+@pytest.mark.parametrize(
+    ("name", "value"), [("id", [None]), ("text", 5), ("time", "soon")]
+)
+async def test_an_item_with_a_wrong_value_is_a_damaged_file(
+    store: ConversationStore,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: Any,
+) -> None:
+    session = ChatSession(_says("Yes."), conversations=store)
+    await session.send("Go")
+    found = store.load("", session.thread_id)
+    assert found is not None
+    content = json.loads(found[1])
+    content["items"][0][name] = value
+    monkeypatch.setattr(store, "load", lambda *_: (found[0], json.dumps(content)))
+    with pytest.raises(StoreError, match="cannot be read"):
+        await ChatSession(_says("Yes."), conversations=store).open(session.thread_id)

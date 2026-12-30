@@ -3,13 +3,14 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from nicegui import ElementFilter, ui
 from nicegui.testing import User, user_simulation
 from nicegui.testing.user_interaction import UserInteraction
 
-from ag_ui_kit import ChatSession, ScriptedAgent, check_stream, web
+from ag_ui_kit import ChatSession, ConversationStore, ScriptedAgent, check_stream, web
 from ag_ui_kit.client.scripted import call_tool, fail, say, set_state
 
 HOSTILE = "<img src=x onerror=alert(1)> {{ 1 + 1 }}"
@@ -120,3 +121,81 @@ async def test_a_hostile_event_is_text() -> None:
         with user:
             for element in ElementFilter(kind=ui.html):
                 assert "onerror" not in element.content
+
+
+async def test_a_tool_that_failed_is_named_in_words() -> None:
+    """The colour is not the only sign, and the reason is plain text."""
+    reason = "<img src=x onerror=alert(1)>"
+    async with _open(call_tool("count", result=3, error=reason), inspector=True) as (
+        user,
+        session,
+    ):
+        await session.send("Go")
+        _press(user, "Inspector")
+        await _until(lambda: f"failed: {reason}" in _texts(user, "agk-inspector-about"))
+        with user:
+            red = [
+                label.text
+                for label in ElementFilter(kind=ui.label)
+                if "agk-text-danger" in label.classes
+            ]
+        assert red == ["TOOL_CALL_RESULT"]
+        assert session.inspector is not None
+        (event,) = [e for e in session.inspector.runs[-1].events if e.is_error]
+        assert '"error"' in event.text
+
+
+async def test_the_events_belong_to_the_open_conversation(tmp_path: Path) -> None:
+    """Both conversations have one run, so the choice of the run looks the same."""
+    store = ConversationStore(tmp_path / "chats.db")
+    agent = ScriptedAgent([call_tool("list_orders", result=[]), say("Hello")])
+    chats: list[ChatSession] = []
+
+    def page() -> None:
+        chats.append(web.chat(agent, conversations=store, user="ann", inspector=True))
+
+    async with user_simulation(page) as user:
+        await user.open("/")
+        await chats[0].send("One")
+        _press(user, "Inspector")
+        await _until(lambda: "TOOL_CALL_START" in _texts(user, "agk-inspector-type"))
+        await User(user.http_client).open("/")
+        await chats[1].send("Two")
+        await chats[0].open(chats[1].thread_id)
+        await _until(lambda: "TEXT_MESSAGE_START" in _texts(user, "agk-inspector-type"))
+        assert "TOOL_CALL_START" not in _texts(user, "agk-inspector-type")
+
+
+async def test_the_way_back_to_a_conversation_shows_its_run_again(
+    tmp_path: Path,
+) -> None:
+    """A new conversation has no run, so the panel is empty meanwhile."""
+    store = ConversationStore(tmp_path / "chats.db")
+    chats: list[ChatSession] = []
+
+    def page() -> None:
+        chat = web.chat(
+            ScriptedAgent([say("Hello")]),
+            conversations=store,
+            user="ann",
+            inspector=True,
+        )
+        chats.append(chat)
+
+    async with user_simulation(page) as user:
+        await user.open("/")
+        _press(user, "Inspector")
+        other = User(user.http_client)
+        await other.open("/")
+        shown, second = chats
+        await second.send("Go")
+
+        def has_events() -> bool:
+            return "RUN_FINISHED" in _texts(user, "agk-inspector-type")
+
+        await shown.open(second.thread_id)
+        await _until(has_events)
+        await shown.new()
+        await _until(lambda: not has_events())
+        await shown.open(second.thread_id)
+        await _until(has_events)

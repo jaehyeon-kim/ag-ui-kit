@@ -2,6 +2,7 @@
 is checked by `scripts/check_image.py`, because no test needs Docker."""
 
 import re
+from ipaddress import ip_address, ip_network
 
 import pytest
 import yaml
@@ -64,13 +65,13 @@ def test_only_the_compose_file_allows_no_login():
 def test_the_guide_combines_whole_files():
     """Each block is a file of its own, because a second `services` in one is refused.
     `scripts/check_image.py` gives the same `.env` to Compose."""
-    shown = set(re.findall(r'title="docs/snippets/run-in-docker/([\w.]+)', GUIDE))
+    shown = set(re.findall(r'title="docs/snippets/run-in-docker/([\w.-]+)', GUIDE))
     assert shown == {file.name for file in FILES.iterdir()}
     assert "compose.override.yaml" not in GUIDE
     for name in shown - {"compose.yaml"}:
         assert f"Save this file as `{name}`" in GUIDE
     lines = re.findall(r"^COMPOSE_FILE=(.+)$", GUIDE, re.MULTILINE)
-    assert len(lines) == GUIDE.count("\nCOMPOSE_PATH_SEPARATOR=,\n") == 2
+    assert len(lines) == GUIDE.count("\nCOMPOSE_PATH_SEPARATOR=,\n") == 3
     for line in lines:
         first, *others = line.split(",")
         assert first == "compose.yaml"
@@ -80,9 +81,9 @@ def test_the_guide_combines_whole_files():
 def test_the_guide_quotes_each_secret():
     """Compose would change a password with a dollar or a number sign."""
     secrets = re.findall(
-        r"^(?:AGENT_TOKEN|AG_UI_KIT_PASSWORD)=(.*)$", GUIDE, re.MULTILINE
+        r"^(?:AGENT_TOKEN|AG_UI_KIT_PASSWORD|PASSWORD_HASH)=(.*)$", GUIDE, re.MULTILINE
     )
-    assert len(secrets) == 2
+    assert len(secrets) == 3
     assert all(re.fullmatch("'[^']+'", secret) for secret in secrets)
 
 
@@ -93,6 +94,28 @@ def test_the_chat_trusts_the_network_of_the_guide_only():
     (network,) = proxy["networks"]["default"]["ipam"]["config"]
     trusted = proxy["services"]["chat"]["environment"]["FORWARDED_ALLOW_IPS"]
     assert trusted == network["subnet"]
+
+
+def test_the_chat_believes_the_login_proxy_only():
+    """Whoever reaches the chat past the proxy could claim to be any user."""
+    # `!reset` is a tag of Compose, which takes the ports of the first file away
+    text = (FILES / "login-proxy.yaml").read_text()
+    assert "ports: !reset []" in text
+    files = yaml.safe_load(text.replace("!reset ", ""))
+    chat = files["services"]["chat"]["environment"]
+    proxy = files["services"]["proxy"]
+    assert chat["FORWARDED_ALLOW_IPS"] == (proxy["networks"]["default"]["ipv4_address"])
+    assert chat["AG_UI_KIT_ALLOW_NO_LOGIN"] == "false"
+    # Docker gives another container the address of the proxy, unless it is out of the range
+    (network,) = files["networks"]["default"]["ipam"]["config"]
+    address = ip_address(chat["FORWARDED_ALLOW_IPS"])
+    assert address in ip_network(network["subnet"])
+    assert address not in ip_network(network["ip_range"])
+    caddy = (FILES / "Caddyfile").read_text()
+    header = chat["AG_UI_KIT_USER_HEADER"]
+    assert f"header_up {header} {{http.auth.user.id}}" in caddy
+    assert "{$PASSWORD_HASH}" in caddy
+    assert "PASSWORD_HASH" in proxy["environment"]
 
 
 async def test_the_example_agent_says_which_setting_is_missing(monkeypatch):

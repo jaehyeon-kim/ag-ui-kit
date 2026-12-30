@@ -397,6 +397,18 @@ def _as_json(value: Any) -> Any:
     return value
 
 
+def _divided(lines: list[str]) -> str:
+    """Join the lines of a page, with a line between its sections."""
+    found: list[str] = []
+    in_code = False
+    for line in "\n".join(lines).splitlines():
+        in_code ^= line.lstrip().startswith("```")
+        if line.startswith("## ") and not in_code:
+            found += ["---", ""]
+        found.append(line)
+    return "\n".join(found) + "\n"
+
+
 def _run(file: ExampleFile) -> list[str]:
     """Say how a reader opens the examples."""
     path = file.path.relative_to(REPO)
@@ -407,7 +419,7 @@ def _run(file: ExampleFile) -> list[str]:
         "## Runnable Example",
         "",
         (
-            f"[`{path}`]({address}) holds every example of this page. Give it the channel to "
+            f"[`{path}`]({address}) holds every example of this page and takes the channel to "
             "open:"
         ),
         "",
@@ -451,7 +463,7 @@ def widget_page(widget: type) -> str:
     lines += [f"    {line}" for line in payload.splitlines()]
     lines += ["    ```", "", "## Keyboard", "", file.keyboard]
     lines += ["", "## In the Terminal", "", _linked(file.terminal, name), *_run(file)]
-    return "\n".join(lines) + "\n"
+    return _divided(lines)
 
 
 def shared_page(group: str) -> str:
@@ -481,8 +493,8 @@ def shared_page(group: str) -> str:
             "",
             (
                 "A click sends the answers of all boxes of the card by their ids, also of "
-                "those in a closed tab. A handler gets them as `interaction.values`, as [What "
-                "a Button Does](../../guides/cards-and-widgets.md#what-a-button-does) shows. "
+                "those in a closed tab. A function in `actions` gets them as `interaction.values`, see "
+                "[Button Clicks](../../guides/cards-and-widgets.md#what-a-button-does). "
                 f"The first example sends `{default(answers)}`."
             ),
         ]
@@ -492,7 +504,7 @@ def shared_page(group: str) -> str:
         for part in info.parts:
             lines += ["", f"**`{part.class_name}`:** {part.description}", ""]
             lines += fields_table(part.fields)
-    return "\n".join([*lines, *_run(file)]) + "\n"
+    return _divided([*lines, *_run(file)])
 
 
 def group_page(group: str) -> str:
@@ -539,11 +551,12 @@ def index_page() -> str:
         "# Widgets",
         "",
         (
-            "A card is a list of widgets, and [Cards and Widgets](../guides/cards-and-widgets.md) "
-            "shows how a tool's result becomes one. Each widget has a page with its pictures, "
-            "its code and its fields. All of them work in the browser and in the terminal. "
-            "[Chat Components](../chat-components.md) shows the parts of the chat around the "
-            "cards."
+            "A widget is a part of a card, such as a table, a chart or a button. Each one is a "
+            "Pydantic model that is imported from `ag_ui_kit`, and the web and the terminal both "
+            "draw it. A `Card` takes a list of widgets, and a card function returns the card, see "
+            "[Cards and Widgets](../guides/cards-and-widgets.md). `ag-ui-kit widgets` prints this "
+            "list, and `ag-ui-kit widgets NAME` the fields of one widget. "
+            "[Chat Components](../chat-components.md) shows the parts of a chat around the cards."
         ),
     ]
     for group, (title, _) in GROUPS.items():

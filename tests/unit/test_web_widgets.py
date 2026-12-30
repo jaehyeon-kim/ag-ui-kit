@@ -446,6 +446,7 @@ async def test_a_chart_has_its_numbers_as_a_table(name: str) -> None:
         (table,) = [e for e in _tagged(user, "table") if "agk-hidden" in e.classes]
         html = table.props["innerHTML"]
         assert html.startswith("<caption>")
+        assert "<th scope=col></th>" not in html
         numbers = {
             "bar_chart": "18",
             "line_chart": "31",

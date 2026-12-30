@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 from terminal_screen import screen_text
+from textual import events
 from textual.widgets import Input, OptionList
 
 from ag_ui_kit import ChatSession, ConversationStore, ScriptedAgent
@@ -144,7 +145,7 @@ async def test_the_list_shows_more_and_only_the_own_user(store):
         assert "Show more" not in screen_text(app)
 
 
-async def test_during_a_run_no_new_conversation_starts(store):
+async def test_during_a_run_another_conversation_starts(store):
     go = asyncio.Event()
 
     class Slow(ScriptedAgent):
@@ -157,14 +158,17 @@ async def test_during_a_run_no_new_conversation_starts(store):
     async with app.run_test(size=(100, 24)) as pilot:
         await pilot.press(*"First", "enter")
         await _until(pilot, lambda: app.session.status == "running")
-        thread = app.session.thread_id
         await _open_list(app, pilot)
-        assert "New conversation" not in screen_text(app)
-        await pilot.press("n", "escape")
+        await _until(pilot, lambda: "The agent is working" in screen_text(app))
+        # The run would save it again
+        assert "Delete" not in screen_text(app)
+        await pilot.press("n")
+        await _until(pilot, lambda: "How can I help?" in screen_text(app))
         go.set()
-        await _idle(app, pilot)
-        assert app.session.thread_id == thread
-        assert "Two orders." in screen_text(app)
+        await _open_list(app, pilot)
+        await _until(pilot, lambda: "The agent is working" not in screen_text(app))
+        await pilot.press("enter")
+        await _until(pilot, lambda: "Two orders." in screen_text(app))
 
 
 def test_quitting_keeps_what_a_run_has_brought(tmp_path):
@@ -223,6 +227,7 @@ async def test_the_user_chooses_the_agent(store):
         await _until(pilot, lambda: "Desk · Services" in screen_text(app))
         assert "Two orders." not in screen_text(app)
         assert app.focused is app.query_one("#message")
+        await pilot.press("end")
         await _send(app, pilot)
         assert "All run." in screen_text(app)
         await _open_list(app, pilot)
@@ -333,3 +338,25 @@ async def test_a_run_that_fails_leaves_the_chat_usable():
         await pilot.press("ctrl+r")
         await _idle(app, pilot)
         assert "Hi." in screen_text(app)
+
+
+# A second Enter that arrives before the first one has closed the screen
+
+
+@pytest.mark.parametrize("key", ["f3", "ctrl+l", "ctrl+g"])
+async def test_enter_twice_in_a_list(store, key):
+    agents = {
+        "Shop": ScriptedAgent([say("One.")], repeat=True),
+        "Other": ScriptedAgent([say("Two.")], repeat=True),
+    }
+    app = ChatApp(agents, conversations=store)
+    async with app.run_test(size=(100, 24)) as pilot:
+        await _send(app, pilot)
+        await pilot.press(key)
+        await _until(pilot, lambda: len(app.screen_stack) == 2)
+        await pilot.pause(0.05)
+        for _ in range(2):
+            app.post_message(events.Key("enter", "\r"))
+        await _until(pilot, lambda: len(app.screen_stack) == 1)
+        await _idle(app, pilot)
+        assert "One." in screen_text(app)

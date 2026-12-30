@@ -1,30 +1,50 @@
 # Why ag-ui-kit
 
-An agent that speaks AG-UI has no interface of its own. ag-ui-kit gives it one in Python. This page compares it with the other ways to build that interface.
+AG-UI defines how an agent and an interface talk to each other, and leaves the interface to a client. ag-ui-kit is such a client in Python, for the web and the terminal. This page compares it with the other ways to build the interface, and lists its limits.
 
-## A React Client
+---
 
-[CopilotKit](https://docs.copilotkit.ai/) is the best-known client of AG-UI, and it is a set of React components. A team whose agent is in Python then writes and builds a second project in TypeScript. With ag-ui-kit, the functions that draw the agent's results are Python functions beside the agent's own code.
+## Comparison
 
-Use a React client when your product is a React application. Its components are part of the same page, which ag-ui-kit cannot give.
+| Client | Language | Where the chat runs | Suits |
+|---|---|---|---|
+| ag-ui-kit | Python | a NiceGUI page or a terminal | an agent in Python whose interface is in Python too |
+| [CopilotKit](https://docs.copilotkit.ai/) | TypeScript, with React | a React application | a product that is a React application |
+| [reflex-agentkit](https://github.com/ecrespo/reflex-agentkit) | Python | a Reflex page | an application that uses Reflex |
+| written by hand | any | any | a chat that only shows streamed text |
 
-## A Client for One Framework
+---
 
-[reflex-agentkit](https://github.com/ecrespo/reflex-agentkit) is a Python client for the Reflex web framework. It fits an application that uses Reflex already. ag-ui-kit draws the same cards in a web page and in a terminal, and a new channel implements [one interface](../how-it-works.md#channels).
+## React Client
 
-## A Chat Written by Hand
+CopilotKit is a set of React components for AG-UI. An agent in Python then has a second project in TypeScript, with a build of its own. With ag-ui-kit, the functions that draw the results of the agent are Python functions in the same project.
 
-A chat window that shows streamed text takes little code. The rest of AG-UI takes more:
+The components of a React client are part of the React page. ag-ui-kit cannot do that: it draws in a NiceGUI page.
 
-- A run can stop with a question, and the next run must bring an answer to every one.
-- State arrives as a whole, then as patches that must be applied in order.
-- A tool of the interface needs its result sent back in a new run.
-- A stream can break these rules, and the user should see a sentence and not a chat that stopped.
+---
 
-ag-ui-kit does these in one module without a user interface, `ag_ui_kit.client`, which any Python program can use.
+## Client for One Framework
+
+reflex-agentkit draws in the Reflex web framework. ag-ui-kit draws the same cards in a web page and in a terminal, and a new channel implements [one interface](../how-it-works.md#channels).
+
+---
+
+## Chat Written by Hand
+
+A window that shows streamed text takes little code. The rest of AG-UI takes more:
+
+- A run can stop with several questions, and the next run must bring an answer to every one.
+- State arrives as a whole, and then as patches that must be applied in order.
+- The result of a front-end tool has to be sent back in a new run.
+- A stream can break these rules, and the chat has to say so and go on.
+
+The module `ag_ui_kit.client` does these without a user interface, and any Python program can use its [`ChatSession`](../api.md#ag_ui_kit.ChatSession).
+
+---
 
 ## Limits
 
-- It has two channels: web and terminal. There is none for `Slack` or another chat platform.
-- A chat keeps its conversations in memory, and they are gone when its program ends. To keep them, give it [a file](../guides/conversations.md).
-- It is a client. The agent needs a framework that serves AG-UI, such as Pydantic AI.
+- **Channels:** there are two, web and terminal. There is none for a chat platform such as Microsoft Teams.
+- **Agent:** ag-ui-kit is a client only. The agent needs a framework that serves AG-UI, such as Pydantic AI.
+- **Conversations:** a chat keeps them in memory, and they are gone when its program ends, unless it has [a store](../guides/conversations.md).
+- **One server:** a web chat runs in one Python process, and `ConversationStore` is a file on that computer. A [custom store](../guides/conversations.md#custom-store) can use a database.

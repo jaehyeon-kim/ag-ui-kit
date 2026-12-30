@@ -1,10 +1,12 @@
 # Python API
 
-This page is built from the docstrings of ag-ui-kit. The [Guides](guides/index.md) show how the parts work together.
+The public classes and functions of ag-ui-kit, from their docstrings. The names under [Client](#client), [Cards](#cards), [Channels](#channels) and [Errors](#errors) are imported from `ag_ui_kit`, unless an entry shows another module. The [Guides](guides/index.md) show how the parts work together.
+
+---
 
 ## Client
 
-A conversation with an agent, without a user interface.
+`ChatSession` is a conversation with an agent, without a user interface. The other classes are its options, or what it passes to a function.
 
 ::: ag_ui_kit.ChatSession
 
@@ -16,6 +18,8 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.Conversation
 
+::: ag_ui_kit.Store
+
 ::: ag_ui_kit.Attachments
 
 ::: ag_ui_kit.Attachment
@@ -24,6 +28,10 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.Catalog
 
+::: ag_ui_kit.catalog_function
+
+::: ag_ui_kit.CatalogFunction
+
 ::: ag_ui_kit.Apps
 
 ::: ag_ui_kit.AppRequest
@@ -31,6 +39,8 @@ A conversation with an agent, without a user interface.
 ::: ag_ui_kit.Page
 
 ::: ag_ui_kit.Command
+
+::: ag_ui_kit.Usage
 
 ::: ag_ui_kit.Labels
 
@@ -52,9 +62,11 @@ A conversation with an agent, without a user interface.
 
 ::: ag_ui_kit.client.inspector.InspectedTool
 
+---
+
 ## Items
 
-What `session.items` holds, and what the functions for an answer take.
+The entries of a chat. `session.items` holds them from top to bottom, and options such as `answer_actions` and `on_rating` take one.
 
 ::: ag_ui_kit.client.items.Item
 
@@ -78,9 +90,11 @@ What `session.items` holds, and what the functions for an answer take.
 
 ::: ag_ui_kit.client.items.WaitingMessage
 
+---
+
 ## Cards
 
-[Widgets](widgets/index.md) shows each widget with its pictures and code.
+A `Card` and the widgets that it holds. [Widgets](widgets/index.md) shows each of them with its pictures and code.
 
 ::: ag_ui_kit.Card
 
@@ -246,9 +260,11 @@ What `session.items` holds, and what the functions for an answer take.
 
 ::: ag_ui_kit.Video
 
+---
+
 ## Channels
 
-The interface that every channel implements.
+`Channel` is the interface that draws a `ChatSession`. The web and the terminal implement it.
 
 ::: ag_ui_kit.Channel
 
@@ -258,9 +274,11 @@ The interface that every channel implements.
 
 ::: ag_ui_kit.channels.Delivery
 
+---
+
 ## Web
 
-Needs the extra `web`.
+The module `ag_ui_kit.web`, which needs the extra `web`.
 
 ::: ag_ui_kit.web.run
 
@@ -280,9 +298,11 @@ Needs the extra `web`.
 
 ::: ag_ui_kit.web.draw_card
 
+---
+
 ## Terminal
 
-Needs the extra `terminal`.
+The module `ag_ui_kit.terminal`, which needs the extra `terminal`.
 
 ::: ag_ui_kit.terminal.run
 
@@ -292,9 +312,11 @@ Needs the extra `terminal`.
 
 ::: ag_ui_kit.terminal.draw_card
 
+---
+
 ## Scripted Agents
 
-The steps of a `ScriptedAgent`, for tests.
+`ScriptedAgent` plays an agent without a model, and the module `ag_ui_kit.client.scripted` holds its steps. [Test an Interface](guides/test-an-interface.md) shows both.
 
 ::: ag_ui_kit.ScriptedAgent
 
@@ -318,9 +340,15 @@ The steps of a `ScriptedAgent`, for tests.
 
 ::: ag_ui_kit.client.scripted.delegate
 
+::: ag_ui_kit.client.scripted.report_usage
+
 ::: ag_ui_kit.client.scripted.fail
 
+---
+
 ## Errors
+
+The errors of a running chat, a store and an agent are an `AgUiKitError`. A wrong value of an option raises a `ValueError` or a `TypeError` of Python.
 
 ::: ag_ui_kit.AgUiKitError
 

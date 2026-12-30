@@ -388,11 +388,14 @@ async def test_a_schema_becomes_a_form() -> None:
     await session.interact(_click(item, "submit", packers=""))
     assert _last(session, NoticeItem).text == "Packers is missing"
     await session.interact(_click(item, "submit", packers="two"))
-    assert _last(session, NoticeItem).text == "Packers takes a number, not 'two'"
+    # Only what is wrong with the newest answer stands in the chat
+    notices = [i.text for i in session.items if isinstance(i, NoticeItem)]
+    assert notices == ["Packers takes a number, not 'two'"]
     assert session.status == "waiting"
     await session.interact(
         _click(item, "submit", packers="3", shift="day", urgent="Yes")
     )
+    assert not [i for i in session.items if isinstance(i, NoticeItem)]
     (entry,) = agent.inputs[1].resume or []
     assert entry.payload == {"packers": 3, "shift": "day", "urgent": True}
     assert isinstance(entry.payload["packers"], int)

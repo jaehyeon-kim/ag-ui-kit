@@ -8,7 +8,7 @@ other widgets differs, because A2UI names a child by its id.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from types import UnionType
 from typing import Any, Literal, Union, get_args, get_origin
@@ -16,7 +16,8 @@ from typing import Any, Literal, Union, get_args, get_origin
 from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
 
-from ag_ui_kit.client.a2ui_values import Scope, path_of, read
+from ag_ui_kit.client.a2ui_values import Scope, is_built_in, path_of, read
+from ag_ui_kit.client.functions import CatalogFunction
 from ag_ui_kit.models import (
     WIDGETS,
     Box,
@@ -78,6 +79,11 @@ Collapsible may hold another one of the three, and that one may not hold a third
 A click on a Button starts your next run with a message "A2UI user action:" and its event, whose
 `context` holds the answer of every box of the card under the id of the box. A card with boxes
 needs a Button. {{"@path": "/name"}} in place of a value reads it from `data`."""
+_FUNCTION_INSTRUCTIONS = """\
+{"@call": "name", "args": {"key": "a value"}} in place of a value calls one of the functions,
+and an argument can be a path. "@checks": [{"condition": {"@call": ...}, "message": "What to
+change"}] on a box checks its answer when a Button is pressed. "action": {"functionCall":
+{"@call": ...}} on a Button calls a function in place of its event, and starts no run of yours."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -94,10 +100,14 @@ class Catalog:
     """
 
     widgets: Sequence[type[Model]] = WIDGETS
-    """The classes of the widgets, also those of your own. Without it, all of ag-ui-kit."""
+    """The classes of the widgets, also subclasses of `CustomWidget`. Without it, all of
+    ag-ui-kit."""
     id: str = CATALOG_ID
-    """The `catalogId`, with which an agent names the catalog. A catalog with widgets of your
-    own needs a name of its own."""
+    """The `catalogId`, with which an agent names the catalog. A catalog with custom
+    widgets or functions needs a separate id."""
+    functions: Sequence[Callable[..., Any] | CatalogFunction] = ()
+    """Python functions that a value, a check or a button of a card can call. `catalog_function`
+    sets more for a function, for example that the agent may call it."""
 
     def __post_init__(self) -> None:
         """Check the widgets.
@@ -105,8 +115,26 @@ class Catalog:
         Raises:
             TypeError: One is not the class of a widget.
             ValueError: There is none, two have one name, a box has no Button that sends
-                its answer, or a widget of the application is in the catalog of the kit.
+                its answer, or a widget or a function of the application is in the catalog
+                of the kit.
         """
+        functions = tuple(
+            f if isinstance(f, CatalogFunction) else CatalogFunction(f)
+            for f in self.functions
+        )
+        object.__setattr__(self, "functions", functions)
+        for name, count in Counter(f.name for f in functions).items():
+            if is_built_in(name):
+                raise ValueError(
+                    f"A2UI has a function {name!r} itself. Give another name"
+                )
+            if count > 1:
+                raise ValueError(f"two functions of the catalog are named {name!r}")
+        if functions and self.id == CATALOG_ID:
+            raise ValueError(
+                f"{functions[0].name} is not in the catalog of ag-ui-kit. Set `id` "
+                "of the catalog, such as https://example.com/catalogs/shop/v1/catalog.json"
+            )
         if not self.widgets:
             raise ValueError("a catalog needs at least one widget")
         for widget in self.widgets:
@@ -117,8 +145,8 @@ class Catalog:
                 )
             if is_own and self.id == CATALOG_ID:
                 raise ValueError(
-                    f"{widget.__name__} is not in the catalog of ag-ui-kit. Give yours an "
-                    "id, such as https://example.com/catalogs/shop/v1/catalog.json"
+                    f"{widget.__name__} is not in the catalog of ag-ui-kit. Set "
+                    "`id` of the catalog, such as https://example.com/catalogs/shop/v1/catalog.json"
                 )
         boxes = [w.__name__ for w in self.widgets if issubclass(w, Box)]
         if boxes and Button not in self.widgets:
@@ -139,6 +167,17 @@ class Catalog:
             The class, or None when the catalog does not offer it.
         """
         return next((w for w in self.widgets if w.__name__ == name), None)
+
+    def function(self, name: str) -> CatalogFunction | None:
+        """Return a function of the application.
+
+        Args:
+            name: Its name.
+
+        Returns:
+            The function, or None when the catalog has none of this name.
+        """
+        return next((f for f in self._functions() if f.name == name), None)
 
     def names(self) -> list[str]:
         """List the components.
@@ -188,6 +227,11 @@ class Catalog:
         """
         shared: dict[str, Any] = {}
         components = {name: self._component(name, shared) for name in self.names()}
+        functions = {f.name: _written(f, shared) for f in self._functions()}
+        any_function: dict[str, Any] = {"not": {}}
+        if functions:
+            references = [{"$ref": f"#/functions/{name}"} for name in functions]
+            any_function = {"oneOf": references}
         return {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$id": self.id,
@@ -195,18 +239,28 @@ class Catalog:
             "title": "Widgets of ag-ui-kit",
             "description": "The widgets that ag-ui-kit draws on the web and in the terminal.",
             "catalogId": self.id,
-            "instructions": _INSTRUCTIONS,
+            "instructions": self._instructions(),
             "components": components,
-            "functions": {},
+            "functions": functions,
             "$defs": {
                 **shared,
                 "anyComponent": {
                     "oneOf": [{"$ref": f"#/components/{name}"} for name in components],
                     "discriminator": {"propertyName": "component"},
                 },
-                "anyFunction": {"not": {}},
+                "anyFunction": any_function,
             },
         }
+
+    def _functions(self) -> list[CatalogFunction]:
+        """Return the functions, which `__post_init__` has turned into one type."""
+        return [f for f in self.functions if isinstance(f, CatalogFunction)]
+
+    def _instructions(self) -> str:
+        """Tell an agent how it writes a card, and how it calls a function if there is one."""
+        if any(f.called_by != "agent" for f in self._functions()):
+            return f"{_INSTRUCTIONS}\n\n{_FUNCTION_INSTRUCTIONS}"
+        return _INSTRUCTIONS
 
     def _component(self, name: str, shared: dict[str, Any]) -> dict[str, Any]:
         """Write the schema of one component, and collect the parts that several use."""
@@ -265,7 +319,10 @@ class Catalog:
             if widget is Button:
                 parts.append("action?: {event: {name: text, context?: object}}")
             lines.append(f"- {name}({', '.join(parts)}). {_first_sentence(widget)}")
-        return "\n".join([_INSTRUCTIONS, "", "Components:", *lines])
+        offered = [f for f in self._functions() if f.called_by != "agent"]
+        if offered:
+            lines += ["", "Functions:", *map(_short_function, offered)]
+        return "\n".join([self._instructions(), "", "Components:", *lines])
 
     def problems(self, components: Sequence[dict[str, Any]], data: Any) -> list[str]:
         """Find what is wrong between the components of a whole interface.
@@ -322,6 +379,45 @@ class Catalog:
         return found
 
 
+def _written(function: CatalogFunction, shared: dict[str, Any]) -> dict[str, Any]:
+    """Write the schema of a function, and collect the parts that several use."""
+    for key, part in function.parameters.get("$defs", {}).items():
+        if shared.setdefault(key, part) != part:
+            raise ValueError(f"two parts of the catalog are named {key!r}")
+    properties = function.parameters.get("properties", {})
+    return function.as_json(
+        {key: _or_bound(value) for key, value in properties.items()}
+    )
+
+
+def _short_function(function: CatalogFunction) -> str:
+    """Write a function in one line, as an agent reads it."""
+    schema = function.parameters
+    required = schema.get("required", [])
+    parts = [
+        f"{key}{'' if key in required else '?'}: {_short_schema(value)}"
+        for key, value in schema.get("properties", {}).items()
+    ]
+    place = ", for a Button only" if function.needs_click or function.is_async else ""
+    words = " ".join(function.description.split())
+    return f"- {function.name}({', '.join(parts)}): {function.returns}{place}. {words}"
+
+
+def _short_schema(schema: dict[str, Any]) -> str:
+    """Write the type of a parameter in a few characters."""
+    if "enum" in schema:
+        return "|".join(str(value) for value in schema["enum"])
+    if "const" in schema:
+        return str(schema["const"])
+    if "anyOf" in schema:
+        return "|".join(dict.fromkeys(_short_schema(part) for part in schema["anyOf"]))
+    if schema.get("type") == "array":
+        return f"[{_short_schema(schema.get('items', {}))}]"
+    names = {"string": "text", "integer": "number", "boolean": "true|false"}
+    kind = str(schema.get("type", "object" if "$ref" in schema else "any"))
+    return names.get(kind, kind)
+
+
 def child_lists(component: dict[str, Any]) -> list[Any]:
     """List what a component names as its children, one entry for each group of them.
 
@@ -339,8 +435,9 @@ def child_lists(component: dict[str, Any]) -> list[Any]:
     if name == "Columns":
         return value if isinstance(value, list) else [value]
     if name == "Tabs":
-        tabs = value if isinstance(value, list) else [value]
-        return [tab.get("widgets") if isinstance(tab, dict) else None for tab in tabs]
+        if not isinstance(value, list):
+            return [None]
+        return [tab.get("widgets") if isinstance(tab, dict) else None for tab in value]
     return [value]
 
 

@@ -4,13 +4,18 @@ They need `node` and are skipped without it. How a browser puts the elements on 
 not tested here.
 """
 
+import ast
 import json
 import shutil
 import subprocess
 from importlib.resources import files
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
+from ag_ui_kit.web.elements import ON_ESCAPE, ON_SHORT_ENTER, focus
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="needs Node.js")
@@ -314,3 +319,343 @@ def test_a_late_answer_does_not_reach_the_next_page() -> None:
         return got;"""
     )
     assert found == ["new"]
+
+
+# An app in the chat, whose dialog, focus and clicks a test sets
+FULL = """
+const got = [];
+const names = new Set();
+const dialog = {
+  open: true, offsetHeight: 300, parentElement: { style: {} }, log: [],
+  classList: {
+    contains: (name) => names.has(name),
+    toggle: (name, on) => (on ? names.add(name) : names.delete(name)),
+  },
+  setAttribute(name) { if (name === "open") this.open = true; },
+  close() { this.open = false; },
+  showModal() { this.open = true; this.log.push("modal"); },
+};
+const box = { closest: () => dialog, dispatchEvent() {} };
+const contentWindow = { postMessage: (message) => got.push(message) };
+const inner = { contentWindow, style: {}, clientWidth: 600, clientHeight: 700 };
+const show = (page = {}) => {
+  const all = { fullScreen: true, isApp: true, hasResult: true, tallest: 800, ...page };
+  const app = {
+    place: box, frame: inner, isReady: true, waiting: new Map(),
+    page: { connectsTo: [], loadsFrom: [], arguments: {}, result: {}, ...all },
+  };
+  agk.pages.clear();
+  agk.pages.set(contentWindow, app);
+  return app;
+};
+const use = (active, element) => {
+  Object.defineProperty(globalThis, "navigator", {
+    value: { userActivation: { isActive: active }, language: "en" }, configurable: true,
+  });
+  document.activeElement = element;
+};
+const ask = (app, mode) => {
+  agk.hearPage(app, { id: 1, method: "ui/request-display-mode", params: { mode } });
+  return got.at(-1).result.mode;
+};
+globalThis.getComputedStyle = () => ({ getPropertyValue: () => "" });
+"""
+
+
+def _full(steps: str) -> Any:
+    return _ask(FULL + steps)
+
+
+@pytest.mark.parametrize(
+    ("active", "element", "page", "mode", "shown"),
+    [
+        ("true", "inner", "{}", "fullscreen", "fullscreen"),
+        ("false", "inner", "{}", "fullscreen", "inline"),
+        ("true", "document.body", "{}", "fullscreen", "inline"),
+        ("true", "inner", "{}", "pip", "inline"),
+        ("true", "inner", "{ fullScreen: false }", "fullscreen", "inline"),
+        ("true", "inner", '{ modes: ["inline"] }', "fullscreen", "inline"),
+    ],
+)
+def test_a_page_fills_the_window_only_after_a_click_in_it(
+    active: str, element: str, page: str, mode: str, shown: str
+) -> None:
+    """A click in the chat, the setting and the modes of the page each stop it."""
+    steps = f"use({active}, {element}); return ask(show({page}), {mode!r});"
+    assert _full(steps) == shown
+
+
+def test_a_page_leaves_the_full_screen() -> None:
+    """By a request, by the Escape key in the page and in the chat, and when it is closed."""
+    found = _full(
+        """use(true, inner);
+        const seen = [];
+        const app = show();
+        const leaves = [
+          () => ask(app, "inline"),
+          () => agk.hearPage(app, { method: "ui/notifications/ag-ui-kit-escape" }),
+          () => agk.fillWindow(app, false),
+        ];
+        for (const leave of leaves) {
+          ask(app, "fullscreen");
+          const isFull = names.has("agk-app-full");
+          leave();
+          seen.push([isFull, names.has("agk-app-full"), dialog.open]);
+        }
+        return [seen, dialog.log.length, dialog.parentElement.style.minHeight];"""
+    )
+    assert found == [[[True, False, True]] * 3, 3, ""]
+
+
+def test_an_app_learns_its_mode_and_what_the_chat_offers() -> None:
+    found = _full(
+        """use(true, inner);
+        const app = show({ stateLimit: 100, state: { tab: 2 }, hasContext: true });
+        const params = { appCapabilities: { availableDisplayModes: ["fullscreen"] } };
+        agk.hearPage(app, { id: 1, method: "ui/initialize", params });
+        const { hostContext, hostCapabilities } = got.at(-1).result;
+        const offers = names.has("agk-app-fills");
+        ask(app, "fullscreen");
+        const change = got.find((m) => m.method?.endsWith("host-context-changed"));
+        return [hostContext, Object.keys(hostCapabilities), offers, change.params];"""
+    )
+    context, offered, has_button, change = found
+    assert context["availableDisplayModes"] == ["inline", "fullscreen"]
+    assert context["displayMode"] == "inline"
+    assert context["viewState"] == {"tab": 2}
+    assert {"downloadFile", "updateModelContext", "viewState"} <= set(offered)
+    assert has_button
+    assert change["displayMode"] == "fullscreen"
+    assert change["containerDimensions"] == {"width": 600, "height": 700}
+    assert "viewState" not in change
+
+
+def test_what_is_off_is_not_offered() -> None:
+    found = _full(
+        """const app = show({ stateLimit: 0 });
+        use(false, null);
+        agk.hearPage(app, { id: 1, method: "ui/initialize" });
+        const offered = got.at(-1).result;
+        for (const method of ["ui/update-model-context", "ui/set-view-state"]) {
+          agk.hearPage(app, { id: 2, method, params: {} });
+        }
+        return [offered, got.slice(-2).map(({ error }) => error.code)];"""
+    )
+    assert not {"updateModelContext", "viewState"} & set(found[0]["hostCapabilities"])
+    assert "viewState" not in found[0]["hostContext"]
+    assert found[1] == [-32601, -32601]
+
+
+def test_a_state_is_measured_as_the_draft_says() -> None:
+    """65,536 bytes as UTF-8 pass, and one more does not."""
+    found = _full(
+        """const app = show({ stateLimit: 65536 });
+        const sent = [];
+        box.dispatchEvent = ({ detail }) => sent.push(detail.method);
+        const empty = JSON.stringify({ a: "" }).length;
+        for (const more of [0, 1]) {
+          const state = { a: "x".repeat(65536 - empty - 2 + more) + "\u00e9" };
+          agk.hearPage(app, { id: 1, method: "ui/set-view-state", params: { state } });
+        }
+        return [sent.length, got.at(-1).error.code];"""
+    )
+    assert found == [1, -32602]
+
+
+@pytest.mark.parametrize("answers", [True, False])
+def test_a_page_is_told_before_it_goes(answers: bool) -> None:
+    """The chat waits for its answer, and not for long when there is none."""
+    script = (FOLDER / "chat.js").read_text(encoding="utf-8")
+    test = f"""await (async () => {{
+        window.addEventListener = (name, hear) => {{ window[`on_${{name}}`] = hear; }};
+        window.agk.hearsPages = false;
+        agk.hearPages();
+        {FULL}
+        const app = show();
+        const start = Date.now();
+        const isGone = agk.closePage(box, 0.2);
+        const {{ id, method }} = got.at(-1);
+        const data = {{ jsonrpc: "2.0", id, result: {{}} }};
+        if ({json.dumps(answers)}) {{
+          window.on_message({{ source: contentWindow, origin: "null", data }});
+        }}
+        await isGone;
+        return [method, Date.now() - start < 150];
+    }})()"""
+    assert _run(QUESTION, script, test) == ["ui/resource-teardown", answers]
+
+
+@pytest.mark.parametrize(
+    ("reason", "method"), [("stopped", "tool-cancelled"), ("", "tool-result")]
+)
+@pytest.mark.parametrize("is_early", [True, False])
+def test_an_app_without_a_result_learns_how_the_call_ended(
+    reason: str, method: str, is_early: bool
+) -> None:
+    """Also when the run ends before the page listens, and only once."""
+    end = f"agk.endCall(box, {reason!r});"
+    found = _full(
+        f"""const app = show({{ hasResult: false }});
+        app.isReady = false;
+        {end if is_early else ""}
+        agk.hearPage(app, {{ method: "ui/notifications/initialized" }});
+        {"" if is_early else end}
+        return got.map(({{ method }}) => method.split("/").at(-1));"""
+    )
+    assert found == ["tool-input", method]
+
+
+def test_the_frame_passes_the_escape_key_on() -> None:
+    """A page that uses the key itself keeps it."""
+    page = (FOLDER / "frame.html").read_text(encoding="utf-8")
+    script = page.partition("<script>")[2].partition("</script>")[0]
+    found = _run(
+        FRAME,
+        script,
+        """await (async () => {
+          const own = view.srcdoc.match(/^<script>(.*?)<.script>/s)[1];
+          const sent = [];
+          for (const defaultPrevented of [false, true]) {
+            parent.postMessage = ({ method }) => sent.push(method);
+            (0, eval)(own);
+            hear({ key: "Escape", defaultPrevented });
+            hear({ key: "a", defaultPrevented });
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+          return sent;
+        })()""",
+    )
+    assert found == ["ui/notifications/ag-ui-kit-escape"]
+
+
+@pytest.mark.parametrize(
+    ("event", "is_sent"),
+    [
+        ("{}", True),
+        ("{ isComposing: true }", False),
+        ("{ keyCode: 229 }", False),
+    ],
+)
+def test_enter_in_a_short_box(event: str, is_sent: bool) -> None:
+    """The Enter that ends a word of an input method sends nothing."""
+    test = f"""(() => {{
+      let sent = 0;
+      globalThis.emit = () => sent++;
+      ({ON_SHORT_ENTER})({{ preventDefault() {{}}, ...{event} }});
+      return sent === 1;
+    }})()"""
+    assert _run("SCRIPT", "", test) == is_sent
+
+
+@pytest.mark.parametrize(
+    ("event", "closes"),
+    [
+        ("{}", True),
+        ("{ isComposing: true }", False),
+        ('{ inside: \'[role="combobox"][aria-expanded="true"]\' }', False),
+        ("{ inside: '.agk-app-full' }", False),
+    ],
+)
+def test_escape_closes_only_the_innermost(event: str, closes: bool) -> None:
+    """An open list and a page in full screen use the key themselves."""
+    test = f"""(() => {{
+      let sent = 0;
+      globalThis.emit = () => sent++;
+      const {{ inside, ...event }} = {event};
+      const closest = (names) => (inside && names.split(", ").includes(inside) ? {{}} : null);
+      ({ON_ESCAPE})({{ ...event, target: {{ closest }} }});
+      return sent === 1;
+    }})()"""
+    assert _run("SCRIPT", "", test) == closes
+
+
+@pytest.mark.parametrize(
+    ("heard", "ago", "is_marked"),
+    [("mine", 100, False), ("mine", 5000, True), ("other", 100, True)],
+)
+def test_a_tab_heard_that_another_one_was_in_front(
+    heard: str, ago: int, is_marked: bool
+) -> None:
+    """The message of that tab can come before the answer reaches this one."""
+    script = (FOLDER / "chat.js").read_text(encoding="utf-8")
+    test = f"""await (async () => {{
+      let hear;
+      globalThis.BroadcastChannel = class {{
+        addEventListener(_, listener) {{ hear = listener; }}
+        postMessage() {{}}
+      }};
+      document.hidden = true;
+      let isMarked = false;
+      agk.markTab = () => {{ isMarked = true; }};
+      agk.hearTabs();
+      const now = Date.now;
+      Date.now = () => now() - {ago};
+      hear({{ data: {heard!r} }});
+      Date.now = now;
+      await agk.notice(place, {{ title: "", text: "", conversation: "mine" }});
+      return isMarked;
+    }})()"""
+    assert _run(QUESTION, script, test) == is_marked
+
+
+def test_every_escape_leaves_an_input_method_and_an_open_list_alone() -> None:
+    """Escape gives up a word of an input method, and must not close what is around it."""
+    heard = []
+    for path in Path(str(FOLDER)).rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and str(node.args[0].value).startswith("keydown.escape")
+            ):
+                heard.append(path.name)
+                handlers = [k.value for k in node.keywords if k.arg == "js_handler"]
+                assert handlers, f"{path.name}:{node.lineno}"
+                assert ast.unparse(handlers[0]).endswith("ON_ESCAPE")
+    assert len(heard) >= 8
+
+
+FOCUS = """
+let now = 0;
+const heard = new Set();
+const box = { focus() { document.activeElement = box; }, querySelector: () => null };
+globalThis.performance = { now: () => now };
+globalThis.requestAnimationFrame = (next) => next();
+globalThis.getHtmlElement = () => box;
+globalThis.document = {
+  activeElement: ACTIVE,
+  addEventListener: (_, hear) => heard.add(hear),
+  removeEventListener: (_, hear) => heard.delete(hear),
+};
+SCRIPT
+const press = (time, key = "Enter", repeat = false) => {
+  let isStopped = false;
+  now = time;
+  const stop = () => (isStopped = true);
+  [...heard].forEach((hear) => hear({ key, repeat, preventDefault: stop, stopImmediatePropagation: stop }));
+  return !isStopped;
+};
+"""
+
+
+@pytest.mark.parametrize(
+    ("active", "keys", "passes"),
+    [
+        ("null", "[press(20), press(300), press(700), press(710)]", [0, 0, 1, 1]),
+        # A key that is held down
+        ("null", "[press(20), press(600, 'Enter', true), press(700)]", [0, 0, 1]),
+        # Who types a word there means the Enter behind it
+        ("null", "[press(20, 'a'), press(40)]", [1, 1]),
+        # The box had the focus already
+        ("box", "[press(20)]", [1]),
+    ],
+)
+def test_a_second_enter_does_not_reach_the_next_element(
+    active: str, keys: str, passes: list[int]
+) -> None:
+    scripts: list[str] = []
+    client = SimpleNamespace(run_javascript=scripts.append)
+    focus(SimpleNamespace(id=1, client=client))  # type: ignore[arg-type]
+    got = _run(FOCUS.replace("ACTIVE", active), scripts[0], keys)
+    assert got == [bool(one) for one in passes]

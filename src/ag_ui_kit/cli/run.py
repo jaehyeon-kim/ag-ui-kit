@@ -4,8 +4,7 @@ from typing import Annotated
 
 import typer
 
-from ag_ui_kit.cli._common import refuse
-from ag_ui_kit.client.agent import shown_address
+from ag_ui_kit.cli._common import check_address, refuse
 from ag_ui_kit.client.errors import MissingExtraError
 
 # The examples --help prints after the options
@@ -35,6 +34,17 @@ def _run(
             metavar="URL",
         ),
     ],
+    times: Annotated[
+        bool,
+        typer.Option("--times", help="Show when each message was written."),
+    ] = False,
+    notices: Annotated[
+        bool,
+        typer.Option(
+            help="Ring and mark the title of the window when an answer is ready while "
+            "the user looks at another one."
+        ),
+    ] = True,
 ) -> None:
     """Chat with the AG-UI agent at URL in the terminal.
 
@@ -42,12 +52,9 @@ def _run(
     its results and its state need a few lines of Python, with
     ag_ui_kit.terminal.run. Needs the terminal extra.
     """
-    if not url.lower().startswith(("http://", "https://")):
-        refuse(
-            f"{shown_address(url)!r} is not an address. Start it with http:// or https://"
-        )
+    check_address(url)
     try:
         from ag_ui_kit import terminal
     except MissingExtraError:
         refuse(str(MissingExtraError("ag-ui-kit run", "terminal")))
-    terminal.run(url)
+    terminal.run(url, times=times, notices=notices)

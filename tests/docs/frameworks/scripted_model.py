@@ -138,6 +138,21 @@ async def chat_completions(request: Request) -> StreamingResponse:
             for piece in _pieces(said.text):
                 yield chunk({"content": piece})
             yield chunk({}, "stop")
+        if (body.get("stream_options") or {}).get("include_usage"):
+            yield _sse(
+                {
+                    "id": f"chatcmpl-{answer_id}",
+                    "object": "chat.completion.chunk",
+                    "created": 0,
+                    "model": body["model"],
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 1,
+                        "completion_tokens": 1,
+                        "total_tokens": 2,
+                    },
+                }
+            )
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream")
@@ -300,7 +315,12 @@ async def gemini(request: Request) -> StreamingResponse:
         }
         if finish:
             candidate["finishReason"] = finish
-        return _sse({"candidates": [candidate]})
+        usage = {
+            "promptTokenCount": 1,
+            "candidatesTokenCount": 1,
+            "totalTokenCount": 2,
+        }
+        return _sse({"candidates": [candidate], "usageMetadata": usage})
 
     async def stream() -> AsyncIterator[str]:
         for piece in _pieces(said.thought) if said.thought else []:

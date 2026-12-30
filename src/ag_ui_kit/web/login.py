@@ -58,13 +58,15 @@ _POLICY = (
 class Login:
     """One browser that has logged in, until it logs out or its time is over."""
 
-    def __init__(self, user: str) -> None:
+    def __init__(self, user: str, *, can_leave: bool = True) -> None:
         """Start the login of a user.
 
         Args:
             user: The name.
+            can_leave: Whether the chat can end the login. It cannot end that of a proxy.
         """
         self.user = user
+        self.can_leave = can_leave
         self.ends_at = time.monotonic() + LIFETIME
         self.is_left = False
         self.ended = asyncio.Event()
@@ -128,12 +130,9 @@ class Gate:
             answer = await self._log_in(scope, headers, receive)
             await answer(scope, receive, send)
         elif (
-            login is not None and login.is_valid and not _from_elsewhere(headers, scope)
+            login is not None and login.is_valid and not from_elsewhere(headers, scope)
         ):
-            scope[_SCOPE] = login
-            if not is_page:
-                receive = _until_the_end(login, receive, send)
-            await self._app(scope, receive, send)
+            await pass_on(self._app, login, scope, receive, send)
         elif is_page:
             await self._refuse(headers)(scope, receive, send)
         else:
@@ -144,7 +143,7 @@ class Gate:
         self, scope: Scope, headers: Headers, receive: Receive
     ) -> Response:
         """Check the form of the login page."""
-        if _from_elsewhere(headers, scope):
+        if from_elsewhere(headers, scope):
             return PlainTextResponse("A page of another site cannot log in", 403)
         user, password = await _read_form(receive)
         source = self._source(scope, headers, user)
@@ -263,10 +262,34 @@ def draw_page(title: str, theme: Theme, logo: str | None) -> str:
     return _PAGE.substitute(title=escape(title), colors=colors, logo=picture)
 
 
+async def pass_on(
+    app: ASGIApp, login: Login, scope: Scope, receive: Receive, send: Send
+) -> None:
+    """Pass a request on with its login. A websocket closes when the login ends.
+
+    Args:
+        app: The app behind the gate.
+        login: The login that the request belongs to.
+        scope: The request, which keeps the login for `user_of_page`.
+        receive: Gives the messages of the browser.
+        send: Takes the messages for the browser.
+    """
+    scope[_SCOPE] = login
+    if scope["type"] == "websocket":
+        receive = _until_the_end(login, receive, send)
+    await app(scope, receive, send)
+
+
 def user_of_page() -> str | None:
     """Return the user that the current page was loaded by, or None without a login."""
     login = _login_of_page()
     return login.user if login is not None else None
+
+
+def name_to_log_out() -> str | None:
+    """Return the user of the current page if the chat can end their login, or None."""
+    login = _login_of_page()
+    return login.user if login is not None and login.can_leave else None
 
 
 def log_out() -> None:
@@ -348,16 +371,31 @@ def _cookie_name(headers: Headers) -> str:
     return f"ag_ui_kit_{port or 'login'}"
 
 
-def _from_elsewhere(headers: Headers, scope: Scope) -> bool:
-    """Tell whether a page of another site sends a change or opens a websocket. A program
-    that is no browser sends neither header."""
+def from_elsewhere(headers: Headers, scope: Scope) -> bool:
+    """Tell whether a page of another site sends a change or opens a websocket.
+
+    A program that is no browser sends neither of the two headers that tell it.
+
+    Args:
+        headers: The headers of the request.
+        scope: The request.
+
+    Returns:
+        Whether the request comes from a page of another site.
+    """
     if scope["type"] == "http" and scope["method"] in ("GET", "HEAD"):
         return False
     site = headers.get("sec-fetch-site")
     if site is not None:
         return site not in ("same-origin", "none")
     origin = headers.get("origin")
-    return origin is not None and urlsplit(origin).netloc != headers.get("host")
+    if origin is None:
+        return False
+    try:
+        return urlsplit(origin).netloc != headers.get("host")
+    except ValueError:
+        # No browser writes an address that cannot be read
+        return True
 
 
 def _until_the_end(login: Login, receive: Receive, send: Send) -> Receive:

@@ -4,11 +4,12 @@ import asyncio
 import webbrowser
 
 import pytest
+from ag_ui.core import Interrupt
 from terminal_screen import screen_text
 from textual.widgets import Input, Select
 
-from ag_ui_kit import A2UI, Apps, ComponentRegistry, ScriptedAgent
-from ag_ui_kit.client.scripted import call_tool, say, show_activity
+from ag_ui_kit import A2UI, Apps, Catalog, ComponentRegistry, ScriptedAgent
+from ag_ui_kit.client.scripted import Step, call_tool, say, show_activity
 from ag_ui_kit.models import Card
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.box import MessageBox
@@ -161,6 +162,59 @@ async def test_a_form_of_the_agent_is_filled_in_and_sent():
         await pilot.pause()
         assert not pressed[0].query("EditBox")
         assert pressed[0] not in app._own_messages()
+
+
+async def test_a_card_calls_python_functions():
+    """A value and a button show the text of a function as it is written."""
+    shop = "https://example.com/shop/v1"
+
+    def stock(sku: str) -> str:
+        return f"{sku} [b]x[/b]"
+
+    def reorder() -> str:
+        return HOSTILE
+
+    card = show_activity(
+        "a2ui-surface",
+        {
+            "a2ui_operations": [
+                {
+                    "version": "1.0",
+                    "createSurface": {"surfaceId": "s", "catalogId": shop},
+                },
+                {
+                    "version": "1.0",
+                    "updateComponents": {
+                        "surfaceId": "s",
+                        "components": [
+                            {"id": "root", "component": "Card", "widgets": ["a", "b"]},
+                            {
+                                "id": "a",
+                                "component": "Text",
+                                "text": {"@call": "stock", "args": {"sku": "KB-1"}},
+                            },
+                            {
+                                "id": "b",
+                                "component": "Button",
+                                "label": "Reorder",
+                                "action": {"functionCall": {"@call": "reorder"}},
+                            },
+                        ],
+                    },
+                },
+            ]
+        },
+    )
+    options = A2UI(catalog=Catalog(functions=[stock, reorder], id=shop))
+    app = ChatApp(ScriptedAgent([card]), a2ui=options)
+    async with app.run_test(size=(80, 40)) as pilot:
+        await _send(app, pilot)
+        assert "KB-1 [b]x[/b]" in screen_text(app)
+        app.query_one(CardButton).focus()
+        await pilot.press("enter")
+        await _until(pilot, lambda: "[@click=app.quit]x[/]" in screen_text(app))
+        assert "\x1b" not in screen_text(app)
+        assert isinstance(app.focused, CardButton)
 
 
 async def test_without_the_option_no_interface_is_drawn():
@@ -345,3 +399,47 @@ async def test_a_page_is_its_text_and_is_never_opened(tmp_path, monkeypatch):
         assert not asked
         assert not list(tmp_path.iterdir())
         assert not app.query(Select)
+
+
+async def test_a_card_of_the_agent_asks_the_question():
+    """The tool and its arguments stand above it, and its button answers the interrupt."""
+
+    def ask(run):
+        call = call_tool("book", {"seat": "12A"}, result="").make(run)[:-1]
+        card = [
+            {"id": "root", "component": "Column", "children": ["t", "yes"]},
+            {"id": "t", "component": "Text", "text": HOSTILE},
+            {
+                "id": "yes",
+                "component": "Button",
+                "label": "Take it",
+                "action": {"event": {"name": "take", "context": {"approved": True}}},
+            },
+        ]
+        operations = [
+            {"version": "v0.9", "createSurface": SURFACE},
+            {"version": "v0.9", "updateComponents": {**SURFACE, "components": card}},
+        ]
+        metadata = {"a2ui_operations": operations}
+        call_id = call[0].tool_call_id
+        return [
+            *call,
+            Interrupt(id="i", reason="r", tool_call_id=call_id, metadata=metadata),
+        ]
+
+    agent = ScriptedAgent([Step(ask), say("Booked.")])
+    app = ChatApp(agent, a2ui=A2UI())
+    async with app.run_test(size=(80, 40)) as pilot:
+        await _send(app, pilot)
+        text = screen_text(app)
+        places = [text.index(part) for part in ("12A", "Made by the agent", "Take it")]
+        assert places == sorted(places)
+        assert "[@click=app.quit]x[/]" in text
+        (button,) = [b for b in app.query(CardButton) if "a2ui" in b.widget_id]
+        button.press()
+        await _until(pilot, lambda: len(agent.inputs) == 2)
+        await _idle(app, pilot)
+        (entry,) = agent.inputs[-1].resume
+        assert entry.payload == {"action": "take", "approved": True}
+        text = screen_text(app)
+        assert "Take it" not in text and "12A" in text and "Booked." in text

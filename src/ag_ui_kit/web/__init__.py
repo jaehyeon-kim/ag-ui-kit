@@ -1,6 +1,6 @@
 """The web channel: a chat with an AG-UI agent in a NiceGUI page.
 
-`run` serves the chat as a web app of its own, and `chat` puts it into a page of yours.
+`run` serves the chat as a web app, and `chat` puts it into an existing NiceGUI page.
 `draw_card` draws one card, and `WebChannel` the items of a chat. `Theme` sets the colours,
 the fonts and the corners, and `Brand` the logo, the pictures and the greeting. `Voice` lets
 the user speak a message and hear an answer.

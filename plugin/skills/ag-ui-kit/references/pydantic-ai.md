@@ -1,6 +1,6 @@
 # Pydantic AI
 
-How to give a Pydantic AI agent an AG-UI endpoint, and the parts of the agent that an interface depends on. The code comes from the examples of ag-ui-kit, and the comment above each block names its file.
+An AG-UI endpoint for a Pydantic AI agent, and the parts of the agent that an interface depends on. The code comes from the examples of ag-ui-kit, and the comment above each block names its file.
 
 - [A Whole Agent](#a-whole-agent)
 - [Shared State](#shared-state)

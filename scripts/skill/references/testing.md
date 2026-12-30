@@ -27,7 +27,7 @@ The steps come from `ag_ui_kit.client.scripted`:
 |---|---|
 | `say(text)` | streams a text |
 | `think(text)` | streams what it thinks before it answers |
-| `call_tool(name, arguments, result=...)` | calls its own tool and returns the result |
+| `call_tool(name, arguments, result=...)` | calls its own tool and returns the result; with `error="..."` the call fails |
 | `ask_approval(name, arguments)` | calls a tool that waits for the user; ends the run |
 | `finish_tool(result)` | returns the result of the call that the user approved, in the next run |
 | `call_frontend_tool(name, arguments)` | calls a tool of the interface; ends the run |
@@ -35,6 +35,7 @@ The steps come from `ag_ui_kit.client.scripted`:
 | `patch_state(operations)` | changes a part of the state with a JSON Patch |
 | `show_activity(activity_type, content)` | reports progress |
 | `delegate(name, steps)` | does the steps as a sub-agent with that name |
+| `report_usage(input_tokens, output_tokens)` | reports the tokens at the end of the run |
 | `fail(message)` | ends the run with an error |
 
 An entry is a step, a list of steps, or a function that takes the request and returns one of these.

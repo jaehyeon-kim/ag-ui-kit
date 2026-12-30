@@ -953,7 +953,12 @@ async def test_a_password_for_the_agent_is_not_kept(tmp_path: Path) -> None:
     lines = "".join(line.details() + line.about for r in runs for line in r.lines())
     assert "MESSAGES_SNAPSHOT" in events
     assert "A2UI user action" in found[1]
-    for place in (shown, found[1], events, lines):
+    files = [
+        (await session.export(session.thread_id, form)).text
+        for form in ("markdown", "json")
+    ]
+    assert store.list_conversations(search="hunter2") == []
+    for place in (shown, found[1], events, lines, *files):
         for part in ("hunter2", json.dumps(SECRET)[1:-1]):
             assert part not in place
     # Every form of the file, also the pages that SQLite has not used again

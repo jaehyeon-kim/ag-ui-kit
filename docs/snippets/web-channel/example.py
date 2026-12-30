@@ -1,4 +1,4 @@
-"""A NiceGUI component in place of a card, and the chat inside a page of your own."""
+"""A NiceGUI component in place of a card, and the chat inside a NiceGUI page."""
 
 from nicegui import ui
 

@@ -1,6 +1,11 @@
 # Shop Operations
 
-Three agents that work together. A coordinator talks to the user. It asks a services agent whether Kafka runs, and a simulation agent to send an hour of orders to it. It joins the [Simulation Agent](simulation-agent.md) and the [Local Services Agent](local-services-agent.md).
+Shop Operations is a coordinator with two other agents. The coordinator talks to the user, a services agent reads which services run, and a simulation agent sends an hour of simulated orders to Kafka. It joins the [Simulation Agent](simulation-agent.md) and the [Local Services Agent](local-services-agent.md), and shows how to:
+
+- [run another agent](#delegate-to-another-agent) in a tool, with a shared state
+- [show the work of that agent](#show-the-work-of-an-agent) under its name
+- [keep the approval](#approval-in-the-coordinator) with the coordinator
+- [join two cards](#one-card-with-tabs) in tabs
 
 === "Web"
 
@@ -10,15 +15,21 @@ Three agents that work together. A coordinator talks to the user. It asks a serv
 
     ![In a terminal, the coordinator starts Kafka after the user approves, and lets the simulated hour run. One card has a tab with the containers and a tab with the figures of the hour, which the user opens](../assets/moving/shop-operations-terminal.gif)
 
-## Before the First Run
+---
 
-It needs Docker, odctl and desflow:
+<a id="before-the-first-run"></a>
+
+## Requirements
+
+The example needs Docker, odctl and desflow:
 
 ```bash
 uv tool install "odctl[mcp]>=1.15.0"
 uv tool install "desflow[mcp,kafka]>=1.11.0"
 (cd examples/shop_operations && odctl init)
 ```
+
+---
 
 ## Tools of the Coordinator
 
@@ -46,9 +57,11 @@ agent = Agent(
 )
 ```
 
+---
+
 ## Delegate to Another Agent
 
-A tool runs the other agent and returns its answer:
+A tool runs the other agent and returns its answer to the coordinator:
 
 ```python title="examples/shop_operations/agent.py:delegate"
 class ServicesReport(BaseModel):
@@ -72,7 +85,7 @@ async def ask_services(
     )
 ```
 
-The user must see the containers themselves, and not a sentence about them. So `deps=ctx.deps` gives the three agents one state, and the tools of the services agent and the simulation agent store their rows in it. The tools of the coordinator send it to the chat:
+`deps=ctx.deps` gives the three agents one state. The tools of the services agent and the simulation agent store their rows in it, and the tools of the coordinator send it to the chat. The chat draws these rows, and not a sentence that a model wrote about them:
 
 ```python title="examples/shop_operations/agent.py:deps"
 class Found(BaseModel):
@@ -138,9 +151,11 @@ simulation_agent = Agent(
 )
 ```
 
+---
+
 ## Show the Work of an Agent
 
-The AG-UI adapter of Pydantic AI sends only what the coordinator does. `delegate` also sends the events of the other agent, between a `SUBAGENT_STARTED` and a `SUBAGENT_FINISHED`, and the chat shows them [under its name](../guides/several-agents.md#show-the-work-of-sub-agents). `usage=ctx.usage` counts the tokens of all three agents together:
+The AG-UI adapter of Pydantic AI sends only the events of the coordinator. `delegate` also sends those of the other agent, between a `SUBAGENT_STARTED` and a `SUBAGENT_FINISHED`. The chat shows them [under the name of that agent](../guides/several-agents.md#show-the-work-of-sub-agents). `usage=ctx.usage` counts the tokens of all three agents together:
 
 ```python title="examples/shop_operations/agent.py:show"
 @dataclass(kw_only=True)
@@ -195,9 +210,11 @@ async def delegate(
 
 An error of the other agent goes to the coordinator as an error of its tool, which ends the run.
 
+---
+
 ## Approval in the Coordinator
 
-The services agent can only read. Starting a service is a tool of the coordinator, so the question reaches the user directly. It starts exactly the profiles that the user approved:
+The services agent has only the tools that read:
 
 ```python title="examples/shop_operations/agent.py:services"
 odctl = MCPToolset[Shared](
@@ -223,6 +240,8 @@ services_agent = Agent(
 )
 ```
 
+Starting a service is a tool of the coordinator with `requires_approval=True`, so the question reaches the user directly. The tool starts exactly the profiles that the user approved:
+
 ```python title="examples/shop_operations/agent.py:approval"
 @agent.tool_plain(requires_approval=True)
 async def start_services(profiles: list[str]) -> str:
@@ -230,9 +249,11 @@ async def start_services(profiles: list[str]) -> str:
     return str(await odctl.direct_call_tool("up", {"profiles": profiles}))
 ```
 
+---
+
 ## One Card with Tabs
 
-One function draws the whole state, with a tab for each agent. It puts the cards of the other two examples into the tabs. The card changes in place, and the tab that the user opened stays open:
+One card function draws the whole state, with a tab for each agent. It puts the cards of the other two examples into the tabs. The card changes in place, and an open tab stays open:
 
 ```python title="examples/shop_operations/cards.py:shop"
 @cards.state()
@@ -263,21 +284,24 @@ def shop(found: dict[str, Any]) -> Card | None:
     return Card(widgets=[Tabs(tabs=tabs)])
 ```
 
+---
+
 ## Runnable Example
 
-The folder [`examples/shop_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/shop_operations) holds the complete example. Start the agent, then open the chat in a second terminal:
+The folder [`examples/shop_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/shop_operations) holds the example. Start the agent:
 
 ```bash
 uv run --all-extras python -m examples.shop_operations.agent
 ```
 
+Then open one of the chats in a second terminal:
+
 ```bash
 uv run --all-extras python -m examples.shop_operations.web
-# or
 uv run --all-extras python -m examples.shop_operations.terminal
 ```
 
-The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka if it is not running.", approves the start, and opens the tab Simulation. This output is from the test of the example, which replays the answers of odctl and runs desflow without Kafka:
+Send "Send an hour of orders with 3 packers to Kafka, and start Kafka if it is not running.", approve the start, and open the tab Simulation:
 
 ```text
 ┃ Send an hour of orders with 3 packers to Kafka, and start Kafka if it
@@ -326,4 +350,4 @@ The user types "Send an hour of orders with 3 packers to Kafka, and start Kafka 
   The events of 2086 orders are in the topic sim-events.
 ```
 
-Kafka UI at `http://127.0.0.1:8086` shows the orders in the topic `sim-events`. `odctl down kafka-lite`, in the example's folder, stops Kafka again.
+Kafka UI at `http://127.0.0.1:8086` shows the orders in the topic `sim-events`. `odctl down kafka-lite`, in the folder of the example, stops Kafka again.

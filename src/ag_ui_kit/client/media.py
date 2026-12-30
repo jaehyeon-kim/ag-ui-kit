@@ -24,7 +24,7 @@ class Media:
 
     picture_hosts: Sequence[str] = ()
     """The servers whose pictures the terminal draws, such as `images.example.com`. Of another
-    picture it shows the title and the address. A browser loads each picture of a card
+    picture it shows the description and the address. A browser loads each picture of a card
     itself."""
     map_tiles: str | None = None
     """The address of the images of a map, with `{z}`, `{x}` and `{y}`. The server sees which

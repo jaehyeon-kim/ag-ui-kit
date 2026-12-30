@@ -222,7 +222,7 @@ def draw_card(
     Args:
         card (models.Card): The card.
         labels (Labels | None): The texts of the interface, for another language.
-        components (ComponentRegistry | None): Functions that draw widgets of your own.
+        components (ComponentRegistry | None): Functions that draw custom widgets.
         media (Media | None): From which servers pictures are loaded.
         before (Kept | None): What `keep_card` read from the last drawing of the card.
 

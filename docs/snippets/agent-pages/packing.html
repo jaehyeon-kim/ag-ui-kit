@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <title>Pack an order</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      color: var(--color-text-primary);
+      font: 15px/1.5 var(--font-sans, sans-serif);
+    }
+    label {
+      display: block;
+      padding: 6px 0;
+    }
+    button {
+      margin: 12px 8px 0 0;
+      padding: 6px 14px;
+      border: 1px solid var(--color-border-secondary, #888);
+      border-radius: var(--border-radius-md, 8px);
+      background: none;
+      color: inherit;
+      font: inherit;
+    }
+  </style>
+  <div id="articles"></div>
+  <button id="save">Save as file</button>
+  <button id="large">Large view</button>
+  <script>
+    const open = new Map();
+    let last = 0;
+    const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+    const ask = (method, params) =>
+      new Promise((resolve, reject) => {
+        const id = (last += 1);
+        open.set(id, { resolve, reject });
+        send({ id, method, params });
+      });
+
+    let articles = [];
+    let packed = [];
+    let host = {};
+    // --8<-- [start:requests]
+    // The agent gets this text with each message of the user
+    const tellAgent = () => {
+      const text = `Packed: ${packed.join(", ") || "nothing"}`;
+      return ask("ui/update-model-context", { content: [{ type: "text", text }] });
+    };
+    // The chat keeps the state, and gives it back in `hostContext.viewState`
+    const keepState = () => ask("ui/set-view-state", { state: { packed } });
+    // The user is asked before the file is saved
+    const saveFile = () => {
+      const text = articles.map((name) => `${name},${packed.includes(name)}`).join("\n");
+      const resource = { uri: "file:///packing.csv", mimeType: "text/csv", text };
+      return ask("ui/download-file", { contents: [{ type: "resource", resource }] });
+    };
+    // Works only after a click in the page
+    const fillWindow = () => ask("ui/request-display-mode", { mode: "fullscreen" });
+    // --8<-- [end:requests]
+
+    const wear = ({ theme, styles }) => {
+      const { style } = document.documentElement;
+      if (theme) style.colorScheme = theme;
+      for (const [name, value] of Object.entries(styles?.variables ?? {})) {
+        style.setProperty(name, value);
+      }
+    };
+    const draw = () => {
+      const lines = articles.map((name) => {
+        const line = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = packed.includes(name);
+        box.addEventListener("change", () => {
+          packed = box.checked ? [...packed, name] : packed.filter((one) => one !== name);
+          if (host.updateModelContext) tellAgent().catch(() => {});
+          if (host.viewState) keepState().catch(() => {});
+        });
+        line.append(box, ` ${name}`);
+        return line;
+      });
+      document.getElementById("articles").replaceChildren(...lines);
+    };
+    document.getElementById("save").addEventListener("click", () => saveFile().catch(() => {}));
+    document.getElementById("large").addEventListener("click", () => fillWindow());
+
+    addEventListener("message", ({ source, data }) => {
+      if (source !== parent) return;
+      if (open.has(data.id)) {
+        const { resolve, reject } = open.get(data.id);
+        open.delete(data.id);
+        return data.error ? reject(data.error) : resolve(data.result);
+      }
+      if (data.method === "ui/notifications/tool-result") {
+        articles = data.params.structuredContent.articles;
+        draw();
+      }
+      if (data.method === "ui/notifications/host-context-changed") wear(data.params);
+      // The page is about to go. The state is kept already, so it answers at once
+      if (data.method === "ui/resource-teardown") send({ id: data.id, result: {} });
+    });
+
+    const root = document.documentElement;
+    new ResizeObserver(() => {
+      const { width, height } = root.getBoundingClientRect();
+      send({ method: "ui/notifications/size-changed", params: { width, height } });
+    }).observe(root);
+
+    ask("ui/initialize", {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "packing", version: "1.0.0" },
+      appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+    }).then(({ hostCapabilities, hostContext }) => {
+      host = hostCapabilities;
+      packed = hostContext.viewState?.packed ?? [];
+      if (packed.length && host.updateModelContext) tellAgent().catch(() => {});
+      wear(hostContext);
+      send({ method: "ui/notifications/initialized" });
+    });
+  </script>
+</html>

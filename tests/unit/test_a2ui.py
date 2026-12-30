@@ -35,6 +35,7 @@ from ag_ui_kit.client.a2ui import (
     new_surface,
     operations_in,
     shown_text,
+    web_address,
 )
 from ag_ui_kit.client.a2ui_values import InterfaceError
 from ag_ui_kit.client.items import ActivityItem, MessageItem, ToolItem
@@ -672,7 +673,7 @@ def test_each_action_of_an_unknown_component_has_its_own_button() -> None:
     assert list(buttons) == ["Accept", "Reject"]
     for label, widget_id in buttons.items():
         action = shown.act(widget_id, {})
-        assert action is not None
+        assert isinstance(action, UserAction)
         sent = json.loads(action.content.removeprefix(ACTION_PREFIX))
         assert sent["name"] == str(label).lower()
 
@@ -687,7 +688,7 @@ def test_all_inputs_are_checked_when_all_data_is_sent() -> None:
     assert shown.act(_id("send"), {_id("name"): ""}) is None
     shown.draw()
     action = shown.act(_id("send"), {_id("name"): "Ada"})
-    assert action is not None
+    assert isinstance(action, UserAction)
     sent = json.loads(action.content.removeprefix(ACTION_PREFIX))
     assert sent["dataModel"]["name"] == "Ada"
 
@@ -810,7 +811,7 @@ def test_a_password_is_not_saved_after_two_presses_of_one_drawing() -> None:
     shown.draw()
     for _ in range(2):
         action = shown.act(_id("send"), {_id("secret"): "hunter2"})
-        assert action is not None
+        assert isinstance(action, UserAction)
         assert "hunter2" in action.content
         assert "hunter2" not in action.kept
         assert "hunter2" not in str(shown._surfaces)
@@ -859,7 +860,7 @@ def test_a_password_that_the_agent_gives_is_not_shown() -> None:
     assert "given" not in card.model_dump_json()
     assert "given" not in json.dumps(shown.operations())
     action = shown.act(_id("send"), {_id("code"): ""})
-    assert action is not None
+    assert isinstance(action, UserAction)
     assert "given" not in action.content
 
 
@@ -900,7 +901,7 @@ def test_no_text_of_an_interface_names_a_password() -> None:
     shown = form(True)
     shown.draw()
     action = shown.act(_id("send"), {_id("code"): "hunter2"})
-    assert action is not None
+    assert isinstance(action, UserAction)
     assert action.text == "The code is !"
     sent, kept = (
         json.loads(text.removeprefix(ACTION_PREFIX))
@@ -1568,7 +1569,7 @@ def _press(shown: Interfaces, **typed: Any) -> dict[str, Any]:
         else:
             values[widget.id] = typed.get(name, getattr(widget, "value", ""))
     action = shown.act(button, values)
-    assert action is not None
+    assert isinstance(action, UserAction)
     context: dict[str, Any] = json.loads(action.content.removeprefix(ACTION_PREFIX))
     return context["context"]  # type: ignore[no-any-return]
 
@@ -1658,3 +1659,17 @@ async def test_a_second_press_during_the_first_sends_nothing() -> None:
     ]
     assert len(agent.inputs) == 2
     assert session.status == "idle"
+
+
+@pytest.mark.parametrize(
+    ("url", "address"),
+    [
+        ("http://[::1]:8000/a", "http://[::1]:8000/a"),
+        ("http://[::1]/a[1]?b=[2]", "http://[::1]/a%5B1%5D?b=%5B2%5D"),
+        ("HTTPS://x.example", "HTTPS://x.example"),
+        ("https://x.example/a//b", "https://x.example/a//b"),
+    ],
+)
+def test_only_the_brackets_of_a_server_stay(url: str, address: str) -> None:
+    """A browser refuses an IPv6 address without its brackets."""
+    assert web_address(url) == address

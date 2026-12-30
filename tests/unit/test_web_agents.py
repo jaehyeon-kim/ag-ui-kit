@@ -100,8 +100,8 @@ async def test_one_agent_has_no_choice() -> None:
         assert "agk-hidden" not in title.classes
 
 
-async def test_no_choice_during_a_run() -> None:
-    """The list is locked, and free again after the run."""
+async def test_another_agent_during_a_run() -> None:
+    """The first one goes on, and the choice leads back to its answer."""
     slow = ScriptedAgent([say("One two three four")], delay=0.02)
     async with _open({"Slow": slow, "Other": _says("Hi")}, title="Desk") as (
         user,
@@ -112,9 +112,13 @@ async def test_no_choice_during_a_run() -> None:
         (title,) = _find(user, ui.label, "agk-title-text")
         assert (title.text, "agk-hidden" in title.classes) == ("Desk", False)
         run = asyncio.create_task(session.send("Go"))
-        await _until(lambda: not choice.enabled)
+        await user.should_see(kind=ui.markdown, content="One")
+        choice.set_value("Other")
+        await _until(lambda: session.agent_name == "Other")
+        await user.should_not_see(kind=ui.markdown, content="One")
         await run
-        assert choice.enabled
+        choice.set_value("Slow")
+        await user.should_see(kind=ui.markdown, content="One two three four")
 
 
 async def test_the_list_names_the_agent(tmp_path: Path) -> None:

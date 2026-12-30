@@ -1,4 +1,4 @@
-"""Use it for a mark that the user gives, such as for a delivery. `Slider` suits a longer scale, and `Select` marks with names. For the rating of an answer of the agent, the chat has buttons of its own, as [Web Channel](../../guides/web-channel.md#answers-and-texts) shows.
+"""Use it for a mark that the user gives, such as for a delivery. `Slider` suits a longer scale, and `Select` marks with names. For the rating of an answer of the agent, the option `on_rating` adds buttons below the answer, see [Ratings](../../guides/web-channel.md#ratings).
 
 Keyboard: Tab goes to the stars, the arrow keys go from star to star, and Enter or Space gives them.
 

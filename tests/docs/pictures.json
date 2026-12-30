@@ -129,5 +129,6 @@
   "chat-voice": "aaf5c07bd843",
   "chat-reasoning": "e85637b988e6",
   "chat-tool_calls": "54f4c07d99a4",
+  "chat-failed_call": "0769746fbf80",
   "chat-approval": "79ba63a16eb7"
 }

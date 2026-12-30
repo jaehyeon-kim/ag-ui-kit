@@ -15,7 +15,7 @@ from ag_ui_kit.client.items import (
     ReasoningItem,
     ToolItem,
 )
-from ag_ui_kit.client.session import ChatSession, Status
+from ag_ui_kit.client.session import ChatSession, Status, acts_for
 
 
 class Delivery:
@@ -31,22 +31,34 @@ class Delivery:
         self.session = session
         self.channel = channel
         self._refs: dict[int, Any] = {}
+        # What the channel posts now, and whether it changed meanwhile
+        self._posting: dict[int, bool] = {}
         self._turn = asyncio.Lock()
         self._holder: asyncio.Task[Any] | None = None
+        # A page can go while a change is on its way to it
+        self._is_stopped = False
 
     async def start(self) -> None:
         """Start the channel, show what the session holds and follow its changes."""
+        if self._is_stopped:
+            # The user was gone before the channel could start
+            return
         await self.channel.start()
+        if self._is_stopped:
+            # The user has gone meanwhile
+            return
         async with self._in_turn():
             # What changes while the items are shown waits for its turn
             self.session.add_listener(self)
             for item in list(self.session.items):
                 await self._post(item)
         await self.session.start()
+        self.session._told_status = self.session.status
         await self.status_changed(self.session.status, self.session.suggestions)
 
     async def stop(self) -> None:
         """Stop following the session, and stop the channel."""
+        self._is_stopped = True
         self.session.remove_listener(self)
         await self.channel.stop()
 
@@ -66,7 +78,12 @@ class Delivery:
             item: The item as it is now.
         """
         async with self._in_turn():
-            if not self.channel.capabilities.edits:
+            if self._is_stopped:
+                return
+            if id(item) in self._posting:
+                # The channel changes the item in its own `post`
+                self._posting[id(item)] = True
+            elif not self.channel.capabilities.edits:
                 await self._post(item)
             elif id(item) in self._refs:
                 # An item that the channel failed to post is not tried again, because
@@ -83,7 +100,7 @@ class Delivery:
         can = self.channel.capabilities
         had_to_wait = self._turn.locked()
         async with self._in_turn():
-            if not can.streams or id(item) not in self._refs:
+            if self._is_stopped or not can.streams or id(item) not in self._refs:
                 return
             if had_to_wait and can.edits:
                 # The text may have been posted with this piece already
@@ -98,7 +115,8 @@ class Delivery:
             item: The item.
         """
         async with self._in_turn():
-            if id(item) not in self._refs:
+            self._posting.pop(id(item), None)
+            if self._is_stopped or id(item) not in self._refs:
                 return
             # Python may give the number of this item to a later one
             ref = self._refs.pop(id(item))
@@ -113,14 +131,31 @@ class Delivery:
             suggestions: The messages to offer.
         """
         async with self._in_turn():
-            await self.channel.set_status(status, suggestions)
+            if not self._is_stopped:
+                await self.channel.set_status(status, suggestions)
 
     async def _post(self, item: Item) -> None:
         """Post an item that the session still holds, once the channel can take it."""
+        if self._is_stopped:
+            return
         if id(item) in self._refs or not any(one is item for one in self.session.items):
             return
-        if self.channel.capabilities.edits or _is_final(item):
-            self._refs[id(item)] = await self.channel.post(item)
+        if not self.channel.capabilities.edits and not _is_final(item):
+            return
+        self._posting[id(item)] = False
+        try:
+            ref = await self.channel.post(item)
+        finally:
+            has_changed = self._posting.pop(id(item), None)
+        # A channel that has stopped meanwhile has nothing left to change
+        can_edit = self.channel.capabilities.edits and not self._is_stopped
+        if has_changed is not None:
+            self._refs[id(item)] = ref
+            if has_changed and can_edit:
+                await self.channel.update(ref, item)
+        elif can_edit:
+            # The channel itself changed the chat meanwhile, and the item went away
+            await self.channel.delete(ref)
 
     @asynccontextmanager
     async def _in_turn(self) -> AsyncIterator[None]:
@@ -129,12 +164,11 @@ class Delivery:
         Two tasks can change a session at once, such as a run and a note of the
         application. A channel that changes the session itself has its turn already.
         """
-        task = asyncio.current_task()
-        if self._holder is task:
+        if acts_for(self._holder):
             yield
             return
         async with self._turn:
-            self._holder = task
+            self._holder = asyncio.current_task()
             try:
                 yield
             finally:

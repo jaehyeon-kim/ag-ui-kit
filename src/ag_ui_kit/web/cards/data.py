@@ -246,14 +246,14 @@ def _draw_timeline(widget: models.Timeline, drawing: Drawing) -> None:
     """Draw the events beside a line, with the first one at the top."""
     with ui.timeline(side="right").classes("agk-timeline"):
         for event in widget.events:
-            entry = ui.timeline_entry(
-                title=event.title,
-                subtitle=event.time,
-                icon=SIGNS.get(event.style),
-            )
+            entry = ui.timeline_entry(icon=SIGNS.get(event.style))
             entry.classes(f"agk-event agk-event-{event.style}")
-            if event.text:
-                with entry:
+            # A title of the entry would be a heading, out of the order of the page
+            with entry:
+                if event.time:
+                    ui.label(event.time).classes("agk-event-time")
+                ui.label(event.title).classes("agk-event-title")
+                if event.text:
                     ui.label(event.text).classes("agk-text")
 
 

@@ -1,5 +1,7 @@
 """Makes a text from an agent safe to print in a terminal."""
 
+from datetime import datetime
+
 from textual.content import Content
 
 from ag_ui_kit.client.interrupts import in_order
@@ -23,6 +25,21 @@ def plain(text: str) -> str:
         str: The text that a terminal shows and does not act on.
     """
     return in_order(text.translate(_CONTROL))
+
+
+def clock(time: datetime) -> str:
+    """
+    Write a time as the clock of this computer shows it.
+
+    Args:
+        time (datetime): The time, with its zone.
+
+    Returns:
+        str: The hour and the minute, after the day when that is not today.
+    """
+    here = time.astimezone()
+    is_today = here.date() == datetime.now().astimezone().date()
+    return f"{here:%H:%M}" if is_today else f"{here:%Y-%m-%d %H:%M}"
 
 
 def content(text: str) -> Content:

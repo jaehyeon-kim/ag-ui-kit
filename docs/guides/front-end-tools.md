@@ -1,12 +1,16 @@
 # Front-End Tools
 
-A shop has a label printer beside the computer where the chat runs. The agent runs on a server and cannot reach it. This guide gives the agent a tool that runs in the interface. It builds on [Approvals](approvals.md).
+A **front-end tool** is a Python function that the agent calls and the chat runs. The agent can so reach what only the process of the chat has, such as a printer or a file on the user's computer. The option `tools` offers the functions with each run. This guide builds on [Approvals](approvals.md).
 
-## Write the Tool
+---
 
-A front-end tool is a Python function with `@frontend_tool`:
+<a id="write-the-tool"></a>
 
-```python title="docs/snippets/front-end-tools/example.py:tools"
+## Define a Tool
+
+The decorator `frontend_tool` makes a `FrontendTool` of a function, sync or async:
+
+```python title="docs/snippets/front-end-tools/example.py:tools" hl_lines="4 10"
 LABELS = Path(gettempdir()) / "shop-labels.txt"
 
 
@@ -24,15 +28,43 @@ def print_label(order_id: int, copies: int = 1) -> str:
     return f"Labels at the printer for order {order_id}: {copies}"
 ```
 
-The agent receives the name, the docstring and the types of the parameters, so write them for a model to read. With `approval=True`, the user approves each call first.
+| Option of `frontend_tool` | Default | What it does |
+|---|---|---|
+| `name` | name of the Python function | The name that the agent sees |
+| `description` | docstring | What the model reads about the tool |
+| `approval` | `False` | Whether the user has to approve each call before it runs |
 
-Pass the functions as `tools`, in `web.run` or `terminal.run`. A framework that supports front-end tools, such as Pydantic AI, then offers them to its model without a change to the agent.
+Each parameter needs a type hint, because the agent gets the parameters as a JSON Schema. The function returns a text, or a value that Pydantic can write as JSON. Pass the tools to the chat:
 
-## What Happens in a Call
+=== "Web"
+
+    ```python title="docs/snippets/front-end-tools/example.py:web"
+    from ag_ui_kit import web
+
+    web.run(agent, **options)
+    ```
+
+=== "Terminal"
+
+    ```python title="docs/snippets/front-end-tools/example.py:terminal"
+    from ag_ui_kit import terminal
+
+    terminal.run(agent, **options)
+    ```
+
+`options` holds `"tools": [count_labels, print_label]`. A framework that supports front-end tools, such as Pydantic AI, offers them to its model without a change to the agent. An agent whose capabilities say `tools.clientProvided: false` gets none.
+
+---
+
+<a id="what-happens-in-a-call"></a>
+
+## Steps of a Call
 
 1. The agent calls `print_label`, and its run ends.
-2. ag-ui-kit shows the approval, then runs the function.
-3. A new run takes the result to the agent, which goes on.
+2. The chat asks for the approval, then runs the function.
+3. The next run takes the result to the agent, which goes on.
+
+The chat waits for the answer of the user:
 
 ```text
 ┃ Print the label of order 1042.
@@ -47,6 +79,8 @@ Pass the functions as `tools`, in `web.run` or `terminal.run`. A framework that 
   ┃    Approve     Deny
   ┃
 ```
+
+After Approve, the agent has the result:
 
 ```text
 ┃ Print the label of order 1042.
@@ -72,22 +106,30 @@ Pass the functions as `tools`, in `web.run` or `terminal.run`. A framework that 
 
     ![In a terminal, the chat asks before it prints the label, the user approves, and the agent repeats the result of the function](../assets/moving/front-end-tool-terminal.gif)
 
-When the function raises an error, or an argument has a wrong type, the agent receives the message of the error and can call the tool again.
+- **Error in the function:** the agent gets the message of the error as the result, and the call is shown as failed. The same happens when an argument is missing or has a wrong type. The agent can call the tool again.
+- **Deny:** the function does not run, and the agent hears that the user denied the call.
+- **Limit:** after 20 runs in a row for one message, the chat stops with an error.
 
-## Where the Function Runs
+A [card function](cards-and-widgets.md) for the name of the tool draws its result as a card.
 
-It runs in the Python process of the interface:
+---
 
-- **Terminal:** that is the user's own computer.
-- **Web:** that is the server of the page, and not the visitor's browser. Every visitor of the page shares its files and devices. A function that needs time has to be `async`, because every chat waits for one that is not. It can show a message to its user with `ui.notify` of NiceGUI.
+<a id="where-the-function-runs"></a>
+
+## Process of the Function
+
+The function runs in the Python process of the chat:
+
+- **Terminal:** the user's own computer.
+- **Web:** the server of the page, not the browser of the visitor. All visitors share its files and devices. A function that takes time has to be `async`, because every chat of the server waits for one that is not. It can show a message to its user with `ui.notify` of NiceGUI.
+
+---
 
 ## Runnable Example
 
-[`docs/snippets/front-end-tools/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/front-end-tools/example.py) holds the whole guide in one file. Give it the channel to open:
+[`docs/snippets/front-end-tools/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/front-end-tools/example.py) takes the channel to open. The label is a line in `shop-labels.txt` in the folder for temporary files:
 
 ```bash
 uv run --all-extras python docs/snippets/front-end-tools/example.py web
 uv run --all-extras python docs/snippets/front-end-tools/example.py terminal
 ```
-
-Press the suggestion, then Approve, to see the output above. The label is a line in `shop-labels.txt` in the folder for temporary files.

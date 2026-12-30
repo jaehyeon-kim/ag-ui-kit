@@ -17,7 +17,7 @@ class ComponentRegistry:
 
     As the `cards` of a chat, each function returns a `Card`, or None to show nothing. As the
     `components` of one channel, each function draws with the toolkit of that channel instead.
-    `widget` adds a function for a widget of your own there.
+    `widget` adds a function that draws a custom widget there.
 
     Example:
         ```python
@@ -86,7 +86,7 @@ class ComponentRegistry:
         return self._register("approval", tool)
 
     def widget(self, widget: type[CustomWidget]) -> Callable[[FunctionT], FunctionT]:
-        """Register a function that draws a widget of your own, for one channel.
+        """Register a function that draws a custom widget, for one channel.
 
         Args:
             widget: The class of the widget.

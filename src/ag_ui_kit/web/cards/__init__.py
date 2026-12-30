@@ -50,7 +50,7 @@ def draw_card(
             a button.
         no_rows: What an empty table or chart says. Without it, the text of `labels`.
         labels: The texts of the interface, for another language.
-        components: Functions that draw widgets of your own.
+        components: Functions that draw custom widgets.
         media: From which server the images of a map come.
 
     Returns:

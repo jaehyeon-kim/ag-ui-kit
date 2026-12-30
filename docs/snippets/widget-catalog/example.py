@@ -61,7 +61,7 @@ def planned(run_input):
 
 
 # --8<-- [end:action]
-# Plays the part of the agent. Yours writes the components itself.
+# Scripted agent for the example. Pass the URL of an AG-UI endpoint in its place.
 agent = ScriptedAgent(
     [
         call_frontend_tool(

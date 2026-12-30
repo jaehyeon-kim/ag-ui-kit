@@ -59,12 +59,19 @@ CHAT_GUIDES = {
     "on_rating": "web-channel",
     "on_error": "web-channel",
     "user": "conversations",
+    "keep_running": "conversations",
+    "times": "web-channel",
+    "notices": "web-channel",
     "a2ui": "agent-interfaces",
     "apps": "agent-pages",
     "media": "web-channel",
-    "theme": "your-own-style",
-    "brand": "your-own-style",
-    "parts": "your-own-style",
+    "theme": "theme-and-layout",
+    "brand": "theme-and-layout",
+    "parts": "theme-and-layout",
+    "settings": "web-channel",
+    "forwarded_props": "web-channel",
+    "on_usage": "web-channel",
+    "show_usage": "web-channel",
 }
 # What stands in a conversation, with the heading or the guide that shows it
 ITEM_PARTS = {

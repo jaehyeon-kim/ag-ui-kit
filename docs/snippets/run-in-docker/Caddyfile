@@ -1,0 +1,10 @@
+# The browser reaches the chat at this name, over HTTPS
+localhost {
+	basic_auth {
+		ann {$PASSWORD_HASH}
+	}
+	reverse_proxy chat:8080 {
+		# Replaces a header of this name that a visitor sends
+		header_up X-Forwarded-User {http.auth.user.id}
+	}
+}

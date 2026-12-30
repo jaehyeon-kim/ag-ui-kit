@@ -1,10 +1,12 @@
 # Conversations
 
-A chat forgets its messages when the page or the program ends. This guide lets the Shop Assistant keep them in a file, so that the staff can go on with an earlier conversation. It builds on [Getting Started](../getting-started.md#open-it-in-the-browser).
+The option `conversations` keeps the conversations of a chat in a store, and shows them in a list. Without it, a chat holds its messages in memory and forgets them when the page or the program ends. `ConversationStore` keeps them in a SQLite file and needs no extra.
+
+---
 
 ## Keep the Conversations
 
-`ConversationStore` takes the path of a file and creates it when it does not exist. Pass the store as `conversations`:
+`ConversationStore` takes the path of a file and creates it when it does not exist. Pass the store as `conversations` to `web.run`, `web.chat` or `terminal.run`:
 
 ```python title="docs/snippets/conversations/example.py:store" hl_lines="3"
 options = {
@@ -14,28 +16,117 @@ options = {
 }
 ```
 
-`web.run(agent, **options)` shows the conversations in a list beside the chat, with the latest one first. On a narrow window it opens with the button in the title bar. After `terminal.run(agent, **options)`, Ctrl+L shows the list in place of the chat.
+| Argument | Default | Type | What it does |
+|---|---|---|---|
+| `path` | | path | the SQLite file. A folder that does not exist raises a `StoreError` |
+| `keep_days` | `None` | number above 0 | deletes a conversation after so many days without a change, for every user and also when it is pinned. `None` keeps all |
 
 === "Web"
 
-    ![The user opens an earlier conversation from the list beside the chat, asks one more question in it, and starts a new conversation](../assets/moving/conversations-web.gif)
+    ![The user opens an earlier conversation from the list beside the chat, asks one more question in it, searches for another conversation by a word and pins it](../assets/moving/conversations-web.gif)
 
 === "Terminal"
 
-    ![In a terminal, the user opens the list of conversations, goes on with an earlier one, and starts a new one from the list](../assets/moving/conversations-terminal.gif)
+    ![In a terminal, the user opens the list of conversations, goes on with an earlier one, searches the list for another one by a word and pins it](../assets/moving/conversations-terminal.gif)
 
-In the terminal, Enter opens the chosen conversation, and the last line names the keys for the rest.
+The web page shows the list beside the chat. On a narrow window, the button in the title bar opens it. In the terminal, Ctrl+L shows the list in place of the chat. On the web, the menu at the end of an entry holds its steps:
 
-- **New conversation** starts an empty chat, and keeps the one before.
-- **The title** is the first message, until the user gives another one with Rename.
-- **Delete** asks first. It removes the conversation from the file, but not from an agent that keeps its own copy.
-- **An opened conversation** goes on under the same `thread_id`, so an agent that keeps its threads continues where it was.
+| Step | Key in the terminal | What it does |
+|---|---|---|
+| New conversation | N | starts an empty chat, and keeps the one before |
+| Search | / | shows the conversations that hold every word, in the title or in a message. At most ten words count |
+| Pin | P | keeps the conversation at the top of the list, above the latest ones |
+| Rename | R | changes the title, which is the start of the first message until then |
+| Save | E | [writes a file](#save-a-conversation-as-a-file) |
+| Delete | D | asks, and then removes the conversation from the store, but not from an agent that keeps its own copy |
+| Delete conversations | Shift+D | asks, and then removes all of them, or those without a change for 30 days that are not pinned |
 
-The file is a SQLite database with the messages, the shared state, the titles and the times. Only the user of the computer who runs the chat can read it. Its content is not encrypted. A new version of ag-ui-kit opens the file of an older one.
+A conversation in which the agent works cannot be deleted, and stays when the user deletes all of them.
 
-## Give Each User Their Own
+An opened conversation goes on under the same `thread_id`, so an agent that keeps its threads continues where it was.
 
-Without a user, everybody who opens the page would see the same conversations. So `web.run` refuses `conversations` on an address that other computers can reach, unless `user` names the person. `user` is a function without arguments that runs once for each page:
+The file holds the messages, the shared state, the titles and the times:
+
+- **Access:** only the user of the computer who runs the chat can read the file. Its content is not encrypted.
+- **Versions:** a new version of ag-ui-kit brings the file of an older one up to date. The older version cannot open the file after that, so stop every program that uses the file before an update.
+- **Two programs:** a page and a terminal chat can use one file. While the agent answers in one of them, the other one says so and keeps the text in its message box. When both change a conversation at the same time, the later one goes on with a copy, so neither loses a message.
+
+---
+
+## Leave While the Agent Works
+
+The agent works on when the user loads the page again, closes it, loses the connection or opens another conversation. The list marks the conversations in which the agent works, and those in which it waits for an answer. An opened conversation shows the answer as far as it is, and the answer goes on from there.
+
+=== "Web"
+
+    ![The user asks which orders are late, opens another conversation while the answer arrives, and comes back to the first one, where the answer has gone on](../assets/moving/background-web.gif)
+
+=== "Terminal"
+
+    ![In a terminal, the user leaves a conversation while the answer arrives. The list says that the agent is working there, and the user goes back to it](../assets/moving/background-terminal.gif)
+
+`keep_running` of `web.run` and `web.chat` limits a run that no page shows:
+
+| `keep_running` | What happens |
+|---|---|
+| `3600.0` | the run ends after an hour. This is the default |
+| another number of seconds | the run ends after that time |
+| `0` | the run ends with its page |
+| `None` | the run has no limit |
+
+- **Second tab or device:** when the same user opens the conversation there, it shows the answer as it arrives. It can also send, stop the agent and answer a question.
+- **`web.chat`:** all of this needs `user`, because the chat cannot know otherwise whose page opens next. Without `user`, a run ends with the page.
+- **Front-end tools:** a tool that draws on the page has no page while nobody watches. A tool that only computes or calls a service works as before.
+- **Terminal:** the agent works on in another conversation. Its runs end with the program.
+
+---
+
+## Save a Conversation as a File
+
+The menu of a conversation saves it in one of two formats. The browser downloads the file, and the terminal puts it into the current folder and says its name:
+
+| Step | What the file holds |
+|---|---|
+| Save as Markdown | the text of the conversation, to read or to pass on |
+| Save as JSON | the messages, the shared state and the times, for a program |
+
+A password that the user typed into a card is not in the file, because the chat keeps none.
+
+HTML that the agent wrote is a text in the Markdown file, so that no viewer runs it. A block of code between fences and code in backticks on one line stay as they are. In code that is only indented, or whose backticks stand on two lines, `<` is written as `&lt;`.
+
+`ag-ui-kit export` writes a file for every conversation of a store:
+
+```bash
+ag-ui-kit export conversations.db --output saved
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `--user` | all users | only the conversations of this user |
+| `--conversation` | all | only the conversation with this id |
+| `--format` | `markdown` | `markdown` or `json` |
+| `--output` | the current folder | the folder for the files, which is created when it does not exist |
+
+A file that is there already stays, and the new one gets a number in its name. The command brings the store of an older version up to date, as a chat does. It exits with 1 when it cannot read one of the conversations, and still writes the others. It exits with 2 when nothing fits or the store cannot be opened.
+
+---
+
+## Continue in a New Conversation
+
+The button **Continue in a new conversation** below a message starts another conversation from there, and the old one stays as it is. In the terminal, go to the message with Ctrl+O or Ctrl+B and press B.
+
+- **From an answer**, the new conversation holds everything up to it.
+- **From a message of the user**, it holds everything before it. The message goes into the message box, where the user changes it.
+
+The new conversation starts with the shared state as it is now. What a tool did, such as a cancelled order, stays done. The button is shown only while no run goes on and no question is open.
+
+---
+
+<a id="give-each-user-their-own"></a>
+
+## Separate the Users
+
+`user` of `web.run` is a function without arguments that returns the name of the user, sync or async. It runs once for each page:
 
 ```python title="docs/snippets/conversations/users.py:user" hl_lines="3 11"
 def user():
@@ -54,39 +145,151 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
-A user finds only their own conversations. The id of another user's conversation gives the same error as an id that does not exist. When `user` returns nothing, the chat works and keeps nothing.
+A user finds only their own conversations. The id of another user's conversation gives the same error as an id that does not exist.
+
+| Case | What happens |
+|---|---|
+| `user` returns nothing | the chat works and keeps nothing |
+| no `user`, and `host` is this computer | everybody on this computer sees the same conversations |
+| no `user`, and other computers can reach `host` | `web.run` raises a `ValueError` |
 
 The function has to return a name that a visitor cannot choose. With a header, as above, two things must hold:
 
 - The login replaces a header of this name that comes from outside.
 - The page can be reached only through the login.
 
-`web.chat` takes the name itself as `user`, because your own page already knows who opened it. `terminal.run` takes the name too, for a file that several people share.
+[`ag-ui-kit serve --user-header`](run-in-docker.md#login-proxy) checks the second: it takes the header only from the addresses in `FORWARDED_ALLOW_IPS`. The proxy still has to replace a header that comes from outside. `web.chat` takes the name itself as `user`, because the page around it already knows who opened it. `terminal.run` takes the name too, for a file that several people share.
 
-## Two Windows on One Conversation
-
-A conversation can be open in two windows. The second one reads the new messages before it sends its own. While the agent answers in one window, the other one says so, and the text stays in its message box.
-
-When two programs use one file and change the same conversation at the same time, the later one goes on with a copy. Neither loses a message.
+---
 
 ## Open Approvals
 
-A conversation can end with a question, such as whether to [cancel an order](approvals.md). After it is opened again, the user can still answer. Two cases end the question, and the card then says "Expired":
+A conversation can end with a question, such as whether to [cancel an order](approvals.md). After it is opened again, the user can still answer. The card says "Expired" when the question has ended:
 
 - The time that the agent set for the answer has passed.
 - The agent does not know the question any more and refuses the answer.
 
-## Use the Store in Your Code
+---
 
-[`ChatSession`](../api.md#ag_ui_kit.ChatSession) has the same steps for an interface of your own: `list_conversations`, `new`, `open`, `rename` and `delete`. [`ConversationStore`](../api.md#ag_ui_kit.ConversationStore) has methods that take the user, for example to delete the conversations of somebody who leaves.
+<a id="bring-your-own-store"></a>
+
+## Custom Store
+
+`conversations` takes any object with the methods of [`Store`](../api.md#ag_ui_kit.Store), for example one that uses the database of an application. This one keeps everything in memory:
+
+```python title="docs/snippets/conversations/own_store.py:store"
+class MemoryStore(Store):
+    """Keeps the conversations until the program ends."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        # By user and id: the entry of the list, the revision, the content and its words
+        self.rows = {}
+
+    def list_conversations(self, user="", *, limit=None, search=""):
+        with self.lock:
+            rows = [row for (name, _), row in self.rows.items() if name == user]
+        words = search.casefold().split()
+        found = [
+            entry
+            for entry, _, _, text in rows
+            if all(word in f"{entry.title} {text}".casefold() for word in words)
+        ]
+        found.sort(key=lambda entry: (entry.pinned, entry.updated_at), reverse=True)
+        return found[:limit]
+
+    def find(self, user, conversation_id):
+        return self.row(user, conversation_id)[0]
+
+    def load(self, user, conversation_id, *, after=0):
+        _, revision, content, _ = self.row(user, conversation_id)
+        return None if revision == after else (revision, content)
+
+    def save(self, user, conversation_id, content, *, revision, **about):
+        key, now = (user, conversation_id), datetime.now(UTC)
+        # Nobody else may write between the look at the revision and the change
+        with self.lock:
+            entry, latest, _, _ = self.rows.get(key, (None, 0, "", ""))
+            if revision != latest:
+                return False
+            if entry is None:
+                title = about.get("title", "")
+                entry = Conversation(
+                    id=conversation_id, title=title, created_at=now, updated_at=now
+                )
+            entry = replace(
+                entry,
+                agent=about.get("agent", ""),
+                status=about.get("status", "idle"),
+                updated_at=now,
+            )
+            self.rows[key] = (entry, revision + 1, content, about.get("text", ""))
+        return True
+
+    def rename(self, user, conversation_id, title):
+        if not title.strip():
+            raise ValueError("the title is empty")
+        self.change(user, conversation_id, title=title.strip())
+
+    def pin(self, user, conversation_id, pinned=True):
+        self.change(user, conversation_id, pinned=pinned)
+
+    def delete(self, user, conversation_id):
+        with self.lock:
+            self.rows.pop((user, conversation_id), None)
+
+    def row(self, user, conversation_id):
+        """Find a conversation, and never one of another user."""
+        try:
+            return self.rows[user, conversation_id]
+        except KeyError:
+            raise StoreError("there is no such conversation") from None
+
+    def change(self, user, conversation_id, **values):
+        """Change the entry in the list."""
+        with self.lock:
+            entry, *rest = self.row(user, conversation_id)
+            self.rows[user, conversation_id] = (replace(entry, **values), *rest)
+```
+
+The chat calls each method in a thread, and two of them can run at the same time. Three rules keep the messages safe:
+
+- **`save`** writes only when the store still holds `revision`, and returns whether it did. The check and the write are one step, which a database does with a condition in its `UPDATE`.
+- **`content`** is a text that only the chat reads. `title`, `agent`, `status` and `text`, which holds the words for the search, come beside it.
+- **Every method** takes the user and touches nothing of another one.
+
+A method reports a conversation that does not exist, or a database that does not answer, with a `StoreError`.
+
+---
+
+<a id="use-the-store-in-your-code"></a>
+
+## Store API
+
+[`ChatSession`](../api.md#ag_ui_kit.ChatSession) has the steps of the list as async methods, for an interface without the list of a channel:
+
+| Method | What it does |
+|---|---|
+| `list_conversations(limit=None, search="")` | returns the conversations of the user, the pinned ones first |
+| `new()`, `open(id)` | starts another conversation, or goes on with an earlier one |
+| `rename(id, title)`, `pin(id, pinned=True)` | changes the entry |
+| `branch(message_id)` | [continues in a new conversation](#continue-in-a-new-conversation) |
+| `export(id, form="markdown")` | returns the name and the text of a file |
+| `delete(id)`, `delete_all(older_than=None)` | removes one, or all without a change for longer than `older_than`, which is a `timedelta` |
+
+On a `ChatSession` of its own, `new` and `open` raise a `ChatBusyError` while a run goes on. The session of `web.run`, `web.chat` and `terminal.run` lets the run go on when the chat has a store. A conversation that the user does not have gives a `StoreError`.
+
+[`ConversationStore`](../api.md#ag_ui_kit.ConversationStore) has methods that take the user, for example `list_conversations(user)` and `delete(user, id)` to remove the conversations of somebody who leaves. `users()` lists the names.
+
+---
 
 ## Runnable Example
 
-[`docs/snippets/conversations/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/conversations/example.py) holds the first chat. Ask something, stop the program and start it again to find the conversation in the list:
+[`docs/snippets/conversations/example.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/conversations/example.py) holds the first chat. After a restart of the program, the conversation is in the list:
 
 ```bash
 uv run --all-extras python docs/snippets/conversations/example.py web
 uv run --all-extras python docs/snippets/conversations/example.py terminal
 ```
 
-[`docs/snippets/conversations/users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/conversations/users.py) holds the chat with users.
+[`users.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/conversations/users.py) in the same folder holds the chat with users, and [`own_store.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/docs/snippets/conversations/own_store.py) the custom store.

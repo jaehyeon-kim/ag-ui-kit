@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: question-from-a-script
+expected_outcome: |
+  report.sh asks with `ag-ui-kit ask`, keeps the old late.txt after a failure, passes exit code 3 on, and was run without an agent and with a stand-in.
+context:
+  scaffold_script: place-files.sh

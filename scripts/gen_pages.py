@@ -23,7 +23,7 @@ import widget_pages
 
 # The address of each page that moved or was removed, and the page that took its place, as a
 # path from the old page's folder. Each old address gets a page that opens the new one.
-MOVED_PAGES: dict[str, str] = {}
+MOVED_PAGES = {"guides/your-own-style": "../theme-and-layout/"}
 
 
 def redirect(target: str) -> str:

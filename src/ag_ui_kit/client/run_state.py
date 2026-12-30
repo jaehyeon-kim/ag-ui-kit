@@ -71,6 +71,11 @@ class RunState:
         self.repeated_calls: set[str] = set()
         """Ids of calls that already had a result when this run started them again. AG-UI
         gives each call its own id, so what the run says about them is left out."""
+        self.corrected_calls: set[str] = set()
+        """Ids of failed calls for which the last snapshot had another result, and no
+        error."""
+        # What the agent said of each call that it streamed as failed
+        self._failed: dict[str, Any] = {}
         # Calls without a result that a run started again, until their arguments arrive
         self._restarted: set[str] = set()
 
@@ -278,10 +283,17 @@ class RunState:
 
     def _add_result(self, event: ToolCallResultEvent) -> None:
         """Add the result of a call, or replace the one with the same message id."""
+        error = error_of(event)
+        self.corrected_calls.discard(event.tool_call_id)
+        if error is None:
+            self._failed.pop(event.tool_call_id, None)
+        else:
+            self._failed[event.tool_call_id] = event.content
         answer = ToolMessage(
             id=event.message_id,
             tool_call_id=event.tool_call_id,
             content=event.content,
+            error=error,
             subagent_run_id=event.subagent_run_id,
             metadata=event.metadata,
         )
@@ -331,6 +343,17 @@ class RunState:
         Activity and reasoning stay when the snapshot has none of their kind, because an
         agent that does not store them cannot restate them.
         """
+        self.corrected_calls = {
+            message.tool_call_id
+            for message in messages
+            if isinstance(message, ToolMessage)
+            and message.error is None
+            # An agent of AG-UI 1.0 can leave the error out of the same result
+            and self._failed.get(message.tool_call_id, message.content)
+            != message.content
+        }
+        for call_id in self.corrected_calls:
+            del self._failed[call_id]
         new = {message.id: message.model_copy(deep=True) for message in messages}
         restated = {type(message) for message in messages}
         kept: list[Message] = []
@@ -353,6 +376,20 @@ class RunState:
             target = self.find(event.entity_id)
         if target is not None and "encrypted_value" in type(target).model_fields:
             target.encrypted_value = event.encrypted_value  # type: ignore[union-attr]
+
+
+def error_of(event: ToolCallResultEvent) -> str | None:
+    """Return why a tool failed, from the result that the agent streams.
+
+    Args:
+        event: The result.
+
+    Returns:
+        The reason, which can be empty, or None when the agent reports no failure.
+    """
+    # A field of the AG-UI 1.1 draft, which the model of 1.0 only carries
+    error = getattr(event, "error", None)
+    return error if isinstance(error, str) else None
 
 
 def _calls_of(message: Message) -> list[ToolCall]:

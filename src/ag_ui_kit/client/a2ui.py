@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from ag_ui_kit.client.a2ui_values import (
     InterfaceError,
+    OwnFunctions,
     Path,
     Scope,
     UnknownFunctionError,
@@ -29,11 +30,20 @@ from ag_ui_kit.client.a2ui_values import (
     Work,
     as_number,
     as_words,
+    is_built_in,
     is_true,
     path_of,
     write,
 )
 from ag_ui_kit.client.catalog import CATALOG_ID, ROOT, Catalog, child_field, child_lists
+from ag_ui_kit.client.function_calls import (
+    ANSWER,
+    CALL,
+    CardCall,
+    CardCalls,
+    shown_words,
+    write_messages,
+)
 from ag_ui_kit.client.json_text import is_too_deep, load_json
 from ag_ui_kit.client.labels import Labels, fill, tool_label
 from ag_ui_kit.client.media import check_hosts
@@ -106,6 +116,9 @@ TOOL_NAME = "render_a2ui"
 ACTION_PREFIX = "A2UI user action:\n"
 """Starts the message that tells the agent about a pressed button, as in the middleware."""
 
+WIDGET_PREFIX = "a2ui"
+"""Starts the id of each widget that an agent draws."""
+
 TOOL_DESCRIPTION = """\
 Show an interactive interface to the user, such as a form, a table or a chart, in A2UI 1.0.
 
@@ -141,6 +154,7 @@ Show an interactive card to the user, with charts, tables, forms and other widge
 
 _FAILED = "a2ui_recovery_exhausted"
 _USER_INPUT = "userInput"
+_FUNCTION_ANSWER = "functionAnswer"
 _MAX_ID = 200
 _MAX_LINE = 120
 _MAX_NAME = 40
@@ -196,6 +210,9 @@ class A2UI:
     """The widgets of ag-ui-kit that the tool offers, in place of the general components of
     A2UI. Without it, the tool describes those, and an agent that names the catalog of
     ag-ui-kit in its own interface may use every widget."""
+    agent_values: bool = False
+    """Whether a value and a check of a card may also call a function of the agent, as a
+    button can. Each such call starts a run without a message of the user."""
 
     def __post_init__(self) -> None:
         """Check the servers.
@@ -242,6 +259,10 @@ class _Surface:
     def is_v1(self) -> bool:
         return self.version.lstrip("v").startswith("1")
 
+    @property
+    def has_secrets(self) -> bool:
+        return bool(self.secret_ids or self.secret_paths)
+
     def without_secrets(self) -> tuple[Any, dict[str, Any]]:
         """Return the data and the typed values, with every password empty."""
         data = deepcopy(self.data)
@@ -264,6 +285,8 @@ class _Control:
     path: Path | None = None
     label: str = ""
     event: dict[str, Any] | None = None
+    call: dict[str, Any] | None = None
+    """The function that a button calls in place of an event."""
     read: Callable[[Any], Any] = lambda value: value
     """Turns the value of the widget into the one that the agent expects."""
     is_given: bool = False
@@ -272,6 +295,10 @@ class _Control:
     """Whether it is a widget of the catalog, whose button sends the answers of all boxes."""
     drawn: Any = _MISSING
     """The value that the channel sends back when the user changes nothing."""
+
+    @property
+    def is_button(self) -> bool:
+        return self.event is not None or self.call is not None
 
 
 def new_surface(
@@ -428,10 +455,11 @@ def shown_text(content: str) -> str | None:
         content: The text of a message of the user.
 
     Returns:
-        The words, or None for any other message.
+        The words, empty for a message that the chat does not show, and None for any other
+        message.
     """
     if not content.startswith(ACTION_PREFIX):
-        return None
+        return shown_words(content)
     text = content.removeprefix(ACTION_PREFIX)
     try:
         action = {} if is_too_deep(text) else load_json(text)
@@ -446,13 +474,26 @@ def shown_text(content: str) -> str | None:
 class Interfaces:
     """The interfaces in one place of the chat."""
 
-    def __init__(self, options: A2UI, labels: Labels) -> None:
+    def __init__(
+        self,
+        options: A2UI,
+        labels: Labels,
+        *,
+        hear: Callable[[str, Any, Any], None] | None = None,
+        calls: CardCalls | None = None,
+    ) -> None:
         """Start without an interface.
 
         Args:
             options: What the application allows.
             labels: The texts of the interface.
+            hear: Takes the calls and the answers of the agent: the name of the message,
+                its content, and the data of its interface or None.
+            calls: The calls of the interfaces that these ones take the place of.
         """
+        self._hear = hear
+        self.calls = calls or CardCalls(options.catalog, options.agent_values)
+        """The functions that the interfaces have called."""
         self._options = options
         self._labels = labels
         self._surfaces: dict[str, _Surface] = {}
@@ -476,13 +517,33 @@ class Interfaces:
         Raises:
             InterfaceError: An interface is too large.
         """
+        # An agent may draw the same interface again with a later list, as Google ADK does
+        made: set[str] = set()
         for operation in operations:
-            self._apply(operation, is_saved)
-        text = json.dumps([vars(s) for s in self._surfaces.values()], default=str)
+            self._apply(operation, is_saved, made)
+        parts = [*map(vars, self._surfaces.values()), self.calls.answers]
+        text = json.dumps(parts, default=str)
         if len(text) > MAX_SURFACE_SIZE:
             raise InterfaceError("the description of the interface is too large")
 
-    def _apply(self, operation: dict[str, Any], is_saved: bool) -> None:
+    @property
+    def has_events(self) -> bool:
+        """Whether the last drawing has a button that tells the agent something."""
+        return any(control.event is not None for control in self._controls.values())
+
+    def data_of(self, surface_id: str) -> Any:
+        """Return the data of an interface.
+
+        Args:
+            surface_id: The interface.
+
+        Returns:
+            The data, or None when there is no such interface.
+        """
+        surface = self._surfaces.get(surface_id)
+        return None if surface is None else surface.data
+
+    def _apply(self, operation: dict[str, Any], is_saved: bool, made: set[str]) -> None:
         surface_id = surface_of(operation)
         if len(surface_id) > _MAX_ID:
             raise InterfaceError("the id of an interface is too long")
@@ -494,6 +555,17 @@ class Interfaces:
                 for key in ("catalogId", "sendDataModel")
                 if isinstance(created.get(key), str | bool)
             }
+            is_twice = surface_id in made and surface_id in self._surfaces
+            if is_twice and version.lstrip("v").startswith("1"):
+                # A2UI 1.0 wants the first one deleted before
+                self.calls.fail(
+                    "INTEGRITY_ERROR",
+                    "createSurface names an interface that is there already. Delete it "
+                    "first, or change it with updateComponents",
+                    surfaceId=surface_id,
+                )
+                return
+            made.add(surface_id)
             self._surfaces.pop(surface_id, None)
             surface = _Surface(surface_id, version, kept)
             # The user may have left a box with what no card starts with
@@ -506,6 +578,11 @@ class Interfaces:
             self._add_components(surface, created.get("components"))
             return
         found = self._surfaces.get(surface_id)
+        for name in (CALL, ANSWER):
+            if name in operation:
+                if self._hear is not None:
+                    self._hear(name, operation[name], found.data if found else None)
+                return
         if found is None:
             return
         if "deleteSurface" in operation:
@@ -521,6 +598,8 @@ class Interfaces:
             )
         elif is_saved and isinstance(update := operation.get(_USER_INPUT), dict):
             found.typed[str(update.get("id"))] = update.get("value")
+        elif is_saved and isinstance(update := operation.get(_FUNCTION_ANSWER), dict):
+            self.calls.answers[str(update.get("key"))] = update.get("value")
 
     def _add_components(self, surface: _Surface, components: Any) -> None:
         for component in components if isinstance(components, list) else []:
@@ -559,6 +638,7 @@ class Interfaces:
                 ),
             ]
             made += [{"version": surface.version, **change} for change in changes]
+        made += [{_FUNCTION_ANSWER: answer} for answer in self.calls.saved_answers()]
         return made
 
     def draw(self) -> Card | None:
@@ -578,16 +658,22 @@ class Interfaces:
                 surface.secret_paths.clear()
         controls: dict[str, _Control] = {}
         self._controls = {}
-        drawing = _Drawing(self._options, self._labels, controls)
+        self.calls.has_waited = False
+        drawing = _Drawing(self._options, self._labels, controls, self.calls)
         groups = [drawing.surface(surface) for surface in self._surfaces.values()]
         if drawing.mistakes:
             raise InterfaceError(_as_sentence(drawing.mistakes))
         widgets = _merged(_divided([group for group in groups if group]))
+        if self.calls.has_waited:
+            words = self._labels.function_waiting
+            widgets.append(Text(text=words, style="muted"))
         self._controls = controls
         card = Card(widgets=widgets)
         return card if widgets else None
 
-    def act(self, widget_id: str, values: dict[str, Any]) -> UserAction | None:
+    def act(
+        self, widget_id: str, values: dict[str, Any]
+    ) -> UserAction | CardCall | None:
         """Take what the user typed and pressed.
 
         A password is forgotten at the end, so the user types it again after a failed check.
@@ -597,8 +683,9 @@ class Interfaces:
             values: The values of all inputs, by widget.
 
         Returns:
-            What to tell the agent. None when there is nothing to tell, or when a check
-            failed, which the next `draw` shows.
+            What to tell the agent, or the Python function to run. None when there is
+            nothing to do, when a check failed, which the next `draw` shows, or when a
+            check waits for the agent, which `calls.has_waited` says.
         """
         try:
             return self._act(widget_id, values)
@@ -608,13 +695,16 @@ class Interfaces:
             # The same drawing can be pressed again, so it still knows its passwords
             self._is_pressed = True
 
-    def _act(self, widget_id: str, values: dict[str, Any]) -> UserAction | None:
+    def _act(
+        self, widget_id: str, values: dict[str, Any]
+    ) -> UserAction | CardCall | None:
+        self.calls.press()
         for surface in self._surfaces.values():
             surface.problems.clear()
             surface.is_used = True
         for key, value in values.items():
             control = self._controls.get(key)
-            if control is None or control.event is not None:
+            if control is None or control.is_button:
                 continue
             if value == control.drawn:
                 # The widget may show less than the value holds, such as a time zone
@@ -625,29 +715,91 @@ class Interfaces:
             else:
                 control.surface.data = write(control.surface.data, control.path, read)
         pressed = self._controls.get(widget_id)
-        if pressed is None or pressed.event is None:
+        if pressed is None or not pressed.is_button:
             return None
         # One limit for the whole click, however many inputs have a pattern
         work = Work()
-        if not self._passes(widget_id, pressed, work):
+        passes = self._passes(widget_id, pressed, work)
+        if passes and self._options.agent_values:
+            # What the button sends may need an answer of the agent first
+            read = self._reader(pressed.surface, work)
+            for value in _sent_by(pressed).values():
+                _or_none(read, value, pressed.scope)
+        if self.calls.has_waited:
+            pressed.surface.problems.clear()
             return None
-        return self._action(pressed, pressed.event, work, values)
+        if not passes:
+            return None
+        if pressed.call is not None:
+            return self._called(widget_id, pressed, pressed.call, work)
+        return self._action(pressed, pressed.event or {}, work, values)
+
+    def _own(self, surface: _Surface, *, asks: bool = True) -> OwnFunctions:
+        """Return what runs the functions of the application for an interface."""
+        return self.calls.reader(
+            surface.id,
+            surface.created.get("catalogId"),
+            is_v1=surface.is_v1,
+            has_secrets=surface.has_secrets,
+            asks=asks,
+        )
+
+    def _reader(self, surface: _Surface, work: Work, data: Any = _MISSING) -> Values:
+        """Return what reads the values of an interface, or of its data without passwords."""
+        is_public = data is not _MISSING
+        return Values(
+            data if is_public else surface.data,
+            is_v1=surface.is_v1,
+            work=work,
+            own=self._own(surface, asks=not is_public),
+        )
+
+    def _called(
+        self, widget_id: str, pressed: _Control, call: dict[str, Any], work: Work
+    ) -> UserAction | CardCall:
+        """Prepare the function of a button: ours, or a message for the one of the agent."""
+        surface = pressed.surface
+        name, catalog_id = _named(call, surface)
+        written = _sent_by(pressed)
+
+        def arguments(values: Values) -> dict[str, Any]:
+            return {
+                key: _or_none(values, value, pressed.scope)
+                for key, value in written.items()
+            }
+
+        given = arguments(self._reader(surface, work))
+        function = self.calls.find(name, catalog_id)
+        if function is not None:
+            return CardCall(widget_id, surface.id, function, given)
+        asked = self.calls.ask(name, given, str(catalog_id), surface.id)
+        asked.widget_id, asked.is_sent = widget_id, True
+        body = asked.message["callAgentFunction"]
+        public = arguments(self._reader(surface, work, surface.without_secrets()[0]))
+        kept = {"callFunction": {**body["callFunction"], "args": public}}
+        kept_message = {**asked.message, "callAgentFunction": {**body, **kept}}
+        text = pressed.label or name
+        return UserAction(
+            text=text,
+            content=write_messages([asked.message], text),
+            kept=write_messages([kept_message], text),
+        )
 
     def _passes(self, widget_id: str, pressed: _Control, work: Work) -> bool:
         """Check the button and the inputs whose values it sends."""
-        surface, event = pressed.surface, pressed.event or {}
-        values = Values(surface.data, is_v1=surface.is_v1, work=work)
+        surface = pressed.surface
+        values = self._reader(surface, work)
         # The card shows and keeps the message of a check, which may name any value
         public = surface.without_secrets()[0]
-        shown = Values(public, is_v1=surface.is_v1, work=work)
-        sent = _bindings(event.get("context"), values, pressed.scope)
+        shown = self._reader(surface, work, public)
+        sent = _bindings(_sent_by(pressed), values, pressed.scope)
         if surface.created.get("sendDataModel") is True:
             # The empty path stands for all of the data
             sent.append(())
         for key, control in self._controls.items():
             if key != widget_id:
                 path = control.path
-                if control.surface is not surface or control.event is not None:
+                if control.surface is not surface or control.is_button:
                     continue
                 work.count(len(sent))
                 # A button of the catalog sends the answers of all boxes, and one such as
@@ -710,7 +862,7 @@ class Interfaces:
         for key, control in self._controls.items():
             if not control.is_widget or control.surface is not surface:
                 continue
-            if key in given and control.event is None:
+            if key in given and not control.is_button:
                 name = "/".join([control.component["id"], *control.scope.path])
                 is_empty = key in surface.secret_ids and not has_secrets
                 found[name] = "" if is_empty else given[key]
@@ -726,7 +878,7 @@ class Interfaces:
         """Write the message about a pressed button."""
         surface = pressed.surface
         public = surface.without_secrets()[0]
-        shown = Values(public, is_v1=surface.is_v1, work=work)
+        shown = self._reader(surface, work, public)
         message = shown.text(event.get("userMessage"), pressed.scope)
         text = message or pressed.label or str(event["name"])
         given = event.get("context")
@@ -734,7 +886,7 @@ class Interfaces:
         timestamp = datetime.now(UTC).isoformat(timespec="seconds")
 
         def written(data: Any, *, has_secrets: bool) -> str:
-            values = Values(data, is_v1=surface.is_v1, work=work)
+            values = self._reader(surface, work, data)
             answers: dict[str, Any] = {}
             if pressed.is_widget:
                 answers = self._answers(surface, given_values, has_secrets=has_secrets)
@@ -769,6 +921,23 @@ def _or_none(values: Values, value: Any, scope: Scope) -> Any:
         return None
 
 
+def _sent_by(pressed: _Control) -> dict[str, Any]:
+    """Return the values that a button sends: the context of its event, or the arguments."""
+    given = pressed.call.get("args") if pressed.call else None
+    if pressed.event is not None:
+        given = pressed.event.get("context")
+    return given if isinstance(given, dict) else {}
+
+
+def _named(call: dict[str, Any], surface: _Surface) -> tuple[str, Any]:
+    """Return the name of a called function, empty for none, and its catalog."""
+    name = call.get("@call")
+    if name is None and not surface.is_v1:
+        name = call.get("call")
+    catalog_id = call.get("catalogId", surface.created.get("catalogId"))
+    return (name if isinstance(name, str) else ""), catalog_id
+
+
 def _bindings(value: Any, values: Values, scope: Scope) -> list[Path]:
     """List the paths that a value reads."""
     path = values.binding(value, scope)
@@ -786,8 +955,13 @@ class _Drawing:
     """One drawing of all interfaces of a place."""
 
     def __init__(
-        self, options: A2UI, labels: Labels, controls: dict[str, _Control]
+        self,
+        options: A2UI,
+        labels: Labels,
+        controls: dict[str, _Control],
+        calls: CardCalls,
     ) -> None:
+        self._calls = calls
         self._options = options
         self._labels = labels
         self._controls = controls
@@ -805,7 +979,17 @@ class _Drawing:
         """Draw one interface from its root."""
         self._seen = set()
         self._surface = surface
-        self._values = Values(surface.data, is_v1=surface.is_v1, work=self._work)
+        self._values = Values(
+            surface.data,
+            is_v1=surface.is_v1,
+            work=self._work,
+            own=self._calls.reader(
+                surface.id,
+                surface.created.get("catalogId"),
+                is_v1=surface.is_v1,
+                has_secrets=surface.has_secrets,
+            ),
+        )
         return self._draw("root", Scope(), 0)
 
     def _count(self, parts: int = 1) -> None:
@@ -889,11 +1073,16 @@ class _Drawing:
             self._mistake(component, "component", reason)
             return []
         fields, waiting = self._values_of(component, scope)
+        notes: list[Any] = []
         if issubclass(kind, Group):
             with self._inside(is_level):
                 held = self._held(catalog, component, scope, depth)
             if held is None:
                 return []
+            if name == "Actions":
+                # It takes no text, so what stands below a button or a box follows it
+                notes = [w for w in held[0] if isinstance(w, Text)]
+                held = [[w for w in held[0] if not isinstance(w, Text)]]
             fields |= _with_children(name, component, held)
         control = self._control_of(kind, component, scope, fields)
         widget = self._built(catalog, kind, component, fields, waiting)
@@ -902,7 +1091,9 @@ class _Drawing:
         self._count_words(fields)
         if control is not None and isinstance(widget, Box):
             return self._box(widget, getattr(widget, "value", None))
-        return self._allowed(component, widget)
+        if control is not None:
+            return self._with_problem(widget.id, widget)
+        return [*self._allowed(component, widget), *notes]
 
     def _held(
         self, catalog: Catalog, component: dict[str, Any], scope: Scope, depth: int
@@ -973,9 +1164,14 @@ class _Drawing:
         fields["id"] = widget_id = self._add(control)
         if issubclass(kind, Button):
             action = component.get("action", {"event": {"name": component["id"]}})
+            control.call = self._call_in(action)
+            if control.call is not None:
+                return control
             event = action.get("event") if isinstance(action, dict) else None
             if not isinstance(event, dict) or not isinstance(event.get("name"), str):
                 expected = 'expected {"event": {"name": ...}}'
+                if self._options.catalog and self._options.catalog.functions:
+                    expected += ' or {"functionCall": {"@call": ...}} with a function'
                 self._mistake(component, "action", expected, action)
             control.event = event if isinstance(event, dict) else {"name": ""}
             return control
@@ -1344,7 +1540,7 @@ class _Drawing:
         if part:
             # In a list of its own, so it is never taken for a step of the path
             name.append([part])
-        widget_id = f"a2ui{json.dumps(name)}"
+        widget_id = f"{WIDGET_PREFIX}{json.dumps(name)}"
         self._controls[widget_id] = control
         return widget_id
 
@@ -1377,9 +1573,41 @@ class _Drawing:
         return self._with_problem(box.id, box)
 
     def _with_problem(self, widget_id: str, widget: Any) -> list[Any]:
-        """Draw a widget with what is wrong with it."""
+        """Draw a widget with what is wrong with it, or what its function returned."""
         problem = self._surface.problems.get(widget_id)
-        return [widget, Text(text=problem, style="danger")] if problem else [widget]
+        if problem:
+            return [widget, Text(text=problem, style="danger")]
+        if self._calls.waits(widget_id):
+            words = self._labels.function_waiting
+            return [widget, Text(text=words, style="muted")]
+        words, is_problem = self._calls.words.get(widget_id, ("", False))
+        if not words:
+            return [widget]
+        return [widget, Text(text=words, style="danger" if is_problem else "normal")]
+
+    def _call_in(self, action: Any) -> dict[str, Any] | None:
+        """Return the function that a button may call, or None."""
+        call = action.get("functionCall") if isinstance(action, dict) else None
+        if not isinstance(call, dict):
+            return None
+        name, catalog_id = _named(call, self._surface)
+        if not name or name.startswith("@") or is_built_in(name):
+            return None
+        function = self._calls.find(name, catalog_id)
+        place = {"surfaceId": self._surface.id}
+        if function is not None:
+            if function.called_by != "agent":
+                return call
+            reason = f"{name}: only the agent can call it"
+            self._calls.fail("EXPRESSION_ERROR", reason, **place)
+            return None
+        # The one that has no function of this name asks the agent for it, since A2UI 1.0
+        if self._surface.is_v1 and isinstance(catalog_id, str):
+            return call
+        if self._surface.is_v1:
+            reason = f"{name[:80]}: neither the call nor its interface has a catalogId"
+            self._calls.fail("CATALOG_ERROR", reason, **place)
+        return None
 
     def _button(self, component: dict[str, Any], scope: Scope, depth: int) -> list[Any]:
         label = self._words(component.get("child"), scope, depth + 1)
@@ -1396,10 +1624,21 @@ class _Drawing:
     ) -> list[Any]:
         """Draw a button that tells the agent something, or a link that opens a page."""
         event = action.get("event") if isinstance(action, dict) else None
+        own = self._call_in(action)
+        name = "" if own is None else _named(own, self._surface)[0]
         if isinstance(event, dict) and isinstance(event.get("name"), str):
-            label = label or tool_label(event["name"]) or component["id"]
+            name, own = event["name"], None
+        else:
+            event = None
+        if event is not None or own is not None:
+            label = label or tool_label(name) or component["id"]
             control = _Control(
-                self._surface, component, scope, label=label[:_MAX_ID], event=event
+                self._surface,
+                component,
+                scope,
+                label=label[:_MAX_ID],
+                event=event,
+                call=own,
             )
             widget_id = self._add(control, part)
             is_primary = component.get("variant") == "primary"
@@ -1843,7 +2082,10 @@ def web_address(url: str) -> str:
     # A browser goes to another name than the one shown: ev%69l.example is evil.example
     if not host.isascii() or "%" in parts.netloc:
         return ""
-    return quote(url, safe=_URL_SIGNS)
+    # The brackets of an IPv6 address stay, and only there
+    end = url.index("//") + 2 + len(parts.netloc)
+    server = quote(url[:end], safe=_URL_SIGNS + "[]")
+    return server + quote(url[end:], safe=_URL_SIGNS)
 
 
 def _link(label: str, address: str) -> list[Any]:

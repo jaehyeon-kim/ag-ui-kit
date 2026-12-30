@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 
+from ag_ui_kit.client.inspector import InspectedLine
 from ag_ui_kit.client.items import ReasoningItem, SubagentItem, ToolGroup
+from ag_ui_kit.client.usage import Usage
 from ag_ui_kit.models import Problem
 
 TOOL_STATUS = {
@@ -21,7 +23,7 @@ TOOL_STATUS = {
 
 @dataclass(frozen=True, kw_only=True)
 class Labels:
-    """Every text that a chat shows of its own, English unless you give another one.
+    """Every text that a chat shows, in English by default.
 
     A name in braces, such as `{key}`, is filled in by the chat. The messages of errors are
     not here, because they help the one who runs the agent.
@@ -31,11 +33,16 @@ class Labels:
         labels = Labels(
             welcome="Womit kann ich helfen?",
             placeholder="Nachricht schreiben",
+            language="de",
             tools={"list_orders": "Bestellungen"},
         )
         web.run("http://127.0.0.1:8000/", labels=labels)
         ```
     """
+
+    language: str = "en"
+    """The language of the texts, such as `de` or `pt-BR`. A screen reader on the web takes
+    the pronunciation from it."""
 
     # An empty chat
     welcome: str = "How can I help?"
@@ -93,6 +100,8 @@ class Labels:
     busy_running: str = "The agent is still answering. Wait or stop it first."
     busy_waiting: str = "The agent waits for an answer. Give it first."
     stopped: str = "Stopped"
+    stopped_alone: str = "Stopped, because nobody had this conversation open"
+    """Stands in place of `stopped` when the time limit for such a run has ended it."""
     agent_stopped: str = "The agent stopped the run"
     run_ended: str = "The run ended before the result."
     try_again: str = "Try again"
@@ -110,11 +119,22 @@ class Labels:
     remove: str = "Remove"
     good_answer: str = "Good answer"
     bad_answer: str = "Bad answer"
+    rating_comment: str = "What was wrong? (optional)"
+    """The box below an answer that the user has just rated as a bad one."""
     newest_message: str = "Go to the newest message"
     answers: str = "Answers"
     """Goes from the message box of the terminal to the newest answer."""
     back: str = "Back"
     """Goes from an answer back to the message box."""
+
+    # The tokens of an answer
+    tokens: str = "Tokens: {count}"
+    tokens_split: str = "{input} in, {output} out"
+    """Follows `tokens` when the agent reports both."""
+    tokens_unknown: str = "unknown"
+    """Stands in place of a count that the agent does not report."""
+    tokens_at_least: str = "at least {count}"
+    """Stands in place of the count when the agent did not report every run."""
 
     # What the agent thinks
     thinking: str = "Thinking"
@@ -167,6 +187,13 @@ class Labels:
     inspector_no_state: str = "The agent and the interface share no state."
     inspector_frontend: str = "runs in the interface"
     inspector_calls: str = "calls: {count}"
+    inspector_model: str = "Another model"
+    """Stands in place of the name of a model that the agent did not give."""
+    inspector_cached: str = "{count} from the cache"
+    inspector_cache_write: str = "{count} written to the cache"
+    inspector_reasoning: str = "{count} to think"
+    inspector_conversation: str = "In this conversation: {count}"
+    """The tokens of all runs of the conversation."""
 
     # A sub-agent
     subagent: str = "Sub-agent"
@@ -179,6 +206,10 @@ class Labels:
     # The agents that the user chooses from
     agent: str = "Agent"
     """The name of the choice, for a screen reader."""
+
+    # The settings of the agent
+    settings: str = "Settings"
+    """The name of the button beside the message box, and of the card that it opens."""
 
     # A question of the agent
     question: str = "{tool}?"
@@ -258,6 +289,17 @@ class Labels:
     """Stands in the place of an interface until it is there."""
     interface_failed: str = "The agent could not draw its interface."
     interface_refused: str = "This interface of the agent is not shown: {reason}."
+    function_waiting: str = "Waiting for an answer"
+    """Stands below a button whose function is not done, and below a value that the agent
+    has yet to work out."""
+    function_failed: str = "{name} failed."
+    """Stands below a button whose function raised an error."""
+    function_unanswered: str = "The agent did not answer."
+    question_function: str = "This button does not answer the question of the agent."
+    """Tells the user of a button that calls a function, while the agent waits."""
+    functions_stopped: str = (
+        "Stopped after {count} runs that the card or the agent started without you."
+    )
 
     # A page of the agent
     page: str = "Page"
@@ -269,7 +311,12 @@ class Labels:
     page_closed: str = "The page was closed, because it tried to leave its frame or sent too many messages."
     page_open_link: str = "The page wants to open this address:"
     page_send: str = "The page wants to send this message for you:"
+    page_download: str = "The page wants to save this on your device:"
     page_more: str = "There is more. Scroll to read all of it."
+    page_context: str = "The agent gets this from the page with your messages:"
+    page_context_stop: str = "Do not send it"
+    page_larger: str = "Full screen"
+    page_smaller: str = "Leave full screen"
     open_link: str = "Open"
     page_not_shown: str = "A page that only the web chat shows."
 
@@ -280,9 +327,36 @@ class Labels:
     close_conversations: str = "Close the list"
     no_conversations: str = "No conversations yet"
     more_conversations: str = "Show more"
+    conversation_running: str = "The agent is working"
+    """Stands in the list at a conversation whose agent works."""
+    conversation_waiting: str = "Waits for your answer"
+    """Stands in the list at a conversation whose agent asked something."""
+    search_conversations: str = "Search the conversations"
+    no_conversation_found: str = "No conversation has these words"
+    more_actions: str = "More"
+    pin: str = "Pin"
+    unpin: str = "Unpin"
+    pinned: str = "Pinned"
+    """Stands at a conversation that the user keeps at the top of the list."""
+    export_markdown: str = "Save as Markdown"
+    export_json: str = "Save as JSON"
+    exported: str = "Saved as {file}"
+    not_exported: str = "The conversation was not saved: {reason}"
+    user: str = "User"
+    """Stands above the messages of the user in a saved conversation."""
+    branch: str = "Continue in a new conversation"
+    continued: str = "{title} (continued)"
+    """The title of a conversation that goes on from a message of another one."""
     rename: str = "Rename"
     delete: str = "Delete"
     delete_question: str = "Delete “{title}”?"
+    delete_many: str = "Delete conversations"
+    delete_many_question: str = (
+        "Delete all conversations, or those without a change for {days} days? Pinned ones "
+        "go only with all."
+    )
+    delete_old: str = "Older ones"
+    delete_all: str = "All"
     save: str = "Save"
     not_saved: str = "This conversation is not saved: {reason}"
     busy_elsewhere: str = "This conversation goes on in another window. Open it again once the agent is done."
@@ -290,11 +364,21 @@ class Labels:
         "This conversation was changed in another window. Yours goes on as a copy."
     )
 
+    # What the chat says while the user looks at another window
+    answer_ready: str = "The answer is ready"
+    allow_notices: str = "Tell me when an answer is ready"
+    """The button that asks the browser for its permission."""
+
     # The web page
     open_chat: str = "Open the chat"
     close_chat: str = "Close the chat"
 
     # The keys of the terminal
+    earlier_messages: str = "Earlier messages"
+    """The key, and the title of the list that it opens."""
+    open_editor: str = "Open in the editor"
+    no_editor: str = "Name your editor in the variable VISUAL or EDITOR first."
+    editor_failed: str = "The editor did not open: {reason}"
     quit: str = "Quit"
     press_to_quit: str = "Press {key} to quit."
     """Answers Ctrl+C, which does not quit."""
@@ -330,7 +414,7 @@ class Labels:
             name: The name of the tool.
 
         Returns:
-            Your words from `tools`, or the name as words.
+            The words from `tools`, or the name as words.
         """
         return self.tools.get(name) or tool_label(name)
 
@@ -395,10 +479,80 @@ class Labels:
             name = self.tool(item.name)
         return fill(getattr(self, f"subagent_{item.status}"), name=name)
 
+    def usage(self, usage: Usage, parts: Sequence[str] = ()) -> str:
+        """Return how many tokens something took.
+
+        Args:
+            usage: The tokens.
+            parts: Words that stand behind the input and the output.
+
+        Returns:
+            The count, such as "1 204 (1 100 in, 104 out)", or that it is unknown.
+        """
+        if usage.total_tokens is None:
+            return self.tokens_unknown
+        text = _number(usage.total_tokens)
+        if not usage.is_complete:
+            text = fill(self.tokens_at_least, count=text)
+        read, written = usage.input_tokens, usage.output_tokens
+        details = list(parts)
+        if read is not None and written is not None:
+            split = fill(
+                self.tokens_split, input=_number(read), output=_number(written)
+            )
+            details.insert(0, split)
+        return f"{text} ({', '.join(details)})" if details else text
+
+    def inspected(self, line: InspectedLine) -> str:
+        """Write what a line of the inspector is about.
+
+        Args:
+            line: The line.
+
+        Returns:
+            The text. The result of a tool that failed says so.
+        """
+        if line.is_error and line.type == "TOOL_CALL_RESULT":
+            return f"{self.tool_failed}: {line.about}"
+        return line.about
+
+    def usage_of_models(self, usage: Usage) -> list[str]:
+        """Return a line for the tokens of each model, with the parts of the counts.
+
+        Args:
+            usage: The tokens.
+
+        Returns:
+            The lines, or a single one that says that the count is unknown.
+        """
+        if not usage.entries:
+            return [fill(self.tokens, count=self.tokens_unknown)]
+        lines = []
+        for entry in usage.entries:
+            name = " ".join(part for part in (entry.provider, entry.model) if part)
+            parts = [
+                fill(text, count=_number(count))
+                for text, count in (
+                    (self.inspector_cached, entry.cached_input_tokens),
+                    (self.inspector_cache_write, entry.cache_write_input_tokens),
+                    (self.inspector_reasoning, entry.reasoning_tokens),
+                )
+                if count
+            ]
+            one = Usage(entries=(entry,), is_complete=usage.is_complete)
+            count = fill(self.tokens, count=self.usage(one, parts))
+            lines.append(f"{name or self.inspector_model} · {count}")
+        return lines
+
     @property
     def tool_status(self) -> dict[str, str]:
         """The word for each status of a tool call."""
         return {status: getattr(self, f"tool_{status}") for status in TOOL_STATUS}
+
+
+def _number(count: int) -> str:
+    """Write a count with a space between thousands, which reads alike in all languages."""
+    return f"{count:,}".replace(",", "\N{NO-BREAK SPACE}")
 
 
 def fill(text: str, **values: str) -> str:
