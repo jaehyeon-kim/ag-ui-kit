@@ -23,13 +23,14 @@
 - [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/approvals/index.md)
 - [Agent Interfaces](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-interfaces/index.md)
 - [Widget Catalog](https://jaehyeon.me/ag-ui-kit/latest/guides/widget-catalog/index.md)
+- [Catalog Functions](https://jaehyeon.me/ag-ui-kit/latest/guides/catalog-functions/index.md)
 - [Agent Pages](https://jaehyeon.me/ag-ui-kit/latest/guides/agent-pages/index.md)
 - [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/front-end-tools/index.md)
 - [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/conversations/index.md)
 - [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/several-agents/index.md)
 - [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/attachments/index.md)
 - [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/web-channel/index.md)
-- [Your Own Style](https://jaehyeon.me/ag-ui-kit/latest/guides/your-own-style/index.md)
+- [Theme and Layout](https://jaehyeon.me/ag-ui-kit/latest/guides/theme-and-layout/index.md)
 - [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/terminal-channel/index.md)
 - [Run in Docker](https://jaehyeon.me/ag-ui-kit/latest/guides/run-in-docker/index.md)
 - [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/inspector/index.md)
@@ -71,6 +72,7 @@
 - [Layout](https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/index.md)
 - [Divider](https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/divider/index.md)
 - [Columns](https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/columns/index.md)
+- [Carousel](https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/carousel/index.md)
 - [Tabs](https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/tabs/index.md)
 - [Collapsible](https://jaehyeon.me/ag-ui-kit/latest/widgets/layout/collapsible/index.md)
 - [Forms](https://jaehyeon.me/ag-ui-kit/latest/widgets/forms/index.md)
@@ -98,10 +100,9 @@
 ## Examples
 
 - [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/index.md)
-- [Shop Assistant](https://jaehyeon.me/ag-ui-kit/latest/examples/shop-assistant/index.md)
-- [Simulation Agent](https://jaehyeon.me/ag-ui-kit/latest/examples/simulation-agent/index.md)
-- [Local Services Agent](https://jaehyeon.me/ag-ui-kit/latest/examples/local-services-agent/index.md)
-- [Shop Operations](https://jaehyeon.me/ag-ui-kit/latest/examples/shop-operations/index.md)
+- [Support Desk](https://jaehyeon.me/ag-ui-kit/latest/examples/support-desk/index.md)
+- [Warehouse Operations](https://jaehyeon.me/ag-ui-kit/latest/examples/warehouse-operations/index.md)
+- [Delivery Dispatch](https://jaehyeon.me/ag-ui-kit/latest/examples/delivery-dispatch/index.md)
 
 ## AI Assistants
 
