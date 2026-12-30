@@ -9,8 +9,10 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import MagicMock
 
 import httpx
+import psycopg
 import pytest
 from docs_helpers import FENCE, REPO, load, pages
 from example_chat import answer, tools
@@ -207,6 +209,8 @@ def test_ask_prints_the_answer_of_the_page(monkeypatch):
 def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
     # Some keep a file in the current folder
     monkeypatch.chdir(tmp_path)
+    # The examples look for their tables before they open
+    monkeypatch.setattr(psycopg, "connect", MagicMock())
     assert len(run_file(REPO / file, monkeypatch=monkeypatch)) == 1
 
 
