@@ -1,4 +1,4 @@
-"""What the still pictures of the page Chat Components show, and how they are taken.
+"""What the still pictures of the page Chat show, and how they are taken.
 
 `still_pictures.py` runs it. Each scene opens the chat of a file in
 `docs/snippets/chat-components` and does what a user does before the picture.

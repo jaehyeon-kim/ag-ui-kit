@@ -1,6 +1,6 @@
 # Examples
 
-An example is a complete application, with an agent built with [Pydantic AI](https://pydantic.dev/docs/ai/), a web page and a chat in the terminal. Each of the three shows ag-ui-kit in another domain. Together they use every [widget](../widgets/index.md).
+An example is a complete application, with an agent built with [Pydantic AI](https://pydantic.dev/docs/ai/), a web page and a chat in the terminal. Each of the three shows ag-ui-kit in another domain. Together they use every [widget](../components/widgets/index.md).
 
 | Example | Who uses it | A message to send | What it shows |
 |---|---|---|---|
@@ -30,32 +30,7 @@ Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-k
 
 ## Run an Example
 
-`ag-ui-kit examples list` lists the examples, and `ag-ui-kit examples get` downloads one in the version that is installed. Its folder needs nothing else of ag-ui-kit than the package, and `requirements.txt` names it. Docker has to run. These commands start the Support Desk:
-
-=== "pip"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    python -m venv .venv
-    source .venv/bin/activate
-    pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get support-desk
-    cd support-desk
-    pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl init
-    odctl up desflow-lite
-
-    # 4. Upload the simulation to the server, and run it
-    desflow remote sim push shop.yaml --name support-desk
-    desflow remote run start support-desk --wait
-
-    # 5. Start the agent
-    python agent.py
-    ```
+`ag-ui-kit examples list` lists the examples, and `ag-ui-kit examples get` downloads one in the version that is installed. Its folder needs nothing else of ag-ui-kit than the package, and `requirements.txt` names it. Docker has to run, and step 5 names [a language model](#use-a-language-model). These commands start the Support Desk:
 
 === "uv"
 
@@ -78,7 +53,34 @@ Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-k
     desflow remote sim push shop.yaml --name support-desk
     desflow remote run start support-desk --wait
 
-    # 5. Start the agent
+    # 5. Choose the language model, and start the agent
+    export LLM_MODEL=ollama:qwen3.5:4b
+    python agent.py
+    ```
+
+=== "pip"
+
+    ```bash
+    # 1. Install ag-ui-kit in a virtual environment
+    python -m venv .venv
+    source .venv/bin/activate
+    pip install ag-ui-kit
+
+    # 2. Download the example, and install what it needs
+    ag-ui-kit examples get support-desk
+    cd support-desk
+    pip install -r requirements.txt
+
+    # 3. Start the desflow server and PostgreSQL
+    odctl init
+    odctl up desflow-lite
+
+    # 4. Upload the simulation to the server, and run it
+    desflow remote sim push shop.yaml --name support-desk
+    desflow remote run start support-desk --wait
+
+    # 5. Choose the language model, and start the agent
+    export LLM_MODEL=ollama:qwen3.5:4b
     python agent.py
     ```
 
@@ -101,14 +103,16 @@ python terminal.py  # in the terminal
 
 ## Use a Language Model
 
-The variable `LLM_MODEL` names the provider and the model of the agent. Without it, the agent uses `ollama:qwen3.5:4b`, which runs on the same computer with [Ollama](https://ollama.com/):
+Each example works with a model on the same computer or in the cloud. The variable `LLM_MODEL` names the provider and the model:
 
-```bash
-ollama pull qwen3.5:4b
-python agent.py
-```
+| Provider | `LLM_MODEL` | What it needs |
+|---|---|---|
+| [Ollama](https://ollama.com/), on this computer | `ollama:qwen3.5:4b`, the default | `ollama pull qwen3.5:4b`, and no key |
+| Anthropic | `anthropic:claude-sonnet-5-6` | the key in `ANTHROPIC_API_KEY` |
+| OpenAI | `openai:gpt-5.6-sol` | the key in `OPENAI_API_KEY` |
+| Google | `google:gemini-3.8-flash` | the key in `GOOGLE_API_KEY` |
 
-A model in the cloud needs the key of its provider too:
+A model in the cloud needs the key of its provider, in the terminal that starts the agent:
 
 ```bash
 export LLM_MODEL=anthropic:claude-sonnet-5-6
@@ -116,11 +120,6 @@ export ANTHROPIC_API_KEY="the key"
 python agent.py
 ```
 
-| Provider | `LLM_MODEL` | Variable for the provider |
-|---|---|---|
-| Ollama | `ollama:qwen3.5:4b` | `OLLAMA_BASE_URL`, when Ollama is not at `http://127.0.0.1:11434/v1` |
-| Anthropic | `anthropic:claude-sonnet-5-6` | `ANTHROPIC_API_KEY` |
-| OpenAI | `openai:gpt-5.6-sol` | `OPENAI_API_KEY` |
-| Google | `google:gemini-3.8-flash` | `GOOGLE_API_KEY` |
+In PowerShell, `$env:LLM_MODEL = "anthropic:claude-sonnet-5-6"` takes the place of `export`. When Ollama is not at `http://127.0.0.1:11434/v1`, `OLLAMA_BASE_URL` holds its address.
 
-The model has to call tools. For the photos of the Support Desk it also has to read pictures. Pydantic AI has [more providers](https://pydantic.dev/docs/ai/models/overview/), and each needs its own package beside those in `requirements.txt`.
+The model has to call tools, and for the photos of the Support Desk it also has to read pictures. The four models of the table do both. Pydantic AI has [more providers](https://pydantic.dev/docs/ai/models/overview/), and each needs its own package beside those in `requirements.txt`.

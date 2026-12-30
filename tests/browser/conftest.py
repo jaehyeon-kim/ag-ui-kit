@@ -54,8 +54,11 @@ def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         finally:
             process.terminate()
             process.wait(timeout=20)
-    said = (folder / "log").read_text()
-    assert "Traceback" not in said, said
+    # Starlette reports this error for a request that Chrome drops when a page closes
+    dropped = "RuntimeError: No response returned."
+    reports = (folder / "log").read_text().split("ERROR:    ")
+    faults = [one for one in reports if not one.rstrip().endswith(dropped)]
+    assert "Traceback" not in "".join(faults), "".join(faults)
 
 
 def _wait_for(address: str, process: subprocess.Popen[bytes], log: Path) -> None:

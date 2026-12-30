@@ -1,4 +1,4 @@
-"""Use it for places whose distance or order matters. A single address is enough as a value of `Fields`. The images of a map come from the server in `map_tiles` of [`Media`](../../api.md#ag_ui_kit.Media), which the chat takes as `media`. Without it, the chat asks no server and shows a list of the places.
+"""Use it for places whose distance or order matters. A single address is enough as a value of `Fields`. The images of a map come from the server in `map_tiles` of [`Media`](../../../reference/api/client.md#ag_ui_kit.Media), which the chat takes as `media`. Without it, the chat asks no server and shows a list of the places.
 
 Keyboard: Tab goes to the map, the arrow keys move it, and + and - change its size.
 

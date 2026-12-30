@@ -1,0 +1,59 @@
+# Services and Chat Server
+
+ag-ui-kit runs without other services. Two things can run beside it in Docker:
+
+- **Services of the examples:** the [examples](../examples/index.md) read their data from PostgreSQL, which a [desflow](https://jaehyeon.me/desflow/) server fills with a simulation.
+- **Chat server:** a web chat with a login, for an agent that is already served.
+
+[odctl](https://jaehyeon.me/odctl/) starts both. It is a command that starts groups of services with Docker Compose. Each group is a **profile**.
+
+---
+
+## Install odctl
+
+Docker has to run. Install odctl once, and create its workspace, the folder `.odctl`, in the folder of the project:
+
+=== "uv"
+
+    ```bash
+    uv tool install odctl
+    odctl init
+    ```
+
+=== "pip"
+
+    ```bash
+    pip install odctl
+    odctl init
+    ```
+
+The `requirements.txt` of each example installs odctl too. Run every `odctl` command in the folder that holds `.odctl`.
+
+---
+
+## Start a Profile
+
+| Profile | Start | What it runs | Address on the host |
+|---|---|---|---|
+| `desflow-lite` | `odctl up desflow-lite` | the desflow server and PostgreSQL, for the three examples | desflow at `http://127.0.0.1:8090`, PostgreSQL at port 5432 |
+| `ag-ui-kit` | `odctl up ag-ui-kit` | the chat server and an example agent | the chat at `http://127.0.0.1:8091` |
+
+The login of all of them is `user` with the password `password`.
+
+- **For an example,** `odctl up desflow-lite` is one of the steps on its page, such as [Support Desk](../examples/support-desk.md#runnable-example).
+- **For the chat server,** [Use with odctl](../server/use-with-odctl.md) sets the model of the example agent, and connects the chat to another agent.
+
+The chat server also runs [without odctl](../server/docker.md), from a Compose file.
+
+---
+
+## Stop the Services
+
+`odctl down` with the name of a profile removes its containers. The conversations of `ag-ui-kit` stay in a volume, which `--volumes` removes too:
+
+```bash
+odctl down ag-ui-kit
+odctl down ag-ui-kit --volumes
+```
+
+The data of `desflow-lite` is in its containers, so it goes with them. `odctl down --all` stops every profile.

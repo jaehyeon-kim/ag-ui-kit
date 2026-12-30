@@ -116,7 +116,7 @@ def test_steps_of_a_scripted_agent(skill):
         and value.__module__ == scripted.__name__
         and not name.startswith("_")
     ]
-    api = (REPO / "docs" / "api.md").read_text()
+    api = (REPO / "docs/reference/api/scripted.md").read_text(encoding="utf-8")
     assert [s for s in steps if f"::: ag_ui_kit.client.scripted.{s}\n" not in api] == []
     assert _missing(steps, skill) == []
 

@@ -38,7 +38,7 @@ A window that shows streamed text takes little code. The rest of AG-UI takes mor
 - The result of a front-end tool has to be sent back in a new run.
 - A stream can break these rules, and the chat has to say so and go on.
 
-The module `ag_ui_kit.client` does these without a user interface, and any Python program can use its [`ChatSession`](../api.md#ag_ui_kit.ChatSession).
+The module `ag_ui_kit.client` does these without a user interface, and any Python program can use its [`ChatSession`](../reference/api/client.md#ag_ui_kit.ChatSession).
 
 ---
 
@@ -46,5 +46,5 @@ The module `ag_ui_kit.client` does these without a user interface, and any Pytho
 
 - **Channels:** there are two, web and terminal. There is none for a chat platform such as Microsoft Teams.
 - **Agent:** ag-ui-kit is a client only. The agent needs a framework that serves AG-UI, such as Pydantic AI.
-- **Conversations:** a chat keeps them in memory, and they are gone when its program ends, unless it has [a store](../guides/conversations.md).
-- **One server:** a web chat runs in one Python process, and `ConversationStore` is a file on that computer. A [custom store](../guides/conversations.md#custom-store) can use a database.
+- **Conversations:** a chat keeps them in memory, and they are gone when its program ends, unless it has [a store](../guides/chat-features/conversations.md).
+- **One server:** a web chat runs in one Python process, and `ConversationStore` is a file on that computer. A [custom store](../guides/chat-features/conversations.md#custom-store) can use a database.

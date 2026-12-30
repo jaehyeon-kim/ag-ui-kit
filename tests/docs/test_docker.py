@@ -1,4 +1,4 @@
-"""The guide Run in Docker, its Compose file and the example agent of the image. The image itself
+"""The pages of Server, their Compose files and the example agent of the image. The image itself
 is checked by `scripts/check_image.py`, because no test needs Docker."""
 
 import re
@@ -21,7 +21,10 @@ from ag_ui_kit import Card, ChatSession, ComponentRegistry, Table
 from ag_ui_kit.cli import app
 from ag_ui_kit.client.items import StateItem
 
-GUIDE = (REPO / "docs" / "guides" / "run-in-docker.md").read_text()
+GUIDE = "\n".join(
+    (REPO / "docs" / "server" / f"{page}.md").read_text(encoding="utf-8")
+    for page in ("docker", "login-and-https", "settings")
+)
 IMAGE = (REPO / "docker" / "Dockerfile").read_text()
 FILES = REPO / "docs" / "snippets" / "run-in-docker"
 COMPOSE = yaml.safe_load((FILES / "compose.yaml").read_text())

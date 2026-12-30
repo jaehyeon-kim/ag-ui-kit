@@ -11,7 +11,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 
 import pytest
 import yaml
-from docs_helpers import FENCE, REPO, load, section
+from docs_helpers import FENCE, REPO, guide, load, section
 from pydantic import BaseModel
 from snippet_runs import SNIPPETS, press, run_file
 from textual.widgets import Input
@@ -29,9 +29,9 @@ FILES = {file.stem: file for file in widget_pages.example_files()}
 STEMS = {widget: widget.model_fields["type"].default for widget in WIDGETS}
 NOTES = json.loads((REPO / "tests" / "docs" / "pictures.json").read_text())
 MODES = ("light", "dark", "terminal")
-CHAT_PAGE = (DOCS / "chat-components.md").read_text()
+CHAT_PAGE = (DOCS / "components" / "chat.md").read_text(encoding="utf-8")
 
-# Where the page Chat Components shows an option of `web.chat`, as `<file>:<heading>`
+# Where the page Chat shows an option of `web.chat`, as `<file>:<heading>`
 CHAT_PARTS = {
     "agent": ("agents", "Agent Chooser"),
     "layout": ("panel", "Side Panel and Pop-Up Button"),
@@ -47,8 +47,12 @@ CHAT_PARTS = {
     "title": ("page", "Page"),
 }
 # An option that adds no part of its own, or whose look the application makes, with the guide
-# that shows it
+# or the page that shows it
 CHAT_GUIDES = {
+    "theme": "configuration/theme-and-icons.md",
+    "brand": "configuration/theme-and-icons.md",
+    "parts": "configuration/theme-and-icons.md",
+    "times": "configuration/options.md",
     "components": "web-channel",
     "tools": "front-end-tools",
     "context": "connect-an-agent",
@@ -60,14 +64,10 @@ CHAT_GUIDES = {
     "on_error": "web-channel",
     "user": "conversations",
     "keep_running": "conversations",
-    "times": "web-channel",
     "notices": "web-channel",
     "a2ui": "agent-interfaces",
     "apps": "agent-pages",
-    "media": "web-channel",
-    "theme": "theme-and-layout",
-    "brand": "theme-and-layout",
-    "parts": "theme-and-layout",
+    "media": "configuration/options.md",
     "settings": "web-channel",
     "forwarded_props": "web-channel",
     "on_usage": "web-channel",
@@ -214,7 +214,7 @@ def test_each_widget_has_a_page_with_all_its_parts():
         file = FILES[STEMS[widget]]
         group = widget_pages.group_of(widget)
         name = widget.__name__
-        page = pages[f"widgets/{group}/{widget_pages.slug(name)}.md"]
+        page = pages[f"{widget_pages.SECTION}/{group}/{widget_pages.slug(name)}.md"]
         assert page.startswith(f"# {name}\n"), name
         assert file.keyboard, name
         assert file.terminal, name
@@ -227,12 +227,15 @@ def test_each_widget_has_a_page_with_all_its_parts():
                 assert f"{file.stem}-{example.name}-{mode}.png" in page
         for field in set(widget.model_fields) - {"type"}:
             assert f"| `{field}` |" in page, f"{name}.{field}"
-        assert f"{file.stem}-example-light.png" in pages[f"widgets/{group}/index.md"]
+        assert (
+            f"{file.stem}-example-light.png"
+            in pages[f"{widget_pages.SECTION}/{group}/index.md"]
+        )
 
 
 def test_an_old_address_opens_the_new_page():
     """`widgets/#barchart` was the heading of a widget before each had a page."""
-    index = widget_pages.pages()["widgets/index.md"]
+    index = widget_pages.pages()[f"{widget_pages.SECTION}/index.md"]
     for widget in WIDGETS:
         name = widget.__name__
         page = f"{widget_pages.group_of(widget)}/{widget_pages.slug(name)}.md"
@@ -244,7 +247,9 @@ def test_an_old_address_opens_the_new_page():
 
 def test_the_menu_lists_every_page():
     text = (REPO / "mkdocs.yml").read_text().replace("!!python/name:", "")
-    nav = next(item for item in yaml.safe_load(text)["nav"] if "Widgets" in item)
+    menu = yaml.safe_load(text)["nav"]
+    components = next(item["Components"] for item in menu if "Components" in item)
+    nav = next(item for item in components if "Widgets" in item)
 
     def paths(entry):
         if isinstance(entry, str):
@@ -288,9 +293,9 @@ async def test_the_examples_answer_with_what_a_button_sends(monkeypatch):
 
 
 def _part(heading: str) -> str:
-    """The text below a heading of the page Chat Components."""
+    """The text below a heading of the page Chat."""
     _, found, rest = CHAT_PAGE.partition(f"\n### {heading}\n")
-    assert found, f"Chat Components has no heading {heading}"
+    assert found, f"Chat has no heading {heading}"
     return re.split(r"\n#{2,3} ", rest, maxsplit=1)[0]
 
 
@@ -304,9 +309,10 @@ def test_each_option_of_a_chat_is_shown():
         assert f"docs/snippets/chat-components/{file}.py:" in _part(heading), option
         code = (SNIPPETS / "chat-components" / f"{file}.py").read_text()
         assert re.search(rf"\b{option}\b", code), option
-    for option, guide in CHAT_GUIDES.items():
-        text = (DOCS / "guides" / f"{guide}.md").read_text()
-        assert re.search(rf"\b{option}\b", text), f"{guide} does not show {option}"
+    for option, page in CHAT_GUIDES.items():
+        path = page if "/" in page else guide(page)
+        text = (DOCS / path).read_text(encoding="utf-8")
+        assert re.search(rf"\b{option}\b", text), f"{page} does not show {option}"
 
 
 def test_each_layout_is_shown():
@@ -327,7 +333,7 @@ def test_each_item_of_a_conversation_is_shown():
         if place[0].isupper():
             assert "assets/chat/" in _part(place), kind
         else:
-            assert (DOCS / "guides" / f"{place}.md").exists(), kind
+            assert guide(place), kind
 
 
 def test_each_part_of_the_chat_has_its_pictures():
@@ -339,7 +345,7 @@ def test_each_part_of_the_chat_has_its_pictures():
         names |= {f"{name}-{mode}" for mode in modes}
         assert NOTES.get(f"chat-{name}") == chat.digest(name), f"{name} has changed"
     assert {path.stem for path in (DOCS / "assets" / "chat").glob("*.png")} == names
-    shown = re.findall(r"!\[([^\]]+)\]\(assets/chat/([\w-]+)\.png", CHAT_PAGE)
+    shown = re.findall(r"!\[([^\]]+)\]\(\.\./assets/chat/([\w-]+)\.png", CHAT_PAGE)
     assert {name for _, name in shown} == names
     for heading in re.findall(r"^### (.+)$", CHAT_PAGE, re.MULTILINE):
         part = _part(heading)

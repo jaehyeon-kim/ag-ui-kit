@@ -1,4 +1,4 @@
-"""Use it for one piece of work whose end is known. `Tasks` shows the steps of the work, and `GaugeChart` a number that is no progress. In a card of the shared state, the bar moves as the agent works, as [Shared State](../../guides/shared-state.md) shows.
+"""Use it for one piece of work whose end is known. `Tasks` shows the steps of the work, and `GaugeChart` a number that is no progress. In a card of the shared state, the bar moves as the agent works, as [Shared State](../../../guides/agents/shared-state.md) shows.
 
 Keyboard: It takes no focus. A screen reader reads the label and the text beside it.
 

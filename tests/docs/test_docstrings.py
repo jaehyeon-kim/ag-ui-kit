@@ -52,10 +52,29 @@ def test_every_public_definition_has_a_docstring_with_its_args():
     assert not found, "\n".join(found)
 
 
+def api_entries() -> list[str]:
+    """Each entry of the pages of Python API."""
+    folder = REPO / "docs" / "reference" / "api"
+    text = "\n".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.md")))
+    return re.findall(r"^::: (\S+)$", text, re.MULTILINE)
+
+
+def test_each_name_has_one_entry_and_a_line_in_the_overview():
+    entries = api_entries()
+    assert len(entries) == len(set(entries))
+    folder = REPO / "docs" / "reference" / "api"
+    overview = (folder / "index.md").read_text(encoding="utf-8")
+    table = overview.partition("\n## All Names\n")[2]
+    row = re.compile(r"^\| \[`[\w.]+`\]\((\w+)\.md#([\w.]+)\) \| ", re.MULTILINE)
+    lines = {name: page for page, name in row.findall(table)}
+    assert set(lines) == set(entries)
+    for name, page in lines.items():
+        text = (folder / f"{page}.md").read_text(encoding="utf-8")
+        assert f"\n::: {name}\n" in text, name
+
+
 def test_every_exported_name_is_on_the_api_page():
-    entries = set(
-        re.findall(r"^::: (\S+)$", (REPO / "docs" / "api.md").read_text(), re.MULTILINE)
-    )
+    entries = set(api_entries())
     shown = {
         getattr(importlib.import_module(p), n, None)
         for p, _, n in (entry.rpartition(".") for entry in entries)

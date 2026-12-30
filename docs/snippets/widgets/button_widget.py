@@ -1,4 +1,4 @@
-"""Use it for a next step of the user. A click sends `value` as the next message of the user, or the label when there is no value. With a function for its `id` in the option `actions` of the chat, the click calls the function instead, see [Button Clicks](../../guides/cards-and-widgets.md#what-a-button-does). `Actions` puts several buttons side by side.
+"""Use it for a next step of the user. A click sends `value` as the next message of the user, or the label when there is no value. With a function for its `id` in the option `actions` of the chat, the click calls the function instead, see [Button Clicks](../../../guides/results-and-interfaces/cards-and-widgets.md#what-a-button-does). `Actions` puts several buttons side by side.
 
 Keyboard: Tab goes to the button, and Enter or Space presses it.
 

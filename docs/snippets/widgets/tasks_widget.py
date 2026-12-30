@@ -1,4 +1,4 @@
-"""Use it for the steps of a piece of work that goes on. `Progress` shows one number, and `Timeline` what happened and when. In a card of the shared state, the steps change as the agent works, as [Shared State](../../guides/shared-state.md) shows.
+"""Use it for the steps of a piece of work that goes on. `Progress` shows one number, and `Timeline` what happened and when. In a card of the shared state, the steps change as the agent works, as [Shared State](../../../guides/agents/shared-state.md) shows.
 
 Keyboard: It takes no focus. A screen reader says the status of each step.
 

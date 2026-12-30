@@ -855,7 +855,7 @@ def _from_settings() -> Any:
 
 
 def _own_style(is_plain: bool) -> Callable[[], tuple[Any, dict[str, Any]]]:
-    """Take the chat of Theme and Layout, with the style of the shop or without."""
+    """Take the chat of Theme and Icons, with the style of the shop or without."""
 
     def chat() -> tuple[Any, dict[str, Any]]:
         from snippet_runs import example

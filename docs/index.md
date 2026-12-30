@@ -57,46 +57,47 @@ def status_of(order: dict[str, Any]) -> str:
 
 | Feature | What it does |
 |---|---|
-| [Cards and widgets](guides/cards-and-widgets.md) | show a tool result as a table, a chart, a form or another [widget](widgets/index.md) |
-| [Shared state](guides/shared-state.md) | a card follows the state of the agent and changes in place |
-| [Approvals](guides/approvals.md) | the agent waits until the user presses Approve or Deny |
-| [Front-end tools](guides/front-end-tools.md) | the agent calls a Python function that runs where the interface runs |
-| [Interfaces of the agent](guides/agent-interfaces.md) | the chat draws forms, tables and charts that the agent describes with A2UI |
-| [Catalog functions](guides/catalog-functions.md) | a card that the agent draws calls Python functions of the application |
-| [Pages of the agent](guides/agent-pages.md) | the web chat shows pages of MCP servers in a frame without access to the chat |
-| [Conversations](guides/conversations.md) | a list of earlier conversations for each user, and runs that go on without a page |
-| [Several agents](guides/several-agents.md) | a choice of agents, and the work of sub-agents under their names |
-| [Attachments](guides/attachments.md) | images and documents with a message |
-| [Agent settings](guides/web-channel.md#agent-settings) and [token usage](guides/web-channel.md#token-usage) | choices of the user, such as the model, and the tokens of each answer |
-| [Theme and layout](guides/theme-and-layout.md) | colours, fonts, logo and stylesheet of the web chat |
-| [Inspector](guides/inspector.md) | the events, the tools and the state of the agent beside the chat |
+| [Cards and widgets](guides/results-and-interfaces/cards-and-widgets.md) | show a tool result as a table, a chart, a form or another [widget](components/widgets/index.md) |
+| [Shared state](guides/agents/shared-state.md) | a card follows the state of the agent and changes in place |
+| [Approvals](guides/agents/approvals.md) | the agent waits until the user presses Approve or Deny |
+| [Front-end tools](guides/agents/front-end-tools.md) | the agent calls a Python function that runs where the interface runs |
+| [Interfaces of the agent](guides/results-and-interfaces/agent-interfaces.md) | the chat draws forms, tables and charts that the agent describes with A2UI |
+| [Catalog functions](guides/results-and-interfaces/catalog-functions.md) | a card that the agent draws calls Python functions of the application |
+| [Pages of the agent](guides/results-and-interfaces/agent-pages.md) | the web chat shows pages of MCP servers in a frame without access to the chat |
+| [Conversations](guides/chat-features/conversations.md) | a list of earlier conversations for each user, and runs that go on without a page |
+| [Several agents](guides/agents/several-agents.md) | a choice of agents, and the work of sub-agents under their names |
+| [Attachments](guides/chat-features/attachments.md) | images and documents with a message |
+| [Agent settings](guides/chat-features/web-channel.md#agent-settings) and [token usage](guides/chat-features/web-channel.md#token-usage) | choices of the user, such as the model, and the tokens of each answer |
+| [Theme and icons](configuration/theme-and-icons.md) | colours, fonts, logo and stylesheet of the web chat |
+| [Inspector](guides/debug-and-test/inspector.md) | the events, the tools and the state of the agent beside the chat |
 
 ---
 
 ## Commands
 
-These commands need no Python code. [CLI Reference](cli.md) lists all of them with their options:
+These commands need no Python code. [Command Line](cli/index.md) lists all of them with their options:
 
 | Command | What it does |
 |---|---|
-| `ag-ui-kit serve URL` | a [web chat](guides/run-in-docker.md#serve-without-docker) with a login, also as a [Docker image](guides/run-in-docker.md) |
-| `ag-ui-kit run URL` | a chat [in the terminal](guides/terminal-channel.md#open-a-chat) |
-| `ag-ui-kit ask URL QUESTION` | one question [from a script](guides/terminal-channel.md#ask-from-a-script) |
-| `ag-ui-kit export FILE` | the conversations of a store [as Markdown or JSON files](guides/conversations.md#save-a-conversation-as-a-file) |
+| `ag-ui-kit serve URL` | a [web chat](server/index.md) with a login, also as a [Docker image](server/docker.md) |
+| `ag-ui-kit run URL` | a chat [in the terminal](cli/run.md) |
+| `ag-ui-kit ask URL QUESTION` | one question [from a script](cli/ask.md) |
+| `ag-ui-kit export FILE` | the conversations of a store [as Markdown or JSON files](cli/export.md) |
 | `ag-ui-kit examples` | lists and downloads the [examples](examples/index.md#run-an-example) |
-| `ag-ui-kit check` | finds the event that [breaks a rule of AG-UI](guides/test-an-interface.md) |
+| `ag-ui-kit check` | finds the event that [breaks a rule of AG-UI](cli/check.md) |
 
 ---
 
 ## Sections of the Docs
 
-- [Getting Started](getting-started.md): the installation, and a first chat on both channels
+- [Installation](get-started/installation.md) and [First Chat](get-started/first-chat.md): the extras, and a small agent with its chat on both channels
 - [How It Works](how-it-works.md): runs, events, widgets, state and approvals
 - [Guides](guides/index.md): each part with its options and limits
-- [Widgets](widgets/index.md): each widget with its fields, pictures and code
-- [Chat Components](chat-components.md): the parts around the cards, with pictures and code
+- [Components](components/index.md): the parts of the chat and each widget, with pictures and code
+- [Configuration](configuration/index.md): the look, and every option
+- [Server](server/index.md): a web chat with a login, from a command, a Docker image or odctl
 - [Examples](examples/index.md): three complete applications, for a shop, a warehouse and a delivery service
 - [AI Assistants](ai/index.md): the rules and tools of ag-ui-kit for a coding assistant
-- [CLI Reference](cli.md) and [Python API](api.md): every command, class and function
+- [Command Line](cli/index.md) and [Python API](reference/api/index.md): every command, class and function
 
 ag-ui-kit is an independent project. It is not part of AG-UI or CopilotKit.
