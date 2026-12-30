@@ -20,6 +20,8 @@ from chat import AGENT, CUSTOMERS, USER, options_for
 
 SHOP = "Main Street Shop"
 PASSWORD = os.environ.get("SUPPORT_DESK_PASSWORD", "password")
+# The gallery of ag-ui-kit has a login for all its applications
+IN_GALLERY = bool(os.environ.get("AG_UI_KIT_GALLERY"))
 # Quasar has a `bg-white` of its own, which would stay white in the dark mode
 _CARD = "rounded-xl border border-slate-200 bg-[white] dark:bg-zinc-900 dark:border-zinc-700"
 _QUIET = "text-slate-500 dark:text-zinc-400"
@@ -79,10 +81,15 @@ def login() -> None:
 
 
 # --8<-- [start:page]
+def who_is_here() -> str | None:
+    """Return the name of the login. The gallery has asked for one, so nobody is asked again."""
+    return USER if IN_GALLERY else app.storage.user.get("name")
+
+
 @ui.page("/")
 def page() -> RedirectResponse | None:
     """Show a customer their orders, and open the support chat from the corner."""
-    user = app.storage.user.get("name")
+    user = who_is_here()
     if user not in CUSTOMERS:
         return RedirectResponse("/login")
 
@@ -100,9 +107,10 @@ def page() -> RedirectResponse | None:
         ui.space()
         credit = ui.label().classes("text-sm font-medium")
         web.draw_mode_button()
-        button = ui.button("Log out", on_click=leave, color=None)
-        button.props("flat dense no-caps")
-        button.classes("text-blue-600 dark:text-blue-400")
+        if not IN_GALLERY:
+            button = ui.button("Log out", on_click=leave, color=None)
+            button.props("flat dense no-caps")
+            button.classes("text-blue-600 dark:text-blue-400")
 
     # Beside the open chat on a wide screen, and in the middle of a wider one
     with ui.column().classes("w-full max-w-xl min-[1400px]:mx-auto p-6 gap-4"):
@@ -115,7 +123,7 @@ def page() -> RedirectResponse | None:
     async def refresh() -> None:
         """Show the orders, and then what the support has changed."""
         nonlocal shown
-        if app.storage.user.get("name") != user:
+        if who_is_here() != user:
             # The customer has logged out in another tab
             ui.navigate.to("/login")
             return
@@ -189,7 +197,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     database.prepare()
     ui.run(
         host="127.0.0.1",
-        port=8080,
+        port=int(os.environ.get("WEB_PORT", "8080")),
         title=SHOP,
         favicon=web.favicon(),
         reload=False,

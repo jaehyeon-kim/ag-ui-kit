@@ -233,6 +233,7 @@ nav:
   - Server:
       - server/index.md
       - Docker: server/docker.md
+      - Gallery: server/gallery.md
       - Use with odctl: server/use-with-odctl.md
       - Login and HTTPS: server/login-and-https.md
       - Backup and Upgrade: server/backup-and-upgrade.md
@@ -253,6 +254,8 @@ nav:
       - ag-ui-kit serve: cli/serve.md
       - ag-ui-kit ask: cli/ask.md
       - ag-ui-kit export: cli/export.md
+      - ag-ui-kit gallery: cli/gallery.md
+      - ag-ui-kit apps: cli/apps.md
       - ag-ui-kit widgets: cli/widgets.md
       - ag-ui-kit validate: cli/validate.md
       - ag-ui-kit check: cli/check.md

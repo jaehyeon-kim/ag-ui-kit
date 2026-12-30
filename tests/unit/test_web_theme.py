@@ -169,6 +169,22 @@ async def test_a_page_of_an_application_draws_the_logo(logo: Path) -> None:
         assert len({e.props["src"] for e in logos}) == 2
 
 
+async def test_pictures_follow_the_path_of_a_proxy(logo: Path) -> None:
+    """A proxy can serve the chat below a path, which the browser needs in each address."""
+    brand = web.Brand(logo=logo, assistant=logo)
+    async with user_simulation(
+        lambda: web.chat(ScriptedAgent([]), brand=brand)
+    ) as user:
+        user.http_client.headers["X-Forwarded-Prefix"] = "/apps/shop"
+        await user.open("/")
+        with user:
+            elements = list(ElementFilter())
+        (picture, *_) = [e for e in elements if "agk-logo" in e.classes]
+        assert picture.props["src"].startswith("/apps/shop/")
+        styles = [e.style.get("--agk-assistant-picture", "") for e in elements]
+        assert next(s for s in styles if s).startswith('url("/apps/shop/')
+
+
 async def test_only_the_named_file_is_served(logo: Path) -> None:
     """The address of a logo gives the logo, and no other file of its folder."""
     async with user_simulation(

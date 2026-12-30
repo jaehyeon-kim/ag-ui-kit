@@ -114,7 +114,7 @@ async def test_the_request_of_the_testing_page_is_a_run():
 def test_the_cases_of_the_evaluation_are_complete():
     """`claude plugin eval` fails to load a case with a missing part."""
     cases = [path for path in EVALS.iterdir() if path.is_dir()]
-    assert len(cases) == 7
+    assert len(cases) == 8
     for case in cases:
         settings = yaml.safe_load((case / "case.yaml").read_text())
         assert settings["name"] == case.name

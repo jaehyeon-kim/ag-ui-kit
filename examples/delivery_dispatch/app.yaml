@@ -1,0 +1,12 @@
+title: Delivery Dispatch
+description: The routes of five parcel vans on a map, with an assistant
+icon: icon.svg
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+data: load.py
+variables:
+  - DISPATCH_DB
+  - DESFLOW_URL
+  - DESFLOW_USER
+  - DESFLOW_PASSWORD

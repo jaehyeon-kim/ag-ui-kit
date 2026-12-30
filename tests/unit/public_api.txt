@@ -720,6 +720,18 @@ ag-ui-kit export --user: option, optional
 ag-ui-kit export --conversation: option, optional
 ag-ui-kit export --format: option, optional
 ag-ui-kit export --output: option, optional
+ag-ui-kit gallery
+ag-ui-kit gallery --data: option, optional
+ag-ui-kit gallery --examples: option, optional
+ag-ui-kit gallery --agent: option, optional
+ag-ui-kit gallery --idle: option, optional
+ag-ui-kit gallery --title: option, optional
+ag-ui-kit gallery --host: option, optional
+ag-ui-kit gallery --port: option, optional
+ag-ui-kit gallery --user: option, optional
+ag-ui-kit gallery --users: option, optional
+ag-ui-kit gallery --user-header: option, optional
+ag-ui-kit gallery --allow-no-login: option, optional
 ag-ui-kit widgets
 ag-ui-kit widgets name: argument, optional
 ag-ui-kit widgets --json: option, optional
@@ -731,6 +743,19 @@ ag-ui-kit check file: argument, required
 ag-ui-kit check --json: option, optional
 ag-ui-kit mcp
 ag-ui-kit mcp --allow-changes: option, optional
+ag-ui-kit apps
+ag-ui-kit apps check
+ag-ui-kit apps check folder: argument, required
+ag-ui-kit apps list
+ag-ui-kit apps list --url: option, optional
+ag-ui-kit apps list --json: option, optional
+ag-ui-kit apps upload
+ag-ui-kit apps upload app: argument, required
+ag-ui-kit apps upload --url: option, optional
+ag-ui-kit apps upload --wait: option, optional
+ag-ui-kit apps delete
+ag-ui-kit apps delete name: argument, required
+ag-ui-kit apps delete --url: option, optional
 ag-ui-kit examples
 ag-ui-kit examples list
 ag-ui-kit examples get

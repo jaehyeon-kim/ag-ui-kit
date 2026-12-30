@@ -6,7 +6,6 @@ simulation:
   sim_id: Warehouse
   factor: 0  # as fast as the computer allows
   random_seed: 7
-  logical_start_time: 2026-12-14T08:00:00
 
 # --8<-- [start:model]
 variables: {orders_per_hour: 30}  # the mean of the day

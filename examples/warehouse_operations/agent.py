@@ -1,10 +1,11 @@
 """Warehouse Operations: a coordinator that delegates to a simulation agent.
 
 It needs the desflow server and PostgreSQL: odctl up desflow-lite
-Upload the simulation once: desflow remote sim push warehouse.yaml --name warehouse
+Upload the simulation once: python load.py
 Run it with: python agent.py
 """
 
+import os
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -665,4 +666,5 @@ app = Starlette(routes=[Route("/", run, methods=["POST"])])
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)

@@ -4,6 +4,7 @@ Start the agent first, then: python web.py
 """
 
 import copy
+import os
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -12,9 +13,8 @@ from nicegui import ui
 import database
 import simulation
 from ag_ui_kit import Alert, Card, ChatBusyError, ChatSession, Header, web
-from cards import VIEWS, actions, cards, form, ideas, labels, message_of
+from cards import AGENT, VIEWS, actions, cards, form, ideas, labels, message_of
 
-AGENT = "http://127.0.0.1:8000"
 _QUIET = "text-slate-500 dark:text-zinc-400"
 
 
@@ -196,7 +196,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     database.prepare()
     ui.run(
         host="127.0.0.1",
-        port=8080,
+        port=int(os.environ.get("WEB_PORT", "8080")),
         title="Warehouse Operations",
         favicon=web.favicon(),
         reload=False,

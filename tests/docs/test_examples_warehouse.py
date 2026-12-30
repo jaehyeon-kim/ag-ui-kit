@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -288,7 +289,39 @@ async def test_a_missing_simulation_says_what_to_do(warehouse, question):
     warehouse.is_uploaded = False
     session = session_of(agent, cards)
     await session.send(question)
-    assert "desflow remote sim push warehouse.yaml --name warehouse" in _answer(session)
+    assert "python load.py" in _answer(session)
+
+
+def test_the_model_is_uploaded_and_the_earlier_days_are_removed(warehouse):
+    asyncio.run(simulation.run_day(2, 30))
+    warehouse.is_uploaded = False
+    APP.load.main()
+    assert warehouse.is_uploaded
+    with database._opened() as db:
+        assert db.execute("SELECT * FROM warehouse.steps").fetchall() == []
+    # The day of a run is today, from the hour at which the warehouse opens
+    (start,) = warehouse.starts
+    assert start.hour == database.OPENS_AT
+    assert abs(datetime.now() - start) < timedelta(days=1, hours=1)
+
+
+@pytest.mark.parametrize(
+    ("status", "words"), [("error", "cannot read"), ("pending", "did not read")]
+)
+def test_a_model_that_the_server_does_not_read_is_told(
+    monkeypatch, warehouse, status, words
+):
+    monkeypatch.setattr(simulation, "LONGEST_RUN", 0.3)
+    warehouse.parse_status = status
+    with pytest.raises(SystemExit, match=words):
+        APP.load.main()
+
+
+def test_the_gallery_has_no_link_to_the_server(monkeypatch):
+    day = asyncio.run(simulation.run_day(2, 30)).model_dump()
+    assert [part.type for part in cards._about(day)] == ["fields", "links"]
+    monkeypatch.setattr(cards, "IN_GALLERY", True)
+    assert [part.type for part in cards._about(day)] == ["fields"]
 
 
 async def test_a_failed_run_is_told(warehouse, capsys):

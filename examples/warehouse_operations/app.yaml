@@ -1,0 +1,12 @@
+title: Warehouse Operations
+description: Simulated days that show how many people a warehouse needs
+icon: icon.svg
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+data: load.py
+variables:
+  - WAREHOUSE_DB
+  - DESFLOW_URL
+  - DESFLOW_USER
+  - DESFLOW_PASSWORD

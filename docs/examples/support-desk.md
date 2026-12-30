@@ -38,7 +38,7 @@ The Support Desk is the support chat of an online shop. A customer logs in, sees
 
 ## Runnable Example
 
-The files are in [`examples/support_desk`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/support_desk). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `desflow remote` uploads the model of the shop to that server and runs it there:
+The files are in [`examples/support_desk`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/support_desk). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the shop to that server, runs it there, and waits until the orders are in PostgreSQL:
 
 === "uv"
 
@@ -54,12 +54,10 @@ The files are in [`examples/support_desk`](https://github.com/jaehyeon-kim/ag-ui
     uv pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
-    # 4. Upload the shop to the server, and run it
-    desflow remote sim push shop.yaml --name support-desk
-    desflow remote run start support-desk --wait
+    # 4. Load the orders
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -80,12 +78,10 @@ The files are in [`examples/support_desk`](https://github.com/jaehyeon-kim/ag-ui
     pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
-    # 4. Upload the shop to the server, and run it
-    desflow remote sim push shop.yaml --name support-desk
-    desflow remote run start support-desk --wait
+    # 4. Load the orders
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -121,7 +117,7 @@ Send "Where is my order?". The table comes from the database, and a model choose
   the wait.
 ```
 
-`odctl down --all` stops the services and removes their containers, with the data in them.
+The dates depend on the day on which `load.py` has run. `odctl down --all` stops the services and removes their containers, with the data in them.
 
 ---
 
@@ -153,7 +149,7 @@ These steps repeat the first picture:
 
 **Limits to try:** ask for the order of somebody else, such as "Where is order 1003?", or for a refund of $500. The agent finds only the customer's own orders, and no message changes an amount.
 
-To try the steps again with the first orders, run `odctl down --all` and then the steps from 3 of the example.
+To try the steps again with the first orders, run `python load.py`. It takes back every change, and moves the orders to the days before today.
 
 ---
 
@@ -179,7 +175,7 @@ arrivals:
     key: {gen: sequence, start: 1001}
 ```
 
-It writes the orders and their steps to PostgreSQL, in the tables `orders` and `steps` of the schema `support_desk`. The Support Desk adds tables for what a customer changes. A new run of the simulation leaves these as they are:
+It writes the orders and their steps to PostgreSQL, in the tables `orders` and `steps` of the schema `support_desk`. The Support Desk adds tables for what a customer changes:
 
 ```python title="examples/support_desk/database.py:tables"
 _TABLES = """
@@ -213,6 +209,55 @@ CREATE TABLE IF NOT EXISTS support_desk.usage (
 ```
 
 The agent, the page and the terminal call `database.prepare()` when they start. It makes the missing tables, and says what to start when PostgreSQL does not answer or holds no orders.
+
+The model names no date. `load.py` chooses the start, so the days of the simulation end today:
+
+```python title="examples/support_desk/load.py:start_of"
+def start_of(now: datetime) -> datetime:
+    """
+    Choose the start of the simulation, whose last orders come nine days later.
+
+    Args:
+        now (datetime): The present.
+
+    Returns:
+        datetime: 08:00 on the ninth day before today.
+    """
+    return now.replace(hour=8, minute=0, second=0, microsecond=0) - timedelta(days=9)
+```
+
+`load` empties the tables of the Support Desk, and runs the model with that start through the REST API of the desflow server. The run replaces the orders of an earlier one:
+
+```python title="examples/support_desk/load.py:load"
+def load(now: datetime) -> None:
+    """
+    Upload the model to the desflow server, run it, and wait until the orders are written.
+
+    Args:
+        now (datetime): The present.
+
+    Raises:
+        SystemExit: PostgreSQL or the server does not answer, or the run failed.
+    """
+    database.forget_changes()
+    with httpx.Client(base_url=f"{URL}/api/v1", auth=LOGIN, timeout=30) as api:
+        files = [("files", (MODEL.name, MODEL.read_bytes()))]
+        _ask(api, "PUT", f"/sims/{NAME}", files=files)
+        sim = _wait(api, f"/sims/{NAME}", "parse_status", {"pending"})
+        if sim["parse_status"] != "ok":
+            raise SystemExit(f"The server cannot read {MODEL.name}: {sim}")
+        order = {"simulation": NAME, "logical_start_time": start_of(now).isoformat()}
+        run = _ask(api, "POST", "/runs", json=order)
+        path = f"/runs/{run['run_id']}"
+        try:
+            run = _wait(api, path, "status", _ACTIVE)
+        except SystemExit:
+            # It would write its rows between those of the next run
+            api.post(f"{path}/stop")
+            raise
+        if run["status"] != "finished":
+            raise SystemExit(f"The run {run['status']}: {run['error']}")
+```
 
 ---
 
@@ -266,7 +311,8 @@ app = Starlette(routes=[Route("/", run, methods=["POST"])])
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 ```
 
 A run without the header gets the status 401. The agent listens on `127.0.0.1`, so only programs on the same computer reach it. An agent on a network needs a signed token in place of the plain address.
@@ -798,10 +844,15 @@ def products(result: dict[str, Any] | str) -> Card | None:
 The page is a NiceGUI page of the shop. `web.chat` adds the chat in its corner with `layout="popup"`:
 
 ```python title="examples/support_desk/web.py:page"
+def who_is_here() -> str | None:
+    """Return the name of the login. The gallery has asked for one, so nobody is asked again."""
+    return USER if IN_GALLERY else app.storage.user.get("name")
+
+
 @ui.page("/")
 def page() -> RedirectResponse | None:
     """Show a customer their orders, and open the support chat from the corner."""
-    user = app.storage.user.get("name")
+    user = who_is_here()
     if user not in CUSTOMERS:
         return RedirectResponse("/login")
 
@@ -819,9 +870,10 @@ def page() -> RedirectResponse | None:
         ui.space()
         credit = ui.label().classes("text-sm font-medium")
         web.draw_mode_button()
-        button = ui.button("Log out", on_click=leave, color=None)
-        button.props("flat dense no-caps")
-        button.classes("text-blue-600 dark:text-blue-400")
+        if not IN_GALLERY:
+            button = ui.button("Log out", on_click=leave, color=None)
+            button.props("flat dense no-caps")
+            button.classes("text-blue-600 dark:text-blue-400")
 
     # Beside the open chat on a wide screen, and in the middle of a wider one
     with ui.column().classes("w-full max-w-xl min-[1400px]:mx-auto p-6 gap-4"):
@@ -834,7 +886,7 @@ def page() -> RedirectResponse | None:
     async def refresh() -> None:
         """Show the orders, and then what the support has changed."""
         nonlocal shown
-        if app.storage.user.get("name") != user:
+        if who_is_here() != user:
             # The customer has logged out in another tab
             ui.navigate.to("/login")
             return
@@ -861,7 +913,7 @@ def page() -> RedirectResponse | None:
 
 The page reads the orders every second, so a change in the chat appears in the list. A log out in one tab ends the others too. `web.draw_mode_button` draws the button for light and dark. The page follows the system of the customer until they press it, and the browser keeps their choice for both pages.
 
-Without a login the page leads to `/login`:
+Without a login the page leads to `/login`. With the variable `AG_UI_KIT_GALLERY` it asks for none, because the gallery of ag-ui-kit has asked already. The customer is then that of `SUPPORT_DESK_USER`, and the button for the log out is left out:
 
 ```python title="examples/support_desk/web.py:login"
 @ui.page("/login")
@@ -899,7 +951,7 @@ def login() -> None:
         button.classes("w-full h-12 rounded-lg text-base")
 ```
 
-The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SUPPORT_DESK_PASSWORD` change them, and `SUPPORT_DESK_CUSTOMER` takes the email address of another customer. `STORAGE_SECRET` keeps a login over a restart of the page. `SUPPORT_DESK_DB` takes the address of another PostgreSQL, for the agent and the chats.
+The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SUPPORT_DESK_PASSWORD` change them, and `SUPPORT_DESK_CUSTOMER` takes the email address of another customer. `STORAGE_SECRET` keeps a login over a restart of the page. `SUPPORT_DESK_DB` takes the address of another PostgreSQL, for `load.py`, the agent and the chats. `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` name another desflow server and its login, for `load.py`.
 
 ---
 
@@ -911,12 +963,12 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
 
     ```yaml title="examples/support_desk/shop.yaml"
     # Nine and a half days of a shop, which desflow writes to PostgreSQL: its orders, and the steps of
-    # each order. One packer has more to do than there is time for, so orders wait.
+    # each order. One packer has more to do than there is time for, so orders wait. load.py runs it,
+    # and gives it the day on which it starts.
     simulation:
       sim_id: Shop
       factor: 0  # as fast as the computer allows
       random_seed: 7
-      logical_start_time: 2026-12-01T08:00:00
 
     resources:
       packers: {current_cap: 1, max_cap: 5}
@@ -1012,6 +1064,7 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
     """
 
     import os
+    import re
     from collections.abc import Iterator
     from contextlib import contextmanager
     from datetime import datetime
@@ -1109,18 +1162,39 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
             ) from error
 
 
+    def _lock(db: Any) -> None:
+        """Let one program at a time make the tables, until its work is written."""
+        db.execute("SELECT pg_advisory_xact_lock(1001)")
+
+
     def _make_tables() -> None:
         with _opened() as db:
-            # The agent and the page can start at the same moment, and one of them waits
-            db.execute("SELECT pg_advisory_xact_lock(1001)")
+            # The agent and the page can start at the same moment, and one waits here
+            _lock(db)
             query = "SELECT to_regclass('support_desk.orders') AS orders"
             if _one(db, query)["orders"] is None:
-                raise SystemExit(
-                    "There are no orders yet. Upload and run shop.yaml with desflow first."
-                )
-            for table in _TABLES.split(";\n"):
-                if table.strip():
-                    db.execute(table)
+                raise SystemExit("There are no orders yet. Load them first: python load.py")
+            db.execute(_TABLES)
+
+
+    def forget_changes() -> None:
+        """
+        Empty the tables of the Support Desk, such as the refunds.
+
+        Raises:
+            SystemExit: PostgreSQL does not answer.
+        """
+        try:
+            with _opened() as db:
+                _lock(db)
+                db.execute("CREATE SCHEMA IF NOT EXISTS support_desk")
+                db.execute(_TABLES)
+                for name in re.findall(r"EXISTS (\S+)", _TABLES):
+                    db.execute(f"DELETE FROM {name}")
+        except psycopg.OperationalError as error:
+            raise SystemExit(
+                f"PostgreSQL does not answer. Start it: odctl up desflow-lite\n{error}"
+            ) from error
 
 
     def _read(row: dict[str, Any]) -> dict[str, Any]:
@@ -1544,6 +1618,113 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
             )
     ```
 
+??? example "load.py"
+
+    ```python title="examples/support_desk/load.py"
+    """Loads the orders of the shop, as if today were the last day of the simulation.
+
+    It takes back what the Support Desk has changed, so a second start gives the first orders again.
+    desflow and PostgreSQL have to run: python load.py
+    """
+
+    import os
+    import time
+    from datetime import datetime, timedelta
+    from pathlib import Path
+    from typing import Any
+
+    import httpx
+
+    import database
+
+    # The desflow server that `odctl up desflow-lite` starts
+    URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090").rstrip("/")
+    LOGIN = (
+        os.environ.get("DESFLOW_USER", "user"),
+        os.environ.get("DESFLOW_PASSWORD", "password"),
+    )
+    MODEL = Path(__file__).with_name("shop.yaml")
+    NAME = "support-desk"
+    """The name of the simulation on the server."""
+    LONGEST = 60
+    """The seconds after which the server has failed. The run takes about two."""
+
+    _ACTIVE = {"queued", "starting", "running", "stopping"}
+
+
+    def start_of(now: datetime) -> datetime:
+        """
+        Choose the start of the simulation, whose last orders come nine days later.
+
+        Args:
+            now (datetime): The present.
+
+        Returns:
+            datetime: 08:00 on the ninth day before today.
+        """
+        return now.replace(hour=8, minute=0, second=0, microsecond=0) - timedelta(days=9)
+
+
+    def _ask(api: httpx.Client, method: str, path: str, **body: Any) -> Any:
+        answer = api.request(method, path, **body)
+        if answer.is_error:
+            raise SystemExit(f"The desflow server refuses {method} {path}: {answer.text}")
+        return answer.json()
+
+
+    def _wait(api: httpx.Client, path: str, field: str, going_on: set[str]) -> Any:
+        """Ask again until the field has another value than those of work that goes on."""
+        end = time.monotonic() + LONGEST
+        while (found := _ask(api, "GET", path))[field] in going_on:
+            if time.monotonic() > end:
+                raise SystemExit(
+                    f"The desflow server did not end within {LONGEST} seconds."
+                )
+            time.sleep(0.2)
+        return found
+
+
+    def load(now: datetime) -> None:
+        """
+        Upload the model to the desflow server, run it, and wait until the orders are written.
+
+        Args:
+            now (datetime): The present.
+
+        Raises:
+            SystemExit: PostgreSQL or the server does not answer, or the run failed.
+        """
+        database.forget_changes()
+        with httpx.Client(base_url=f"{URL}/api/v1", auth=LOGIN, timeout=30) as api:
+            files = [("files", (MODEL.name, MODEL.read_bytes()))]
+            _ask(api, "PUT", f"/sims/{NAME}", files=files)
+            sim = _wait(api, f"/sims/{NAME}", "parse_status", {"pending"})
+            if sim["parse_status"] != "ok":
+                raise SystemExit(f"The server cannot read {MODEL.name}: {sim}")
+            order = {"simulation": NAME, "logical_start_time": start_of(now).isoformat()}
+            run = _ask(api, "POST", "/runs", json=order)
+            path = f"/runs/{run['run_id']}"
+            try:
+                run = _wait(api, path, "status", _ACTIVE)
+            except SystemExit:
+                # It would write its rows between those of the next run
+                api.post(f"{path}/stop")
+                raise
+            if run["status"] != "finished":
+                raise SystemExit(f"The run {run['status']}: {run['error']}")
+
+
+    if __name__ == "__main__":
+        try:
+            load(datetime.now())
+        except httpx.HTTPError as error:
+            raise SystemExit(
+                f"The desflow server does not answer at {URL}. "
+                f"Start it: odctl up desflow-lite\n{error}"
+            ) from error
+        print("The orders are loaded.")
+    ```
+
 ??? example "agent.py"
 
     ```python title="examples/support_desk/agent.py"
@@ -1553,6 +1734,7 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
     """
 
     import json
+    import os
     import re
     from collections.abc import AsyncIterator, Sequence
     from typing import Any
@@ -1869,7 +2051,8 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
 
     if __name__ == "__main__":
         database.prepare()
-        uvicorn.run(app, host="127.0.0.1", port=8000)
+        port = int(os.environ.get("AGENT_PORT", "8000"))
+        uvicorn.run(app, host="127.0.0.1", port=port)
     ```
 
 ??? example "model.py"
@@ -2383,7 +2566,7 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
     from cards import cards
     from refund_form import a2ui
 
-    AGENT = "http://127.0.0.1:8000"
+    AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000")
     USER = os.environ.get("SUPPORT_DESK_USER", "user")
     # The customer behind each login. A shop reads this from its database
     CUSTOMERS = {USER: os.environ.get("SUPPORT_DESK_CUSTOMER", "ana@example.com")}
@@ -2552,6 +2735,8 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
 
     SHOP = "Main Street Shop"
     PASSWORD = os.environ.get("SUPPORT_DESK_PASSWORD", "password")
+    # The gallery of ag-ui-kit has a login for all its applications
+    IN_GALLERY = bool(os.environ.get("AG_UI_KIT_GALLERY"))
     # Quasar has a `bg-white` of its own, which would stay white in the dark mode
     _CARD = "rounded-xl border border-slate-200 bg-[white] dark:bg-zinc-900 dark:border-zinc-700"
     _QUIET = "text-slate-500 dark:text-zinc-400"
@@ -2606,10 +2791,15 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
             button.classes("w-full h-12 rounded-lg text-base")
 
 
+    def who_is_here() -> str | None:
+        """Return the name of the login. The gallery has asked for one, so nobody is asked again."""
+        return USER if IN_GALLERY else app.storage.user.get("name")
+
+
     @ui.page("/")
     def page() -> RedirectResponse | None:
         """Show a customer their orders, and open the support chat from the corner."""
-        user = app.storage.user.get("name")
+        user = who_is_here()
         if user not in CUSTOMERS:
             return RedirectResponse("/login")
 
@@ -2627,9 +2817,10 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
             ui.space()
             credit = ui.label().classes("text-sm font-medium")
             web.draw_mode_button()
-            button = ui.button("Log out", on_click=leave, color=None)
-            button.props("flat dense no-caps")
-            button.classes("text-blue-600 dark:text-blue-400")
+            if not IN_GALLERY:
+                button = ui.button("Log out", on_click=leave, color=None)
+                button.props("flat dense no-caps")
+                button.classes("text-blue-600 dark:text-blue-400")
 
         # Beside the open chat on a wide screen, and in the middle of a wider one
         with ui.column().classes("w-full max-w-xl min-[1400px]:mx-auto p-6 gap-4"):
@@ -2642,7 +2833,7 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
         async def refresh() -> None:
             """Show the orders, and then what the support has changed."""
             nonlocal shown
-            if app.storage.user.get("name") != user:
+            if who_is_here() != user:
                 # The customer has logged out in another tab
                 ui.navigate.to("/login")
                 return
@@ -2710,7 +2901,7 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
         database.prepare()
         ui.run(
             host="127.0.0.1",
-            port=8080,
+            port=int(os.environ.get("WEB_PORT", "8080")),
             title=SHOP,
             favicon=web.favicon(),
             reload=False,
@@ -2720,16 +2911,47 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
         )
     ```
 
+??? example "app.yaml"
+
+    ```yaml title="examples/support_desk/app.yaml"
+    title: Support Desk
+    description: The support chat of an online shop, beside the orders of a customer
+    icon: icon.svg
+    model: ollama:qwen3.5:4b
+    agent: agent.py
+    web: web.py
+    data: load.py
+    variables:
+      - SUPPORT_DESK_DB
+      - SUPPORT_DESK_USER
+      - SUPPORT_DESK_CUSTOMER
+      - DESFLOW_URL
+      - DESFLOW_USER
+      - DESFLOW_PASSWORD
+    ```
+
+??? example "icon.svg"
+
+    ```xml title="examples/support_desk/icon.svg"
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="14" fill="#2563eb"/>
+      <path d="M18 14h28a6 6 0 0 1 6 6v17a6 6 0 0 1-6 6H31L20 53V43h-2a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#fff"/>
+      <circle cx="22" cy="28.5" r="3" fill="#2563eb"/>
+      <circle cx="32" cy="28.5" r="3" fill="#2563eb"/>
+      <circle cx="42" cy="28.5" r="3" fill="#2563eb"/>
+    </svg>
+    ```
+
 ??? example "requirements.txt"
 
     ```text title="examples/support_desk/requirements.txt"
-    ag-ui-kit[web,terminal]>=0.5.0
+    ag-ui-kit[web,terminal]>=0.6.0
     # With the clients of the cloud models
     pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0
     uvicorn>=0.38.0
     psycopg[binary]>=3.2
-    # Uploads and runs the simulation that fills the database
-    desflow>=1.12.0,<2
+    # Loads the orders through the desflow server
+    httpx>=0.27
     # Starts the desflow server and PostgreSQL
     odctl>=1.16.0,<2
     ```

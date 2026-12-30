@@ -37,7 +37,7 @@ Warehouse Operations is the page of a manager who plans the staff of a warehouse
 
 ## Runnable Example
 
-The files are in [`examples/warehouse_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/warehouse_operations). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `desflow remote` uploads the model of the warehouse to that server once:
+The files are in [`examples/warehouse_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/warehouse_operations). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the warehouse to that server, and removes the days that were simulated before:
 
 === "uv"
 
@@ -53,11 +53,10 @@ The files are in [`examples/warehouse_operations`](https://github.com/jaehyeon-k
     uv pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
     # 4. Upload the warehouse to the server
-    desflow remote sim push warehouse.yaml --name warehouse
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -78,11 +77,10 @@ The files are in [`examples/warehouse_operations`](https://github.com/jaehyeon-k
     pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
     # 4. Upload the warehouse to the server
-    desflow remote sim push warehouse.yaml --name warehouse
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -274,8 +272,10 @@ async def run_day(
         ServerError: The server or PostgreSQL does not answer, or the run failed
             or took too long.
     """
+    opening = datetime.combine(datetime.now(), time(database.OPENS_AT))
     order = {
         "simulation": NAME,
+        "logical_start_time": opening.isoformat(),
         "params": {
             "Warehouse.resources.packers.current_cap": packers,
             "Warehouse.variables.orders_per_hour": orders_per_hour,
@@ -1121,7 +1121,6 @@ class Views:
       sim_id: Warehouse
       factor: 0  # as fast as the computer allows
       random_seed: 7
-      logical_start_time: 2026-12-14T08:00:00
 
     variables: {orders_per_hour: 30}  # the mean of the day
 
@@ -1207,6 +1206,8 @@ class Views:
     import os
     from collections.abc import Awaitable, Callable
     from contextlib import suppress
+    from datetime import datetime, time
+    from pathlib import Path
     from typing import Any, Literal
 
     import anyio
@@ -1217,11 +1218,12 @@ class Views:
     import database
 
     # The desflow server that `odctl up desflow-lite` starts
-    URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090")
+    URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090").rstrip("/")
     LOGIN = (
         os.environ.get("DESFLOW_USER", "user"),
         os.environ.get("DESFLOW_PASSWORD", "password"),
     )
+    MODEL = Path(__file__).with_name("warehouse.yaml")
     NAME = "warehouse"
     """The name of the simulation on the server."""
     PACKERS = 2
@@ -1323,8 +1325,7 @@ class Views:
             raise ServerError("The desflow server refuses the login.")
         if answer.status_code == 404:
             raise ServerError(
-                "The desflow server has no such simulation. Upload it: "
-                f"desflow remote sim push warehouse.yaml --name {NAME}"
+                "The desflow server has no such simulation. Upload it: python load.py"
             )
         if answer.is_error:
             print(f"The desflow server refuses {method} {path}: {answer.text}")
@@ -1389,8 +1390,10 @@ class Views:
             ServerError: The server or PostgreSQL does not answer, or the run failed
                 or took too long.
         """
+        opening = datetime.combine(datetime.now(), time(database.OPENS_AT))
         order = {
             "simulation": NAME,
+            "logical_start_time": opening.isoformat(),
             "params": {
                 "Warehouse.resources.packers.current_cap": packers,
                 "Warehouse.variables.orders_per_hour": orders_per_hour,
@@ -1447,6 +1450,29 @@ class Views:
             parts=database.parts(run_id),
             sizes=database.sizes(run_id),
         )
+
+
+    async def upload() -> None:
+        """
+        Give the model to the server, in place of an earlier one.
+
+        Raises:
+            ServerError: The server does not answer, or it cannot read the model.
+        """
+        path = f"/sims/{NAME}"
+        files = [("files", (MODEL.name, MODEL.read_bytes()))]
+        try:
+            async with _server() as api, asyncio.timeout(LONGEST_RUN):
+                await _ask(api, "PUT", path, files=files)
+                while (sim := await _ask(api, "GET", path))["parse_status"] == "pending":
+                    await asyncio.sleep(0.2)
+        except TimeoutError as error:
+            raise ServerError(
+                f"The desflow server did not read {MODEL.name} within {LONGEST_RUN} seconds."
+            ) from error
+        if sim["parse_status"] != "ok":
+            print(f"The desflow server cannot read {MODEL.name}: {sim}")
+            raise ServerError(f"The desflow server cannot read {MODEL.name}.")
 
 
     async def read_model() -> Model:
@@ -1583,6 +1609,21 @@ class Views:
             ) from error
 
 
+    def forget_days() -> None:
+        """
+        Remove every simulated day.
+
+        Raises:
+            SystemExit: PostgreSQL does not answer.
+        """
+        prepare()
+        with _opened() as db:
+            query = "SELECT to_regclass('warehouse.steps') AS steps"
+            row = db.execute(query).fetchone()
+            if row and row["steps"]:
+                db.execute("DELETE FROM warehouse.steps")
+
+
     def clock(seconds: float) -> str:
         """
         Name a time of the simulated day, which can end after midnight.
@@ -1701,10 +1742,11 @@ class Views:
     """Warehouse Operations: a coordinator that delegates to a simulation agent.
 
     It needs the desflow server and PostgreSQL: odctl up desflow-lite
-    Upload the simulation once: desflow remote sim push warehouse.yaml --name warehouse
+    Upload the simulation once: python load.py
     Run it with: python agent.py
     """
 
+    import os
     import re
     from collections.abc import AsyncIterator
     from dataclasses import dataclass, field
@@ -2348,7 +2390,8 @@ class Views:
 
     if __name__ == "__main__":
         database.prepare()
-        uvicorn.run(app, host="127.0.0.1", port=8000)
+        port = int(os.environ.get("AGENT_PORT", "8000"))
+        uvicorn.run(app, host="127.0.0.1", port=port)
     ```
 
 ??? example "model.py"
@@ -2380,6 +2423,7 @@ class Views:
     ```python title="examples/warehouse_operations/cards.py"
     """The cards of Warehouse Operations, which the web page and the terminal both use."""
 
+    import os
     from collections.abc import Mapping
     from typing import Any, Literal
 
@@ -2431,6 +2475,9 @@ class Views:
     )
     from simulation import BUSY, ORDERS, OVERLOADED, PACKERS, URL, load_of, packers_of
 
+    AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000").rstrip("/")
+    # The browser of the gallery may not reach the desflow server at its address
+    IN_GALLERY = bool(os.environ.get("AG_UI_KIT_GALLERY"))
     cards = ComponentRegistry()
     labels = Labels(
         tools={
@@ -2785,12 +2832,15 @@ class Views:
             "Orders an hour": day["orders_per_hour"],
             "Run": day["run_id"],
         }
+        about = Fields.from_mapping(settings)
+        if IN_GALLERY:
+            return [about]
         link = Link(
             title="Open the run on the desflow server",
             url=f"{URL}/runs/{day['run_id']}",
             text="Its charts, its log and its records",
         )
-        return [Fields.from_mapping(settings), Links(items=[link])]
+        return [about, Links(items=[link])]
 
 
     def busy_hours(found: dict[str, Any]) -> Card | None:
@@ -2988,6 +3038,7 @@ class Views:
     """
 
     import copy
+    import os
     from collections.abc import Awaitable, Callable
     from typing import Any
 
@@ -2996,9 +3047,8 @@ class Views:
     import database
     import simulation
     from ag_ui_kit import Alert, Card, ChatBusyError, ChatSession, Header, web
-    from cards import VIEWS, actions, cards, form, ideas, labels, message_of
+    from cards import AGENT, VIEWS, actions, cards, form, ideas, labels, message_of
 
-    AGENT = "http://127.0.0.1:8000"
     _QUIET = "text-slate-500 dark:text-zinc-400"
 
 
@@ -3172,7 +3222,7 @@ class Views:
         database.prepare()
         ui.run(
             host="127.0.0.1",
-            port=8080,
+            port=int(os.environ.get("WEB_PORT", "8080")),
             title="Warehouse Operations",
             favicon=web.favicon(),
             reload=False,
@@ -3180,18 +3230,78 @@ class Views:
         )
     ```
 
+??? example "app.yaml"
+
+    ```yaml title="examples/warehouse_operations/app.yaml"
+    title: Warehouse Operations
+    description: Simulated days that show how many people a warehouse needs
+    icon: icon.svg
+    model: ollama:qwen3.5:4b
+    agent: agent.py
+    web: web.py
+    data: load.py
+    variables:
+      - WAREHOUSE_DB
+      - DESFLOW_URL
+      - DESFLOW_USER
+      - DESFLOW_PASSWORD
+    ```
+
+??? example "icon.svg"
+
+    ```xml title="examples/warehouse_operations/icon.svg"
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="14" fill="#2563eb"/>
+      <path d="M32 11 54 24v28H10V24z" fill="#fff"/>
+      <path d="M18 29h28v23H18z" fill="#2563eb"/>
+      <path d="M27 32h10v8H27zM21 43h10v9H21zM33 43h10v9H33z" fill="#fff"/>
+    </svg>
+    ```
+
+??? example "load.py"
+
+    ```python title="examples/warehouse_operations/load.py"
+    """Uploads the model of the warehouse, and removes the days that were simulated before.
+
+    desflow and PostgreSQL have to run: python load.py
+    """
+
+    import asyncio
+
+    import database
+    import simulation
+
+
+    def main() -> None:
+        """
+        Prepare the services for the first question.
+
+        Raises:
+            SystemExit: PostgreSQL or the desflow server does not answer, or the server cannot
+                read the model.
+        """
+        database.forget_days()
+        try:
+            asyncio.run(simulation.upload())
+        except simulation.ServerError as error:
+            raise SystemExit(str(error)) from error
+        print("The warehouse is ready.")
+
+
+    if __name__ == "__main__":
+        main()
+    ```
+
 ??? example "requirements.txt"
 
     ```text title="examples/warehouse_operations/requirements.txt"
-    ag-ui-kit[web,terminal]>=0.5.0
+    ag-ui-kit[web,terminal]>=0.6.0
     # With the clients of the cloud models
     pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0
     uvicorn>=0.38.0
-    # Starts the runs on the desflow server
+    # Uploads the simulation to the desflow server, and starts its runs
     httpx>=0.27
     psycopg[binary]>=3.2
-    # Uploads the simulation
-    desflow>=1.12.0,<2
     # Starts the desflow server and PostgreSQL
     odctl>=1.16.0,<2
     ```
@@ -3205,14 +3315,14 @@ class Views:
     """
 
     from ag_ui_kit import terminal
-    from cards import actions, cards, labels, show_answers
+    from cards import AGENT, actions, cards, labels, show_answers
 
     # The web page shows the days beside the chat, and the terminal inside it
     show_answers()
 
     if __name__ == "__main__":
         terminal.run(
-            "http://127.0.0.1:8000",
+            AGENT,
             title="Warehouse Operations",
             cards=cards,
             actions=actions,

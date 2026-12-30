@@ -4,21 +4,22 @@ The SQL of the example keeps to what both understand. The orders come from the r
 desflow that fills the real database.
 """
 
-import json
-import os
 import sqlite3
-import subprocess
-import sys
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
-from functools import cache
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from docs_helpers import REPO
+from docs_helpers import REPO, example_app
+from example_data import records
 
 SHOP = REPO / "examples" / "support_desk" / "shop.yaml"
+NOW = datetime(2026, 12, 10, 12)
+"""The moment at which the orders of a test are loaded."""
 _TABLES = """
+DROP TABLE IF EXISTS support_desk.orders;
+DROP TABLE IF EXISTS support_desk.steps;
 CREATE TABLE support_desk.orders (event_id TEXT PRIMARY KEY, sim_ts REAL,
     timestamp TEXT, customer TEXT, email TEXT, item TEXT, cents INTEGER);
 CREATE TABLE support_desk.steps (event_id TEXT, status TEXT, sim_ts REAL,
@@ -49,8 +50,15 @@ class Connection:
         Returns:
             sqlite3.Cursor: The rows, each as a dictionary.
         """
-        if query.startswith(("SELECT pg_advisory", "SELECT to_regclass")):
+        if query.startswith(
+            ("SELECT pg_advisory", "SELECT to_regclass", "CREATE SCHEMA")
+        ):
             query = "SELECT 1 AS orders"
+        # SQLite takes one statement at a time
+        first, _, rest = query.partition(";\n")
+        if rest.strip():
+            self.execute(first)
+            return self.execute(rest)
         query = query.replace(" FOR UPDATE", "").replace("%s", "?")
         return self.connection.execute(query, values)
 
@@ -60,26 +68,13 @@ def _by_name(cursor: sqlite3.Cursor, row: tuple[Any, ...]) -> dict[str, Any]:
     return dict(zip(names, row, strict=True))
 
 
-@cache
-def _records() -> list[dict[str, Any]]:
-    """Run the shop of the example, and keep what desflow would send to PostgreSQL."""
-    command = Path(sys.executable).with_name("desflow")
-    done = subprocess.run(
-        [str(command), "run", str(SHOP), "--stdout", "--log-level", "error"],
-        env=os.environ | {"POSTGRES_DSN": "postgresql://unused"},
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-    )
-    return [json.loads(line) for line in done.stdout.splitlines() if line[:1] == "{"]
-
-
-def filled(file: Path) -> Any:
+def filled(file: Path, now: datetime = NOW) -> Any:
     """
     Make a database with the orders and the steps of the shop.
 
     Args:
         file (Path): The new file.
+        now (datetime): The moment at which `load.py` of the example runs.
 
     Returns:
         Any: What takes the place of `_opened` in `database.py` of the example.
@@ -95,10 +90,21 @@ def filled(file: Path) -> Any:
             with connection:
                 yield Connection(connection)
 
+    write(opened, example_app("support_desk").load.start_of(now))
+    return opened
+
+
+def write(opened: Any, start: datetime) -> None:
+    """
+    Write the rows of a run, in place of those of an earlier one.
+
+    Args:
+        opened (Any): Opens the database.
+        start (datetime): The moment at which the simulation begins.
+    """
     with opened() as db:
-        for table in _TABLES.split(";\n"):
-            db.execute(table)
-        for record in _records():
+        db.execute(_TABLES)
+        for record in records(SHOP, start):
             row = [record.get("key"), record["sim_ts"], record["timestamp"]]
             value = record["value"]
             if record.get("task") == "place":
@@ -113,4 +119,3 @@ def filled(file: Path) -> Any:
                     "(event_id, sim_ts, timestamp, status) VALUES (%s, %s, %s, %s)",
                     [*row, value["status"]],
                 )
-    return opened

@@ -5,6 +5,7 @@ import base64
 import io
 import json
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -481,9 +482,9 @@ def _mode_buttons(user):
     return sum("agk-mode-button" in element.classes for element in elements)
 
 
-@pytest.fixture
-async def page(monkeypatch):
-    """The page of the shop, before the login."""
+@asynccontextmanager
+async def _shop(monkeypatch):
+    """Open the page of the shop."""
     folder = Path(desk.__file__).parent
     async with user_simulation() as user:
         with app_folder(folder):
@@ -491,8 +492,15 @@ async def page(monkeypatch):
                 monkeypatch.setitem(sys.modules, name, getattr(APP, name))
             load("support_desk_web", folder / "web.py")
             await user.open("/")
-            await user.should_see("See your orders and talk to us")
             yield user
+
+
+@pytest.fixture
+async def page(monkeypatch):
+    """The page of the shop, before the login."""
+    async with _shop(monkeypatch) as user:
+        await user.should_see("See your orders and talk to us")
+        yield user
 
 
 def _log_in(user, password="password"):
@@ -507,7 +515,18 @@ async def test_the_page_asks_for_a_login_and_shows_the_orders(page):
     await page.should_see("Your orders")
     await page.should_see("Order 1021, Wed 9 Dec")
     await page.should_see("Late")
+    await page.should_see("Log out")
     assert _mode_buttons(page) == 1
+
+
+async def test_the_gallery_has_asked_for_the_login_already(monkeypatch):
+    monkeypatch.setenv("AG_UI_KIT_GALLERY", "true")
+    async with _shop(monkeypatch) as page:
+        await page.should_see("Order 1021, Wed 9 Dec", retries=20)
+        await page.should_not_see("Log out")
+        # The page reads the orders again each second, and does not leave for the login
+        database.cancel(ANA, 1021)
+        await page.should_see("Cancelled", retries=20)
 
 
 async def test_a_wrong_password_opens_no_page(page):

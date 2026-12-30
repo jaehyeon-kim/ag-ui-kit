@@ -12,10 +12,12 @@ from typing import Annotated
 import typer
 
 from ag_ui_kit.cli import (
+    apps,
     ask,
     check,
     examples,
     export,
+    gallery,
     mcp,
     run,
     serve,
@@ -85,5 +87,17 @@ def _use_utf8() -> None:
             stream.reconfigure(encoding=encoding, errors=errors)
 
 
-for _module in (run, serve, ask, export, widgets, validate, check, examples, mcp):
+for _module in (
+    run,
+    serve,
+    ask,
+    export,
+    gallery,
+    apps,
+    widgets,
+    validate,
+    check,
+    examples,
+    mcp,
+):
     _module.register(app)

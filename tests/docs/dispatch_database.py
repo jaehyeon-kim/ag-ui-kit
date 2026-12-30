@@ -4,21 +4,21 @@ The SQL of the example keeps to what both understand. The routes come from the r
 desflow that fills the real database.
 """
 
-import json
-import os
 import sqlite3
-import subprocess
-import sys
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 import yaml
-from docs_helpers import REPO
+from docs_helpers import REPO, example_app
+from example_data import records
 
 MODEL = REPO / "examples" / "delivery_dispatch" / "dispatch.yaml"
+NOW = datetime(2026, 12, 3, 12)
+"""The moment at which the routes of a test are loaded, on a Thursday."""
 _KEYS = {"event_id": "key", "sim_ts": "sim_ts", "timestamp": "timestamp"}
 _TASKS = {
     "plan": "stops",
@@ -72,26 +72,13 @@ def _tables() -> dict[str, dict[str, str]]:
     }
 
 
-@cache
-def _records() -> list[dict[str, Any]]:
-    """Run the day of the example, and keep what desflow would send to PostgreSQL."""
-    command = Path(sys.executable).with_name("desflow")
-    done = subprocess.run(
-        [str(command), "run", str(MODEL), "--stdout", "--log-level", "error"],
-        env=os.environ | {"POSTGRES_DSN": "postgresql://unused"},
-        capture_output=True,
-        encoding="utf-8",
-        check=True,
-    )
-    return [json.loads(line) for line in done.stdout.splitlines() if line[:1] == "{"]
-
-
-def filled(file: Path) -> Any:
+def filled(file: Path, now: datetime = NOW) -> Any:
     """
     Make a database with the stops and the deliveries of the simulated days.
 
     Args:
         file (Path): The new file.
+        now (datetime): The moment at which `load.py` of the example runs.
 
     Returns:
         Any: What takes the place of `_opened` in `database.py` of the example.
@@ -106,10 +93,23 @@ def filled(file: Path) -> Any:
             with connection:
                 yield Connection(connection)
 
+    write(opened, example_app("delivery_dispatch").load.start_of(now))
+    return opened
+
+
+def write(opened: Any, start: datetime) -> None:
+    """
+    Write the rows of a run, in place of those of an earlier one.
+
+    Args:
+        opened (Any): Opens the database.
+        start (datetime): The moment at which the simulation begins.
+    """
     with opened() as db:
         for table, columns in _tables().items():
+            db.execute(f"DROP TABLE IF EXISTS dispatch.{table}")
             db.execute(f"CREATE TABLE dispatch.{table} ({', '.join(columns)})")
-        for record in _records():
+        for record in records(MODEL, start):
             table = _TASKS.get(record.get("task", ""), "")
             value = record.get("value")
             if not table or not isinstance(value, dict):
@@ -118,4 +118,3 @@ def filled(file: Path) -> Any:
             row = [known.get(name) for name in _tables()[table]]
             marks = ", ".join(["%s"] * len(row))
             db.execute(f"INSERT INTO dispatch.{table} VALUES ({marks})", row)
-    return opened

@@ -69,6 +69,21 @@ def prepare() -> None:
         ) from error
 
 
+def forget_days() -> None:
+    """
+    Remove every simulated day.
+
+    Raises:
+        SystemExit: PostgreSQL does not answer.
+    """
+    prepare()
+    with _opened() as db:
+        query = "SELECT to_regclass('warehouse.steps') AS steps"
+        row = db.execute(query).fetchone()
+        if row and row["steps"]:
+            db.execute("DELETE FROM warehouse.steps")
+
+
 # --8<-- [start:hours]
 def clock(seconds: float) -> str:
     """

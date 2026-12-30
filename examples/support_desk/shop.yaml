@@ -1,10 +1,10 @@
 # Nine and a half days of a shop, which desflow writes to PostgreSQL: its orders, and the steps of
-# each order. One packer has more to do than there is time for, so orders wait.
+# each order. One packer has more to do than there is time for, so orders wait. load.py runs it,
+# and gives it the day on which it starts.
 simulation:
   sim_id: Shop
   factor: 0  # as fast as the computer allows
   random_seed: 7
-  logical_start_time: 2026-12-01T08:00:00
 
 # --8<-- [start:model]
 resources:

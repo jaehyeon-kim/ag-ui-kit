@@ -1,0 +1,14 @@
+title: Support Desk
+description: The support chat of an online shop, beside the orders of a customer
+icon: icon.svg
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+data: load.py
+variables:
+  - SUPPORT_DESK_DB
+  - SUPPORT_DESK_USER
+  - SUPPORT_DESK_CUSTOMER
+  - DESFLOW_URL
+  - DESFLOW_USER
+  - DESFLOW_PASSWORD

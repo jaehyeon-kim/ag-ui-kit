@@ -42,7 +42,7 @@ Run the tests of the package in full once before you push or open a pull request
 - **Both channels.** A widget, an option of the chat and a kind of item work on the web and in the terminal. `web.run`, `web.chat`, `terminal.run` and `terminal.ChatApp` take the same options, and `tests/unit/test_web.py` compares them.
 - **Text is never code.** Text from an agent or a tool is set as text. In the browser it never becomes HTML, except Markdown, which NiceGUI sanitizes. In the terminal it is never markup and holds no control characters. A new place that shows text gets a test with hostile text.
 - **Protocol.** `ag-ui-protocol` is pinned. Raise it together with the streams of the same release.
-- **Extras.** `web`, `terminal` and `mcp` are optional, so import a toolkit only in its own folder or inside a command. `scripts/install_checks/` has a check for each extra.
+- **Extras.** `web`, `terminal`, `gallery` and `mcp` are optional, so import a toolkit only in its own folder or inside a command. `scripts/install_checks/` has a check for each extra.
 - **Python modules.** Settings that more than one module uses go in `config.py`, with the reason for the value. Models go in `models/`, and names used only inside a module start with `_`.
 - **Public API.** `tests/unit/public_api.txt` holds the signature of every public name. After a change on purpose, run `uv run --all-extras python scripts/public_api.py`, and describe a break in the Changelog.
 - **Short functions.** Ruff refuses a function with a complexity above 10 (`C901`). Split a new one. The older ones are marked with `noqa: C901`, and a mark goes when its function is split.
@@ -88,7 +88,7 @@ Work on a branch from `main` and open a pull request against `main`. `checks.yml
 
 The maintainer releases. These steps are written down so that each release is the same:
 
-1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Write the version into `docs/snippets/run-in-docker/compose.yaml` and `docs/server/docker.md`, and run `uv run python scripts/full_files.py`. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
+1. Set `version` in `pyproject.toml`, and add the release to `docs/about/changelog.md`. Write the version into the two files `compose.yaml` of `docs/snippets/run-in-docker` and `docs/snippets/gallery`, and into their pages `docs/server/docker.md` and `docs/server/gallery.md`, and run `uv run python scripts/full_files.py`. Run `uv lock`, then `uv run --all-extras python scripts/gen_skill.py`, which writes the version into the skill and into each plugin manifest.
 2. When the instructions of the skill changed, evaluate it once, as `scripts/skill/evals/README.md` describes. A run costs money.
 3. Run the three examples on both channels, each in an environment with its `requirements.txt` and the built wheel, with a real model and the services of `odctl up desflow-lite`.
 4. Merge the pull request when `checks-passed` is green. The merge deploys the docs, as the minor version with the name `latest`, so wait until `pipeline.yml` is green too.

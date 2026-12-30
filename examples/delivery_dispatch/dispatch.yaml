@@ -1,11 +1,11 @@
 # Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries since
 # Monday, and the routes of today, a Thursday, until late in the morning. The traffic gets slow, and
-# van 3 breaks down. All people and streets are invented.
+# van 3 breaks down. All people and streets are invented. load.py runs it, and gives it the
+# Monday on which it starts.
 simulation:
   sim_id: Dispatch
   factor: 0  # as fast as the computer allows
   random_seed: 7
-  logical_start_time: 2026-11-30T08:00:00
 
 # --8<-- [start:model]
 resources:

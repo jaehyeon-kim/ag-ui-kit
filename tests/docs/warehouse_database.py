@@ -13,6 +13,7 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,8 @@ class Connection:
         Returns:
             sqlite3.Cursor: The rows, each as a dictionary.
         """
+        if query.startswith("SELECT to_regclass"):
+            query = "SELECT 1 AS steps"
         return self.connection.execute(query.replace("%s", "?"), values)
 
 
@@ -119,6 +122,8 @@ class Warehouse:
         self.runs: dict[str, tuple[int, int]] = {}
         self.looks: dict[str, int] = {}
         self.is_uploaded = True
+        self.parse_status = "ok"
+        self.starts: list[datetime] = []
         self.fails = False
         self.is_stuck = False
         self.stopped: list[str] = []
@@ -161,6 +166,10 @@ class Warehouse:
         if path == "/runs":
             return self._start(json.loads(request.content))
         kind, name, *rest = path.strip("/").split("/")
+        if request.method == "PUT":
+            assert MODEL.read_bytes() in request.content
+            self.is_uploaded = True
+            return httpx.Response(201, json={"parse_status": "pending"})
         if kind == "sims" and not self.is_uploaded:
             return _missing(name)
         if kind == "sims" and rest[:1] == ["graph"]:
@@ -168,7 +177,8 @@ class Warehouse:
         if kind == "sims" and rest[:1] == ["files"]:
             return httpx.Response(200, text=MODEL.read_text(encoding="utf-8"))
         if kind == "sims":
-            return httpx.Response(200, json={"name": name, "entry_file": "main.yaml"})
+            found = {"entry_file": "main.yaml", "parse_status": self.parse_status}
+            return httpx.Response(200, json={"name": name} | found)
         if rest == ["stop"]:
             self.stopped.append(name)
             return httpx.Response(200, json={"run_id": name, "status": "cancelled"})
@@ -185,6 +195,7 @@ class Warehouse:
     def _start(self, order: dict[str, Any]) -> httpx.Response:
         if not self.is_uploaded:
             return _missing(order["simulation"])
+        self.starts.append(datetime.fromisoformat(order["logical_start_time"]))
         given = order["params"]
         assert set(given) == {_PACKERS, _ORDERS}
         run_id = f"run-{len(self.runs) + 1}"

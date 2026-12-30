@@ -15,6 +15,9 @@ Each command has a page with an example and all of its options:
 | [`ag-ui-kit serve`](serve.md){ #ag-ui-kit-serve .moved } | serves a chat as a web page | `web` |
 | [`ag-ui-kit ask`](ask.md){ #ag-ui-kit-ask .moved } | sends one question and prints the answer | none |
 | [`ag-ui-kit export`](export.md){ #ag-ui-kit-export .moved } | writes the conversations of a store as files | none |
+| **Gallery** | | |
+| [`ag-ui-kit gallery`](gallery.md){ #ag-ui-kit-gallery .moved } | serves a page that lists apps, and runs the ones that users open | `gallery` |
+| [`ag-ui-kit apps`](apps.md){ #ag-ui-kit-apps .moved } | [`check`](apps.md#ag-ui-kit-apps-check){ #ag-ui-kit-apps-check .moved } finds mistakes in an app, [`list`](apps.md#ag-ui-kit-apps-list){ #ag-ui-kit-apps-list .moved } shows the apps of a gallery, [`upload`](apps.md#ag-ui-kit-apps-upload){ #ag-ui-kit-apps-upload .moved } adds one, and [`delete`](apps.md#ag-ui-kit-apps-delete){ #ag-ui-kit-apps-delete .moved } removes one | `gallery` for `check` and for the upload of a folder |
 | **Build and Check** | | |
 | [`ag-ui-kit widgets`](widgets.md){ #ag-ui-kit-widgets .moved } | lists the widgets, or shows one with its fields | none |
 | [`ag-ui-kit validate`](validate.md){ #ag-ui-kit-validate .moved } | checks a card in a JSON file | none |

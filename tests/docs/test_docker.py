@@ -23,7 +23,7 @@ from ag_ui_kit.client.items import StateItem
 
 GUIDE = "\n".join(
     (REPO / "docs" / "server" / f"{page}.md").read_text(encoding="utf-8")
-    for page in ("docker", "login-and-https", "settings")
+    for page in ("docker", "gallery", "login-and-https", "settings")
 )
 IMAGE = (REPO / "docker" / "Dockerfile").read_text()
 FILES = REPO / "docs" / "snippets" / "run-in-docker"
@@ -34,9 +34,11 @@ script = load("script_of_shop", REPO / "tests" / "docs" / "scripts" / "shop_agen
 
 
 def _variables():
-    """The variables of `ag-ui-kit serve`, the password included."""
-    command = get_command(app).commands["serve"]
-    return {p.envvar for p in command.params if p.envvar} | {
+    """The variables of the two servers and of `ag-ui-kit apps`, the password included."""
+    commands = get_command(app).commands
+    found = [*commands["serve"].params, *commands["gallery"].params]
+    found += commands["apps"].commands["list"].params
+    return {p.envvar for p in found if p.envvar} | {
         "AG_UI_KIT_PASSWORD",
         "AG_UI_KIT_HEADERS",
     }
@@ -44,13 +46,15 @@ def _variables():
 
 def test_the_guide_lists_every_variable():
     rows = set(re.findall(r"^\| `(AG_UI_KIT_\w+)` \|", GUIDE, re.MULTILINE))
-    assert rows == _variables()
+    # The gallery sets this one for an app
+    assert rows - {"AG_UI_KIT_GALLERY"} == _variables()
 
 
 def test_every_option_has_a_variable():
+    commands = get_command(app).commands
     options = {
         name
-        for p in get_command(app).commands["serve"].params
+        for p in [*commands["serve"].params, *commands["gallery"].params]
         for name in p.opts
         if name.startswith("--") and not p.envvar
     }
@@ -59,7 +63,8 @@ def test_every_option_has_a_variable():
 
 def test_the_files_name_only_variables_that_exist():
     used = set(re.findall(r"AG_UI_KIT_\w+", IMAGE + GUIDE + str(COMPOSE)))
-    assert used <= _variables()
+    # The gallery sets this one for an app
+    assert used <= _variables() | {"AG_UI_KIT_GALLERY"}
 
 
 def test_only_the_compose_file_allows_no_login():

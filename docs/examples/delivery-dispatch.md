@@ -40,7 +40,7 @@ The voice message and the photos of a driver, then a chart that compares the dri
 
 ## Runnable Example
 
-The files are in [`examples/delivery_dispatch`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/delivery_dispatch). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `desflow remote` uploads the model of the vans to that server and runs it there:
+The files are in [`examples/delivery_dispatch`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/delivery_dispatch). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the vans to that server, runs it there, and waits until the routes are in PostgreSQL:
 
 === "uv"
 
@@ -56,12 +56,10 @@ The files are in [`examples/delivery_dispatch`](https://github.com/jaehyeon-kim/
     uv pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
-    # 4. Upload the vans to the server, and run their days
-    desflow remote sim push dispatch.yaml --name delivery-dispatch
-    desflow remote run start delivery-dispatch --wait
+    # 4. Load the routes
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -82,12 +80,10 @@ The files are in [`examples/delivery_dispatch`](https://github.com/jaehyeon-kim/
     pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
-    # 4. Upload the vans to the server, and run their days
-    desflow remote sim push dispatch.yaml --name delivery-dispatch
-    desflow remote run start delivery-dispatch --wait
+    # 4. Load the routes
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -133,13 +129,13 @@ Send "Which deliveries are late?". The table and the sums come from the database
   5 stuck on van 3, 4 late on van 4, 3 late on van 2.
 ```
 
-`DISPATCH_DB` names another PostgreSQL, such as `postgresql://user:password@127.0.0.1:5432/odctl`. `python database.py` takes back every change of the dispatcher. `odctl down --all` stops the services and removes their containers, with the data in them.
+`DISPATCH_DB` names another PostgreSQL, such as `postgresql://user:password@127.0.0.1:5432/odctl`. `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` name another desflow server and its login, for `load.py`. `odctl down --all` stops the services and removes their containers, with the data in them.
 
 ---
 
 ## Walkthrough
 
-Open `http://127.0.0.1:8080`. It is Thursday, 10:52. The traffic is slow, and van 3 has broken down with five open stops.
+Open `http://127.0.0.1:8080`. On the page it is Thursday, 10:52. The traffic is slow, and van 3 has broken down with five open stops.
 
 These steps repeat the first picture:
 
@@ -221,9 +217,28 @@ tasks:
     payload: null
 ```
 
-The model writes four tables in the schema `dispatch`: `stops`, `deliveries`, `breakdowns` and `past_deliveries`. The newest delivery is the present, so the example shows the same Thursday whenever it runs. All people and streets are invented.
+The model writes four tables in the schema `dispatch`: `stops`, `deliveries`, `breakdowns` and `past_deliveries`. All people and streets are invented.
 
-The dispatcher's changes go into a table of their own. A new run of the simulation leaves it as it is:
+The newest delivery is the present, so the clock of the page stands at 10:52 on a Thursday. The model names no date. `load.py` chooses the start, so this is the newest Thursday that has reached 10:52, which can be today. `python load.py` moves the routes to a newer one, and takes back every change:
+
+```python title="examples/delivery_dispatch/load.py:start_of"
+def start_of(now: datetime) -> datetime:
+    """
+    Choose the start of the simulation, a Monday whose Thursday is the day on the page.
+
+    Args:
+        now (datetime): The present.
+
+    Returns:
+        datetime: 08:00 on the Monday before the newest Thursday.
+    """
+    # The routes stand still at 10:52, and that is never in the future
+    day = now.date() - timedelta(days=now.time() < clock_time(10, 52))
+    thursday = day - timedelta(days=(day.weekday() - 3) % 7)
+    return datetime.combine(thursday - timedelta(days=3), clock_time(8))
+```
+
+The dispatcher's changes go into a table of their own, which `load.py` and `python database.py` empty:
 
 ```python title="examples/delivery_dispatch/database.py:prepare"
 _CHANGES = """
@@ -443,7 +458,7 @@ def _written(messages: Sequence[ModelMessage]) -> list[str]:
     ]
 ```
 
-The endpoint also serves the photos, the voice message and the film, because a card shows them by their address. `once` ends an answer at a mark that Ollama sometimes leaves in it, because the model then writes the same answer a second time. It also cuts a tool call that the model writes as text, and `call_the_tool` makes the model try again. `MOST_REQUESTS` stops a model that calls tools without an end, and `plainly` keeps the text of an error out of the chat:
+The endpoint also serves the photos, the voice message and the film, which the [cards](#cards) in the terminal take from it. `once` ends an answer at a mark that Ollama sometimes leaves in it, because the model then writes the same answer a second time. It also cuts a tool call that the model writes as text, and `call_the_tool` makes the model try again. `MOST_REQUESTS` stops a model that calls tools without an end, and `plainly` keeps the text of an error out of the chat:
 
 ```python title="examples/delivery_dispatch/agent.py:endpoint"
 MEDIA = Path(__file__).parent / "media"
@@ -505,14 +520,15 @@ async def run(request: Request) -> Response:
 app = Starlette(
     routes=[
         Route("/", run, methods=["POST"]),
-        # The photos, the voice messages and the films that the cards show
+        # The photos, the voice messages and the films, for the terminal
         Mount("/media", StaticFiles(directory=MEDIA)),
     ]
 )
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 ```
 
 ---
@@ -639,14 +655,14 @@ def delivery(stop: Any) -> Card | None:
     if stop["note"]:
         parts.append(Section(title="Note for the driver", text=stop["note"]))
     if stop["message"]:
-        url = f"{AGENT}/media/{stop['message']}"
+        url = f"{_media()}/{stop['message']}"
         parts.append(Audio(url=url, title="Voice message of the driver"))
     if stop["words"]:
         parts.append(Text(text=f"“{stop['words']}”"))
     if stop["delivered"]:
         parts.append(Gallery(images=_photos(stop)))
     if stop["video"]:
-        url = f"{AGENT}/media/{stop['video']}"
+        url = f"{_media()}/{stop['video']}"
         parts.append(Video(url=url, title=f"How to unload at {stop['customer']}"))
     if not stop["delivered"]:
         value = f"{stop['customer']} needs another time."
@@ -671,16 +687,34 @@ def _photos(stop: dict[str, Any]) -> list[Picture]:
     file = place.lower().replace(" ", "-")
     return [
         Picture(
-            url=f"{AGENT}/media/{file}.png",
+            url=f"{_media()}/{file}.png",
             alt=f"The parcel at the {place.lower()}",
             caption=place,
         ),
         Picture(
-            url=f"{AGENT}/media/label.png",
+            url=f"{_media()}/label.png",
             alt="The label of the parcel, scanned",
             caption="Label",
         ),
     ]
+```
+
+A card names a file by its address, which has to work where the card is shown. The terminal takes the files from the agent. A browser may reach the page and not the agent, so the page serves the same files itself, and `use_media` gives its address to the cards:
+
+```python title="examples/delivery_dispatch/web.py:media"
+# A browser may reach this page and not the agent, so the page serves the files too
+app.add_static_files("/media", Path(__file__).parent / "media")
+
+
+def media_of_page() -> str:
+    """Write the address of the files as the browser of this page sees it."""
+    request = ui.context.client.request
+    # A proxy that gives the page a path names it in this header
+    path = request.headers.get("X-Forwarded-Prefix", "")
+    return f"{request.url.scheme}://{request.url.netloc}{path}/media"
+
+
+use_media(media_of_page)
 ```
 
 The map needs a server for its tiles, which the option `media` names. The example uses the one of OpenStreetMap, whose [rules](https://operations.osmfoundation.org/policies/tiles/) forbid heavy use. A page with many visitors names another server:
@@ -688,7 +722,7 @@ The map needs a server for its tiles, which the option `media` names. The exampl
 ```python title="examples/delivery_dispatch/chat.py:media"
 media = Media(
     # The agent serves the photos, which a terminal then draws too
-    picture_hosts=["127.0.0.1"],
+    picture_hosts=[urlsplit(AGENT).hostname or ""],
     map_tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     map_credit="© OpenStreetMap contributors",
     map_credit_url="https://www.openstreetmap.org/copyright",
@@ -1078,12 +1112,12 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     ```yaml title="examples/delivery_dispatch/dispatch.yaml"
     # Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries since
     # Monday, and the routes of today, a Thursday, until late in the morning. The traffic gets slow, and
-    # van 3 breaks down. All people and streets are invented.
+    # van 3 breaks down. All people and streets are invented. load.py runs it, and gives it the
+    # Monday on which it starts.
     simulation:
       sim_id: Dispatch
       factor: 0  # as fast as the computer allows
       random_seed: 7
-      logical_start_time: 2026-11-30T08:00:00
 
     resources:
       # Each van has one driver, who does one stop after the other
@@ -1349,6 +1383,117 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
               primary_key: number
     ```
 
+??? example "load.py"
+
+    ```python title="examples/delivery_dispatch/load.py"
+    """Loads the routes of the vans, as if today were a Thursday, or the days after it.
+
+    It takes back every change of the dispatcher, so a second start gives the first routes again.
+    desflow and PostgreSQL have to run: python load.py
+    """
+
+    import os
+    import time
+    from datetime import datetime, timedelta
+    from datetime import time as clock_time
+    from pathlib import Path
+    from typing import Any
+
+    import httpx
+
+    import database
+
+    # The desflow server that `odctl up desflow-lite` starts
+    URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090").rstrip("/")
+    LOGIN = (
+        os.environ.get("DESFLOW_USER", "user"),
+        os.environ.get("DESFLOW_PASSWORD", "password"),
+    )
+    MODEL = Path(__file__).with_name("dispatch.yaml")
+    NAME = "delivery-dispatch"
+    """The name of the simulation on the server."""
+    LONGEST = 60
+    """The seconds after which the server has failed. The run takes about two."""
+
+    _ACTIVE = {"queued", "starting", "running", "stopping"}
+
+
+    def start_of(now: datetime) -> datetime:
+        """
+        Choose the start of the simulation, a Monday whose Thursday is the day on the page.
+
+        Args:
+            now (datetime): The present.
+
+        Returns:
+            datetime: 08:00 on the Monday before the newest Thursday.
+        """
+        # The routes stand still at 10:52, and that is never in the future
+        day = now.date() - timedelta(days=now.time() < clock_time(10, 52))
+        thursday = day - timedelta(days=(day.weekday() - 3) % 7)
+        return datetime.combine(thursday - timedelta(days=3), clock_time(8))
+
+
+    def _ask(api: httpx.Client, method: str, path: str, **body: Any) -> Any:
+        answer = api.request(method, path, **body)
+        if answer.is_error:
+            raise SystemExit(f"The desflow server refuses {method} {path}: {answer.text}")
+        return answer.json()
+
+
+    def _wait(api: httpx.Client, path: str, field: str, going_on: set[str]) -> Any:
+        """Ask again until the field has another value than those of work that goes on."""
+        end = time.monotonic() + LONGEST
+        while (found := _ask(api, "GET", path))[field] in going_on:
+            if time.monotonic() > end:
+                raise SystemExit(
+                    f"The desflow server did not end within {LONGEST} seconds."
+                )
+            time.sleep(0.2)
+        return found
+
+
+    def load(now: datetime) -> None:
+        """
+        Upload the model to the desflow server, run it, and wait until the routes are written.
+
+        Args:
+            now (datetime): The present.
+
+        Raises:
+            SystemExit: PostgreSQL or the server does not answer, or the run failed.
+        """
+        database.forget_changes()
+        with httpx.Client(base_url=f"{URL}/api/v1", auth=LOGIN, timeout=30) as api:
+            files = [("files", (MODEL.name, MODEL.read_bytes()))]
+            _ask(api, "PUT", f"/sims/{NAME}", files=files)
+            sim = _wait(api, f"/sims/{NAME}", "parse_status", {"pending"})
+            if sim["parse_status"] != "ok":
+                raise SystemExit(f"The server cannot read {MODEL.name}: {sim}")
+            order = {"simulation": NAME, "logical_start_time": start_of(now).isoformat()}
+            run = _ask(api, "POST", "/runs", json=order)
+            path = f"/runs/{run['run_id']}"
+            try:
+                run = _wait(api, path, "status", _ACTIVE)
+            except SystemExit:
+                # It would write its rows between those of the next run
+                api.post(f"{path}/stop")
+                raise
+            if run["status"] != "finished":
+                raise SystemExit(f"The run {run['status']}: {run['error']}")
+
+
+    if __name__ == "__main__":
+        try:
+            load(datetime.now())
+        except httpx.HTTPError as error:
+            raise SystemExit(
+                f"The desflow server does not answer at {URL}. "
+                f"Start it: odctl up desflow-lite\n{error}"
+            ) from error
+        print("The routes are loaded.")
+    ```
+
 ??? example "database.py"
 
     ```python title="examples/delivery_dispatch/database.py"
@@ -1433,7 +1578,13 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 
 
     def forget_changes() -> None:
-        """Take back every change of the dispatcher."""
+        """
+        Take back every change of the dispatcher.
+
+        Raises:
+            SystemExit: PostgreSQL does not answer.
+        """
+        prepare()
         with _opened() as db:
             db.execute("DELETE FROM dispatch.changes")
 
@@ -1483,7 +1634,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
             if "dispatch.changes" in str(error):
                 text = "The table of the changes is missing. Start the agent again."
                 raise NoRoutes(text) from error
-            raise NoRoutes("There are no routes. Run the simulation first.") from error
+            raise NoRoutes("There are no routes. Load them: python load.py") from error
         return rows
 
 
@@ -1865,7 +2016,6 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 
 
     if __name__ == "__main__":
-        prepare()
         forget_changes()
         print("Every change is taken back.")
     ```
@@ -2030,6 +2180,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     Run it with: python agent.py
     """
 
+    import os
     import re
     from collections import Counter
     from collections.abc import AsyncIterator, Sequence
@@ -2397,14 +2548,15 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     app = Starlette(
         routes=[
             Route("/", run, methods=["POST"]),
-            # The photos, the voice messages and the films that the cards show
+            # The photos, the voice messages and the films, for the terminal
             Mount("/media", StaticFiles(directory=MEDIA)),
         ]
     )
 
     if __name__ == "__main__":
         database.prepare()
-        uvicorn.run(app, host="127.0.0.1", port=8000)
+        port = int(os.environ.get("AGENT_PORT", "8000"))
+        uvicorn.run(app, host="127.0.0.1", port=port)
     ```
 
 ??? example "model.py"
@@ -2436,6 +2588,8 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     ```python title="examples/delivery_dispatch/cards.py"
     """The cards of Delivery Dispatch, which the web page and the terminal both use."""
 
+    import os
+    from collections.abc import Callable
     from typing import Any
 
     import psycopg
@@ -2474,8 +2628,26 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     )
     from routes import name_of_day
 
-    AGENT = "http://127.0.0.1:8000"
+    AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000").rstrip("/")
     cards = ComponentRegistry()
+
+
+    def _media_of_agent() -> str:
+        return f"{AGENT}/media"
+
+
+    _media: Callable[[], str] = _media_of_agent
+
+
+    def use_media(address: Callable[[], str]) -> None:
+        """
+        Take the photos, the sounds and the films from another address than that of the agent.
+
+        Args:
+            address (Callable[[], str]): Returns the address for the chat that draws a card.
+        """
+        global _media
+        _media = address
 
 
     @cards.tool("late_deliveries")
@@ -2624,14 +2796,14 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         if stop["note"]:
             parts.append(Section(title="Note for the driver", text=stop["note"]))
         if stop["message"]:
-            url = f"{AGENT}/media/{stop['message']}"
+            url = f"{_media()}/{stop['message']}"
             parts.append(Audio(url=url, title="Voice message of the driver"))
         if stop["words"]:
             parts.append(Text(text=f"“{stop['words']}”"))
         if stop["delivered"]:
             parts.append(Gallery(images=_photos(stop)))
         if stop["video"]:
-            url = f"{AGENT}/media/{stop['video']}"
+            url = f"{_media()}/{stop['video']}"
             parts.append(Video(url=url, title=f"How to unload at {stop['customer']}"))
         if not stop["delivered"]:
             value = f"{stop['customer']} needs another time."
@@ -2656,12 +2828,12 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         file = place.lower().replace(" ", "-")
         return [
             Picture(
-                url=f"{AGENT}/media/{file}.png",
+                url=f"{_media()}/{file}.png",
                 alt=f"The parcel at the {place.lower()}",
                 caption=place,
             ),
             Picture(
-                url=f"{AGENT}/media/label.png",
+                url=f"{_media()}/label.png",
                 alt="The label of the parcel, scanned",
                 caption="Label",
             ),
@@ -2976,66 +3148,6 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         )
     ```
 
-??? example "chat.py"
-
-    ```python title="examples/delivery_dispatch/chat.py"
-    """What the web page and the terminal of Delivery Dispatch have in common."""
-
-    from typing import Any
-
-    from ag_ui_kit import ChatSession, Labels, Media
-    from cards import actions, cards
-
-    media = Media(
-        # The agent serves the photos, which a terminal then draws too
-        picture_hosts=["127.0.0.1"],
-        map_tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        map_credit="© OpenStreetMap contributors",
-        map_credit_url="https://www.openstreetmap.org/copyright",
-    )
-
-
-    def suggest(session: ChatSession) -> list[str]:
-        """
-        Offer the most frequent questions until the dispatcher has written.
-
-        Args:
-            session (ChatSession): The chat.
-
-        Returns:
-            list[str]: The messages to offer.
-        """
-        if session.messages:
-            return []
-        return ["Which deliveries are late?", "Where is van 3?", "Are we falling behind?"]
-
-
-    options: dict[str, Any] = {
-        "title": "Assistant",
-        "cards": cards,
-        "actions": actions,
-        "media": media,
-        "suggestions": suggest,
-        "labels": Labels(
-            welcome="What do you need?",
-            approve="Yes, please",
-            deny="No, leave it",
-            approved="You confirmed this",
-            tools={
-                "late_deliveries": "Look for late deliveries",
-                "show_van": "Look up the van",
-                "show_delivery": "Look up the delivery",
-                "find_vans": "Compare the routes",
-                "move_stops": "Move the stops",
-                "move_form": "Open the form",
-                "move_delivery": "Book the new time",
-                "compare_drivers": "Add up the week",
-                "show_delays": "Add up the delays",
-            },
-        ),
-    }
-    ```
-
 ??? example "web.py"
 
     ```python title="examples/delivery_dispatch/web.py"
@@ -3044,16 +3156,18 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     Start the agent first, then: python web.py
     """
 
+    import os
     from collections.abc import Callable
     from html import escape
+    from pathlib import Path
     from typing import Any
 
     import psycopg
-    from nicegui import run, ui
+    from nicegui import app, run, ui
 
     import database
     from ag_ui_kit import ChatBusyError, web
-    from cards import AGENT
+    from cards import AGENT, use_media
     from chat import media, options
     from routes import name_of_day
 
@@ -3089,6 +3203,21 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
             str: The colour.
         """
         return _VANS[(van - 1) % len(_VANS)]
+
+
+    # A browser may reach this page and not the agent, so the page serves the files too
+    app.add_static_files("/media", Path(__file__).parent / "media")
+
+
+    def media_of_page() -> str:
+        """Write the address of the files as the browser of this page sees it."""
+        request = ui.context.client.request
+        # A proxy that gives the page a path names it in this header
+        path = request.headers.get("X-Forwarded-Prefix", "")
+        return f"{request.url.scheme}://{request.url.netloc}{path}/media"
+
+
+    use_media(media_of_page)
 
 
     @ui.page("/")
@@ -3472,7 +3601,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         database.prepare()
         ui.run(
             host="127.0.0.1",
-            port=8080,
+            port=int(os.environ.get("WEB_PORT", "8080")),
             title=NAME,
             favicon=web.favicon(),
             reload=False,
@@ -3480,16 +3609,107 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         )
     ```
 
+??? example "chat.py"
+
+    ```python title="examples/delivery_dispatch/chat.py"
+    """What the web page and the terminal of Delivery Dispatch have in common."""
+
+    from typing import Any
+    from urllib.parse import urlsplit
+
+    from ag_ui_kit import ChatSession, Labels, Media
+    from cards import AGENT, actions, cards
+
+    media = Media(
+        # The agent serves the photos, which a terminal then draws too
+        picture_hosts=[urlsplit(AGENT).hostname or ""],
+        map_tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        map_credit="© OpenStreetMap contributors",
+        map_credit_url="https://www.openstreetmap.org/copyright",
+    )
+
+
+    def suggest(session: ChatSession) -> list[str]:
+        """
+        Offer the most frequent questions until the dispatcher has written.
+
+        Args:
+            session (ChatSession): The chat.
+
+        Returns:
+            list[str]: The messages to offer.
+        """
+        if session.messages:
+            return []
+        return ["Which deliveries are late?", "Where is van 3?", "Are we falling behind?"]
+
+
+    options: dict[str, Any] = {
+        "title": "Assistant",
+        "cards": cards,
+        "actions": actions,
+        "media": media,
+        "suggestions": suggest,
+        "labels": Labels(
+            welcome="What do you need?",
+            approve="Yes, please",
+            deny="No, leave it",
+            approved="You confirmed this",
+            tools={
+                "late_deliveries": "Look for late deliveries",
+                "show_van": "Look up the van",
+                "show_delivery": "Look up the delivery",
+                "find_vans": "Compare the routes",
+                "move_stops": "Move the stops",
+                "move_form": "Open the form",
+                "move_delivery": "Book the new time",
+                "compare_drivers": "Add up the week",
+                "show_delays": "Add up the delays",
+            },
+        ),
+    }
+    ```
+
+??? example "app.yaml"
+
+    ```yaml title="examples/delivery_dispatch/app.yaml"
+    title: Delivery Dispatch
+    description: The routes of five parcel vans on a map, with an assistant
+    icon: icon.svg
+    model: ollama:qwen3.5:4b
+    agent: agent.py
+    web: web.py
+    data: load.py
+    variables:
+      - DISPATCH_DB
+      - DESFLOW_URL
+      - DESFLOW_USER
+      - DESFLOW_PASSWORD
+    ```
+
+??? example "icon.svg"
+
+    ```xml title="examples/delivery_dispatch/icon.svg"
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="14" fill="#2563eb"/>
+      <path d="M11 18h26a2 2 0 0 1 2 2v25H9V20a2 2 0 0 1 2-2z" fill="#fff"/>
+      <path d="M41 26h7a2 2 0 0 1 1.7.9L55 35v10H41z" fill="#fff"/>
+      <path d="M44.5 29.5h3L51 35h-6.5z" fill="#2563eb"/>
+      <circle cx="20" cy="45" r="6" fill="#fff" stroke="#2563eb" stroke-width="3"/>
+      <circle cx="46" cy="45" r="6" fill="#fff" stroke="#2563eb" stroke-width="3"/>
+    </svg>
+    ```
+
 ??? example "requirements.txt"
 
     ```text title="examples/delivery_dispatch/requirements.txt"
-    ag-ui-kit[web,terminal]>=0.5.0
+    ag-ui-kit[web,terminal]>=0.6.0
     # With the clients of the cloud models
     pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0
     uvicorn>=0.38.0
     psycopg[binary]>=3.2
-    # Uploads and runs the simulation that fills the database
-    desflow>=1.12.0,<2
+    # Loads the routes through the desflow server
+    httpx>=0.27
     # Starts the desflow server and PostgreSQL
     odctl>=1.16.0,<2
     ```

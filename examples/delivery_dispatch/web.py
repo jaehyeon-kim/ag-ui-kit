@@ -3,16 +3,18 @@
 Start the agent first, then: python web.py
 """
 
+import os
 from collections.abc import Callable
 from html import escape
+from pathlib import Path
 from typing import Any
 
 import psycopg
-from nicegui import run, ui
+from nicegui import app, run, ui
 
 import database
 from ag_ui_kit import ChatBusyError, web
-from cards import AGENT
+from cards import AGENT, use_media
 from chat import media, options
 from routes import name_of_day
 
@@ -48,6 +50,23 @@ def colour_of(van: int) -> str:
         str: The colour.
     """
     return _VANS[(van - 1) % len(_VANS)]
+
+
+# --8<-- [start:media]
+# A browser may reach this page and not the agent, so the page serves the files too
+app.add_static_files("/media", Path(__file__).parent / "media")
+
+
+def media_of_page() -> str:
+    """Write the address of the files as the browser of this page sees it."""
+    request = ui.context.client.request
+    # A proxy that gives the page a path names it in this header
+    path = request.headers.get("X-Forwarded-Prefix", "")
+    return f"{request.url.scheme}://{request.url.netloc}{path}/media"
+
+
+use_media(media_of_page)
+# --8<-- [end:media]
 
 
 # --8<-- [start:page]
@@ -450,7 +469,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     database.prepare()
     ui.run(
         host="127.0.0.1",
-        port=8080,
+        port=int(os.environ.get("WEB_PORT", "8080")),
         title=NAME,
         favicon=web.favicon(),
         reload=False,

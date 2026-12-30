@@ -13,6 +13,7 @@ The images are committed, so the docs build does not need this script.
 
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import mimetypes
@@ -31,6 +32,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from itertools import count, pairwise
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from PIL import Image, ImageChops  # type: ignore[import-not-found]
@@ -1081,7 +1083,10 @@ class Browser:
         answer = self._waiting[number] = asyncio.get_running_loop().create_future()
         message = {"id": number, "method": method, "params": params}
         await self._socket.send(json.dumps(message))
-        return (await asyncio.wait_for(answer, 30))["result"]
+        found = await asyncio.wait_for(answer, 30)
+        if "error" in found:
+            raise RuntimeError(f"{method}: {found['error']['message']}")
+        return found["result"]
 
     async def run(self, script: str) -> Any:
         """
@@ -1273,6 +1278,27 @@ async def _click(page: Browser, point: Inside) -> None:
         )
 
 
+@asynccontextmanager
+async def _watched(page: Browser) -> AsyncIterator[list[Frame]]:
+    """Take pictures of the window until the end of the block, and one more there."""
+    frames: list[Frame] = []
+    ended = asyncio.Event()
+
+    async def watch() -> None:
+        while not ended.is_set():
+            at = time.monotonic()
+            # Chrome takes no picture while one page takes the place of another
+            with contextlib.suppress(RuntimeError):
+                frames.append((await page.picture(), at))
+            await asyncio.sleep(max(0, at + 0.12 - time.monotonic()))
+
+    watcher = asyncio.create_task(watch())
+    yield frames
+    ended.set()
+    await watcher
+    frames.append((await page.picture(), time.monotonic()))
+
+
 async def record_web(subject: str) -> list[Frame]:
     """
     Press the buttons of a scene, and take pictures until the agent has answered.
@@ -1297,42 +1323,150 @@ async def record_web(subject: str) -> list[Frame]:
             await page.until(_STYLE)
             await page.run(scene.before)
             await asyncio.sleep(1)
-            frames: list[Frame] = []
-            ended = asyncio.Event()
+            async with _watched(page) as frames:
+                is_done = True
+                for step in scene.presses:
+                    # The card of a box has been read before the step
+                    pause = 0.4 if isinstance(step, Filled) else scene.pause
+                    await asyncio.sleep(pause if is_done else 0)
+                    if isinstance(step, Typed):
+                        await _type(page, step.text)
+                    elif isinstance(step, Filled):
+                        await _fill(page, step.label, step.text)
+                    elif isinstance(step, Searched):
+                        await _search(page, step.text)
+                    elif isinstance(step, Dropped):
+                        await _drop(page, step.file)
+                    elif isinstance(step, Inside):
+                        await _click(page, step)
+                    else:
+                        await _press(page, step)
+                    await asyncio.sleep(min(0.5, scene.pause))
+                    is_done = step != scene.during
+                    if is_done:
+                        await page.until(_RESTS)
+                # A chart draws itself for a second, and a still picture needs its end
+                await asyncio.sleep(0.7 if subject in WEB else 2)
+            return frames
+    finally:
+        server.terminate()
+        server.wait()
 
-            async def watch() -> None:
-                while not ended.is_set():
-                    at = time.monotonic()
-                    frames.append((await page.picture(), at))
-                    await asyncio.sleep(max(0, at + 0.12 - time.monotonic()))
 
-            watcher = asyncio.create_task(watch())
-            is_done = True
-            for step in scene.presses:
-                # The card of a box has been read before the step
-                pause = 0.4 if isinstance(step, Filled) else scene.pause
-                await asyncio.sleep(pause if is_done else 0)
-                if isinstance(step, Typed):
-                    await _type(page, step.text)
-                elif isinstance(step, Filled):
-                    await _fill(page, step.label, step.text)
-                elif isinstance(step, Searched):
-                    await _search(page, step.text)
-                elif isinstance(step, Dropped):
-                    await _drop(page, step.file)
-                elif isinstance(step, Inside):
-                    await _click(page, step)
-                else:
-                    await _press(page, step)
-                await asyncio.sleep(min(0.5, scene.pause))
-                is_done = step != scene.during
-                if is_done:
-                    await page.until(_RESTS)
-            # A chart draws itself for a second, and a still picture needs its end
-            await asyncio.sleep(0.7 if subject in WEB else 2)
-            ended.set()
-            await watcher
-            frames.append((await page.picture(), time.monotonic()))
+# --------------------------------------------------------------------------- Gallery
+
+# The web page of an example in the gallery: the chat with its scripted model
+_GALLERY_APP = """import os, runpy, sys
+os.environ["PICTURES_PORT"] = os.environ["WEB_PORT"]
+sys.argv = ["moving_pictures.py", "--serve", {subject!r}]
+runpy.run_path({script!r}, run_name="__main__")
+"""
+_GALLERY_ORDER = ("support-desk", "warehouse-operations", "delivery-dispatch")
+_IN_APP = """((document) => document ? %s : false)(
+    document.querySelector(".agk-shelf-frame iframe")?.contentDocument)"""
+_LINK = """(() => {
+    const place = document.querySelector(%s);
+    if (!place) return false;
+    const box = place.getBoundingClientRect();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+})()"""
+
+
+def _models(request: Any) -> Any:
+    """Answer as an Ollama that has the model of the examples."""
+    from starlette.responses import JSONResponse
+
+    return JSONResponse({"data": [{"id": "qwen3.5:4b"}]})
+
+
+def serve_gallery() -> None:
+    """Serve the gallery with the three examples until the process is stopped."""
+    from starlette.applications import Starlette
+    from starlette.routing import Route
+
+    from ag_ui_kit.cli import app
+
+    root = Path(tempfile.mkdtemp(prefix="gallery-"))
+    for number, subject in enumerate(_GALLERY_ORDER):
+        source = REPO / "examples" / subject.replace("-", "_")
+        folder = root / "examples" / f"{number}"
+        folder.mkdir(parents=True)
+        shutil.copy(source / "icon.svg", folder)
+        shutil.copy(source / "requirements.txt", folder)
+        fields = (source / "app.yaml").read_text(encoding="utf-8").splitlines()
+        kept = [
+            f for f in fields if f.startswith(("title:", "desc", "icon:", "model:"))
+        ]
+        # The page starts its agent itself
+        text = "\n".join([*kept, "agent: http://127.0.0.1:1"])
+        (folder / "app.yaml").write_text(text, encoding="utf-8")
+        page = _GALLERY_APP.format(subject=subject, script=__file__)
+        (folder / "web.py").write_text(page, encoding="utf-8")
+    # The gallery asks Ollama for its models, and this picture needs none
+    ollama = Starlette(routes=[Route("/v1/models", _models)])
+    os.environ["LLM_BASE_URL"] = _serve_agent(SimpleNamespace(app=ollama)) + "/v1"
+    options = ["--data", str(root / "data"), "--examples", str(root / "examples")]
+    app(["gallery", *options, "--port", str(_PAGE_PORT)])
+
+
+async def _follow_link(page: Browser, selector: str) -> None:
+    """Move the pointer to a link, and click on it."""
+    script = _LINK % json.dumps(selector)
+    async with asyncio.timeout(60):
+        while not (place := await page.run(script)):
+            await asyncio.sleep(0.05)
+    x, y = place
+    await page.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+    await asyncio.sleep(0.6)
+    await page.run(f"document.querySelector({json.dumps(selector)}).click()")
+
+
+async def record_gallery(subject: str) -> list[Frame]:
+    """
+    Open an example in the gallery, ask it something, go back and open the next one.
+
+    Args:
+        subject (str): Not used, because there is one picture of the gallery.
+
+    Returns:
+        list[Frame]: The pictures with their times.
+    """
+    server = subprocess.Popen(  # noqa: ASYNC220
+        [sys.executable, __file__, "--serve-gallery"], stdout=subprocess.DEVNULL
+    )
+    first, second = (f'a[href$="/open/{name}"]' for name in _GALLERY_ORDER[:2])
+    is_open = _IN_APP % "Boolean(document.querySelector('.agk-composer textarea'))"
+    back = '[aria-label="All apps"]'
+    try:
+        address = f"http://127.0.0.1:{_PAGE_PORT}"
+        await _fetch(address)
+        async with browser(1100, 700, scale=1) as page:
+            # Both run before the picture starts, because their tests take time to load
+            for name in _GALLERY_ORDER[:2]:
+                await page.call("Page.navigate", url=f"{address}/open/{name}")
+                await page.until(is_open)
+            await page.call("Page.navigate", url=address)
+            await page.until(f"Boolean(document.querySelector('{first}'))")
+            await asyncio.sleep(1)
+            async with _watched(page) as frames:
+                await asyncio.sleep(1.2)
+                await _follow_link(page, first)
+                await page.until(is_open)
+                await asyncio.sleep(1)
+                await page.run(_IN_APP % _SHOP["before"].removesuffix("; 1"))
+                question = json.dumps("Where is my order?")
+                await page.until(_IN_APP % (_POINT % question))
+                await asyncio.sleep(1)
+                await page.run(_IN_APP % (_PRESS % question))
+                await asyncio.sleep(0.8)
+                await page.until(_IN_APP % _RESTS)
+                await asyncio.sleep(1.4)
+                await _follow_link(page, back)
+                await page.until(f"Boolean(document.querySelector('{second}'))")
+                await asyncio.sleep(0.8)
+                await _follow_link(page, second)
+                await page.until(is_open)
+                await asyncio.sleep(1)
             return frames
     finally:
         server.terminate()
@@ -1745,6 +1879,7 @@ def main(names: list[str]) -> None:
     scenes: dict[str, tuple[Callable[..., Any], str]] = {
         f"{subject}-web": (record_web, subject) for subject in WEB
     }
+    scenes["gallery-web"] = (record_gallery, "gallery")
     scenes |= {
         f"{subject}-terminal": (record_terminal, subject) for subject in TERMINAL
     }
@@ -1770,5 +1905,7 @@ def main(names: list[str]) -> None:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--serve"]:
         serve(sys.argv[2])
+    elif sys.argv[1:2] == ["--serve-gallery"]:
+        serve_gallery()
     else:
         main(sys.argv[1:])

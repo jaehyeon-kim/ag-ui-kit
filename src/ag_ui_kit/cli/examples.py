@@ -42,14 +42,17 @@ _GET_EPILOG = """
 _COMMON = (
     "requirements.txt",
     "agent.py",
+    "app.yaml",
     "cards.py",
     "database.py",
+    "icon.svg",
+    "load.py",
     "model.py",
     "terminal.py",
     "web.py",
 )
-# Before the simulation that fills the database
-_SERVICES = ("odctl init", "odctl up desflow-lite")
+# Between the installation and the start of the agent
+_PREPARE = ("odctl up desflow-lite", "python load.py")
 
 
 @dataclass(frozen=True)
@@ -59,8 +62,6 @@ class Example:
     shows: str
     files: tuple[str, ...]
     """The paths in its folder."""
-    prepare: tuple[str, ...]
-    """The commands between the installation and the start of the agent."""
 
 
 EXAMPLES = {
@@ -77,16 +78,10 @@ EXAMPLES = {
             "refund_form.py",
             "shop.yaml",
         ),
-        (
-            *_SERVICES,
-            "desflow remote sim push shop.yaml --name support-desk",
-            "desflow remote run start support-desk --wait",
-        ),
     ),
     "warehouse-operations": Example(
         "Two agents that simulate the staff of a warehouse, with charts",
         (*_COMMON, "simulation.py", "warehouse.yaml"),
-        (*_SERVICES, "desflow remote sim push warehouse.yaml --name warehouse"),
     ),
     "delivery-dispatch": Example(
         "The dispatcher of five parcel vans, with a map, sound and film",
@@ -102,11 +97,6 @@ EXAMPLES = {
             "media/parcel-locker.png",
             "media/reception.png",
             "routes.py",
-        ),
-        (
-            *_SERVICES,
-            "desflow remote sim push dispatch.yaml --name delivery-dispatch",
-            "desflow remote run start delivery-dispatch --wait",
         ),
     ),
 }
@@ -172,8 +162,7 @@ def _get(
     The folder is an application of its own, with a requirements.txt.
     The commands that install and start it are printed at the end.
     """
-    example = EXAMPLES.get(name)
-    if example is None:
+    if name not in EXAMPLES:
         refuse(f"no example is called {name!r}. Choose one of {', '.join(EXAMPLES)}")
     folder = dest / name
     try:
@@ -185,7 +174,7 @@ def _get(
     lines = [
         f"cd {shlex.quote(folder.as_posix())}",
         "pip install -r requirements.txt",
-        *example.prepare,
+        *_PREPARE,
         "python agent.py",
     ]
     show("\nIn a virtual environment, install and start it:")

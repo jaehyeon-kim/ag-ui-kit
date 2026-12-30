@@ -1,6 +1,6 @@
 [project]
 name = "ag-ui-kit"
-version = "0.5.0"
+version = "0.6.0"
 description = "Chat interfaces for AI agents in Python, on the web and in the terminal: tool results as tables, charts and forms, approvals, attachments and saved conversations, with any agent that serves AG-UI."
 readme = "README.md"
 authors = [
@@ -83,8 +83,17 @@ mcp = [
     # whose server this one follows.
     "mcp>=2.3.0,<3",
 ]
+gallery = [
+    "ag-ui-kit[web]",
+    # Passes requests and websockets on to an app. NiceGUI brings it too.
+    "aiohttp>=3.14.4,<4",
+    # Reads the app.yaml of an app.
+    "pyyaml>=6.0.2,<7",
+    # Installs the packages of an app into an environment of its own.
+    "uv>=0.11.0",
+]
 all = [
-    "ag-ui-kit[web,terminal,mcp]"
+    "ag-ui-kit[web,terminal,mcp,gallery]"
 ]
 
 [build-system]
@@ -127,9 +136,13 @@ dev = [
     # Opens the web chat in Google Chrome, for tests/browser.
     "pytest-playwright>=0.10.0",
 ]
-# What the image adds to the `web` extra, for the Shop Assistant in it. `dev` has both
-# packages too.
-image = ["pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0", "uvicorn>=0.38.0"]
+# What the image adds to the `gallery` extra, for the Shop Assistant and the examples in
+# it. `dev` has these packages too.
+image = [
+    "pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0",
+    "psycopg[binary]>=3.2",
+    "uvicorn>=0.38.0",
+]
 # One framework each, for tests/docs/test_frameworks.py, which runs an agent of each in an
 # environment of its own. CrewAI is not here, because its integration needs a FastAPI
 # below 0.116, which the `web` and `mcp` extras refuse.
@@ -188,7 +201,7 @@ mypy_path = ["src"]
 # Agents of the skill's evaluation, several of them with the same name.
 # The agents of tests/docs/frameworks import packages that only their groups install.
 # mypy takes one `conftest`, which is that of tests/docs.
-exclude = ["^scripts/skill/", "^tests/(unit|random|browser)/conftest\\.py$", "^tests/docs/frameworks/.*_agent\\.py$"]
+exclude = ["^scripts/skill/", "^tests/(unit|unit/gallery|random|browser)/conftest\\.py$", "^tests/docs/frameworks/.*_agent\\.py$"]
 
 [[tool.mypy.overrides]]
 # The library is typed in full, so a caller's type checker can rely on it.
@@ -231,6 +244,7 @@ type = "layers"
 layers = [
     "ag_ui_kit.mcp_server",
     "ag_ui_kit.cli",
+    "ag_ui_kit.gallery",
     "ag_ui_kit.web | ag_ui_kit.terminal",
     "ag_ui_kit.channels",
     "ag_ui_kit.client",

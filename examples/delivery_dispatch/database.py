@@ -83,7 +83,13 @@ def _lock(db: Any) -> None:
 
 
 def forget_changes() -> None:
-    """Take back every change of the dispatcher."""
+    """
+    Take back every change of the dispatcher.
+
+    Raises:
+        SystemExit: PostgreSQL does not answer.
+    """
+    prepare()
     with _opened() as db:
         db.execute("DELETE FROM dispatch.changes")
 
@@ -134,7 +140,7 @@ def _rows(db: Any, query: str) -> list[dict[str, Any]]:
         if "dispatch.changes" in str(error):
             text = "The table of the changes is missing. Start the agent again."
             raise NoRoutes(text) from error
-        raise NoRoutes("There are no routes. Run the simulation first.") from error
+        raise NoRoutes("There are no routes. Load them: python load.py") from error
     return rows
 
 
@@ -534,6 +540,5 @@ def delays_of_the_day() -> dict[str, Any]:
 # --8<-- [end:figures]
 
 if __name__ == "__main__":
-    prepare()
     forget_changes()
     print("Every change is taken back.")

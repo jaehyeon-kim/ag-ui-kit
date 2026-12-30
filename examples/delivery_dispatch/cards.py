@@ -1,5 +1,7 @@
 """The cards of Delivery Dispatch, which the web page and the terminal both use."""
 
+import os
+from collections.abc import Callable
 from typing import Any
 
 import psycopg
@@ -38,8 +40,26 @@ from ag_ui_kit import (
 )
 from routes import name_of_day
 
-AGENT = "http://127.0.0.1:8000"
+AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000").rstrip("/")
 cards = ComponentRegistry()
+
+
+def _media_of_agent() -> str:
+    return f"{AGENT}/media"
+
+
+_media: Callable[[], str] = _media_of_agent
+
+
+def use_media(address: Callable[[], str]) -> None:
+    """
+    Take the photos, the sounds and the films from another address than that of the agent.
+
+    Args:
+        address (Callable[[], str]): Returns the address for the chat that draws a card.
+    """
+    global _media
+    _media = address
 
 
 # --8<-- [start:late]
@@ -197,14 +217,14 @@ def delivery(stop: Any) -> Card | None:
     if stop["note"]:
         parts.append(Section(title="Note for the driver", text=stop["note"]))
     if stop["message"]:
-        url = f"{AGENT}/media/{stop['message']}"
+        url = f"{_media()}/{stop['message']}"
         parts.append(Audio(url=url, title="Voice message of the driver"))
     if stop["words"]:
         parts.append(Text(text=f"“{stop['words']}”"))
     if stop["delivered"]:
         parts.append(Gallery(images=_photos(stop)))
     if stop["video"]:
-        url = f"{AGENT}/media/{stop['video']}"
+        url = f"{_media()}/{stop['video']}"
         parts.append(Video(url=url, title=f"How to unload at {stop['customer']}"))
     if not stop["delivered"]:
         value = f"{stop['customer']} needs another time."
@@ -229,12 +249,12 @@ def _photos(stop: dict[str, Any]) -> list[Picture]:
     file = place.lower().replace(" ", "-")
     return [
         Picture(
-            url=f"{AGENT}/media/{file}.png",
+            url=f"{_media()}/{file}.png",
             alt=f"The parcel at the {place.lower()}",
             caption=place,
         ),
         Picture(
-            url=f"{AGENT}/media/label.png",
+            url=f"{_media()}/label.png",
             alt="The label of the parcel, scanned",
             caption="Label",
         ),

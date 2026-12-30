@@ -1,0 +1,6 @@
+title: Invoices
+description: Answers questions about unpaid invoices
+icon: 🧾
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py

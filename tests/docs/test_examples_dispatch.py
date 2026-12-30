@@ -62,6 +62,8 @@ def _day(monkeypatch, tmp_path):
     """Give each test the database after the simulated days."""
     monkeypatch.setattr(database, "_opened", filled(tmp_path / "dispatch.db"))
     database.prepare()
+    # The page of a test sets another address of the files for all cards
+    monkeypatch.setattr(cards, "_media", cards._media)
 
 
 def _session():
@@ -548,11 +550,11 @@ def test_the_model_knows_the_day():
 
 def test_a_simulation_that_has_not_run_says_so(monkeypatch):
     def empty():
-        raise database.NoRoutes("There are no routes. Run the simulation first.")
+        raise database.NoRoutes("There are no routes. Load them: python load.py")
 
     monkeypatch.setattr(database, "read_day", empty)
-    assert "Run the simulation first" in dispatch.what_day_it_is()
-    with pytest.raises(ModelRetry, match="Run the simulation first"):
+    assert "python load.py" in dispatch.what_day_it_is()
+    with pytest.raises(ModelRetry, match="python load.py"):
         dispatch.late_deliveries()
 
 
@@ -771,7 +773,7 @@ def test_the_expected_times_know_the_traffic():
     ("table", "text"),
     [
         ("dispatch.changes", "Start the agent again"),
-        ("dispatch.stops", "Run the simulation first"),
+        ("dispatch.stops", "python load.py"),
     ],
 )
 def test_a_missing_table_says_what_to_do(table, text):
@@ -825,7 +827,9 @@ async def opened_page(monkeypatch):
                 lambda self, ask: (boards.append(self), started(self, ask))[0],
             )
 
-            async def opened():
+            async def opened(prepare=None):
+                if prepare:
+                    await prepare(user)
                 await user.open("/")
                 return user, boards[0]
 
@@ -848,6 +852,30 @@ async def test_the_page_opens_without_the_database_and_recovers(
     monkeypatch.setattr(database, "_opened", _unreachable)
     await board.refresh()
     await user.should_see("It shows the routes as they were at 10:52.")
+
+
+@pytest.mark.parametrize("path", ["", "/apps/delivery-dispatch"])
+async def test_the_page_serves_the_files_of_its_cards(opened_page, path):
+    """A browser may not reach the agent, and the gallery gives the page a path."""
+    client = None
+
+    async def opened(user):
+        user.http_client.headers["X-Forwarded-Prefix"] = path
+
+    user, _ = await opened_page(opened)
+    with user.client:
+        delivery = cards.delivery(database.find_stop("bakery"))
+    client = user.http_client
+    urls = [w.url for w in delivery.widgets if isinstance(w, Audio)]
+    urls += [
+        p.url for w in delivery.widgets if isinstance(w, Gallery) for p in w.images
+    ]
+    assert len(urls) == 3
+    for url in urls:
+        start = f"{client.base_url}".rstrip("/") + path
+        assert url.startswith(f"{start}/media/")
+        # The proxy takes the path away
+        assert (await client.get(url.removeprefix(start))).status_code == 200
 
 
 async def test_the_page_draws_the_same_routes_after_a_new_run(opened_page, monkeypatch):

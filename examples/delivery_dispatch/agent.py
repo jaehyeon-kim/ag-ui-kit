@@ -3,6 +3,7 @@
 Run it with: python agent.py
 """
 
+import os
 import re
 from collections import Counter
 from collections.abc import AsyncIterator, Sequence
@@ -399,12 +400,13 @@ async def run(request: Request) -> Response:
 app = Starlette(
     routes=[
         Route("/", run, methods=["POST"]),
-        # The photos, the voice messages and the films that the cards show
+        # The photos, the voice messages and the films, for the terminal
         Mount("/media", StaticFiles(directory=MEDIA)),
     ]
 )
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 # --8<-- [end:endpoint]
