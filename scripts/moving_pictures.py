@@ -431,6 +431,22 @@ def _example(
     return chat
 
 
+def _support_desk() -> tuple[Any, dict[str, Any]]:
+    """Serve the Support Desk without PostgreSQL and a model, as its tests do."""
+    from support_desk_database import filled
+
+    from examples import models
+    from examples.support_desk import agent, chat, database, model
+
+    folder = Path(tempfile.mkdtemp(prefix="desk-"))
+    database._opened = filled(folder / "desk.db")
+    database.prepare()
+    models._WORD_DELAY = 0.06
+    agent.MODELS["fast"] = model.build("scripted")
+    taken = {k: v for k, v in chat.options.items() if k != "conversations"}
+    return _serve_agent(agent), taken
+
+
 def _stand_ins(module: Any) -> None:
     """Replace odctl and the Kafka sink, as the tests of the examples do."""
     from fastmcp.client.transports import StdioTransport
@@ -618,6 +634,35 @@ WEB = {
         _example("shop_operations", "Shop Operations"),
         ("Send an hour of orders", "Approve", "Simulation"),
         900,
+    ),
+    "support-desk": WebScene(
+        _support_desk,
+        (
+            "Which orders are late?",
+            Typed("Ana has waited too long. Refund order 1020."),
+            "Pay back",
+            "Approve",
+        ),
+        640,
+    ),
+    "support-desk-photo": WebScene(
+        _support_desk,
+        (
+            Dropped(REPO / "docs" / "snippets" / "attachments" / "parcel.png"),
+            Typed("The box arrived crushed. Keep this with order 1008."),
+            "Refund",
+            "Preview the message",
+        ),
+        640,
+    ),
+    "support-desk-cancel": WebScene(
+        _support_desk,
+        (
+            Typed("Show the orders of Oskar Lind."),
+            Typed("He no longer wants the jacket. Cancel order 1019."),
+            "Approve",
+        ),
+        640,
     ),
     "simulation-agent": WebScene(
         _example("simulation_agent", "Simulation Agent"),
@@ -1260,6 +1305,16 @@ TERMINAL = {
         _example("shop_operations", "Shop Operations", "terminal"),
         ("Send an hour of orders", "Approve", "Simulation"),
         53,
+    ),
+    "support-desk": TerminalScene(
+        _support_desk,
+        (
+            "Which orders are late?",
+            Typed("Refund order 1020."),
+            "Pay back",
+            "Approve",
+        ),
+        34,
     ),
     "simulation-agent": TerminalScene(
         _example("simulation_agent", "Simulation Agent", "terminal"),

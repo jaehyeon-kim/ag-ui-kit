@@ -89,7 +89,7 @@ These commands need no Python code. [CLI Reference](cli.md) lists all of them wi
 - [Guides](guides/index.md): each part with its options and limits
 - [Widgets](widgets/index.md): each widget with its fields, pictures and code
 - [Chat Components](chat-components.md): the parts around the cards, with pictures and code
-- [Examples](examples/index.md): four complete agents, two of which use desflow and odctl
+- [Examples](examples/index.md): five complete agents, three of which use desflow and odctl
 - [AI Assistants](ai/index.md): the rules and tools of ag-ui-kit for a coding assistant
 - [CLI Reference](cli.md) and [Python API](api.md): every command, class and function
 

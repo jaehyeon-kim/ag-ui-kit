@@ -1,0 +1,95 @@
+# Nine and a half days of a shop, which desflow writes to PostgreSQL: its orders, and the steps of
+# each order. One packer has more to do than there is time for, so orders wait.
+simulation:
+  sim_id: Shop
+  factor: 0  # as fast as the computer allows
+  random_seed: 7
+  logical_start_time: 2026-12-01T08:00:00
+
+# --8<-- [start:model]
+resources:
+  packers: {current_cap: 1, max_cap: 5}
+
+services:
+  # An order takes 9 hours to pack on average, and 30 hours to deliver
+  packing: {dist: exponential, mean: 32400}
+  delivery: {dist: normal, mean: 108000, std: 14400}
+
+arrivals:
+  # An order arrives every 9 hours on average
+  orders:
+    dist: exponential
+    mean: 32400
+    spawn: place
+    key: {gen: sequence, start: 1001}
+
+# --8<-- [end:model]
+tasks:
+  place:
+    vars:
+      customer:
+        gen: one_of
+        choices:
+          - {name: Ana Souza, email: ana@example.com}
+          - {name: Oskar Lind, email: oskar@example.com}
+          - {name: Lena Fischer, email: lena@example.com}
+          - {name: Noah Berg, email: noah@example.com}
+      product:
+        gen: one_of
+        choices:
+          - {name: Linen shirt, cents: 5200}
+          - {name: Rain jacket, cents: 8900}
+          - {name: Wool scarf, cents: 4800}
+          - {name: Canvas bag, cents: 3100}
+          - {name: Tea set, cents: 6400}
+    payload:
+      customer: {gen: var, name: customer, path: name}
+      email: {gen: var, name: customer, path: email}
+      item: {gen: var, name: product, path: name}
+      cents: {gen: var, name: product, path: cents}
+    next: pack
+  pack:
+    service: packing
+    resource: packers
+    payload: {status: packed}
+    next: deliver
+  deliver:
+    service: delivery
+    payload: {status: delivered}
+
+run: {until: 228 hours}
+
+# --8<-- [start:egress]
+egress:
+  - type: Postgres
+    when: {expr: "record.task == 'place'"}
+    config:
+      # odctl sets POSTGRES_DSN for every simulation of its desflow server
+      connection_dsn: ${POSTGRES_DSN}
+      table_policy: drop_and_create
+      tables:
+        support_desk.orders:
+          # event_id is the number of the order, and sim_ts the second it was placed
+          columns:
+            event_id: TEXT
+            sim_ts: DOUBLE PRECISION
+            timestamp: TEXT
+            customer: TEXT
+            email: TEXT
+            item: TEXT
+            cents: INTEGER
+          primary_key: event_id
+  - type: Postgres
+    when: {expr: "record.task == 'pack' or record.task == 'deliver'"}
+    config:
+      connection_dsn: ${POSTGRES_DSN}
+      table_policy: drop_and_create
+      tables:
+        support_desk.steps:
+          columns:
+            event_id: TEXT
+            status: TEXT
+            sim_ts: DOUBLE PRECISION
+            timestamp: TEXT
+          primary_key: [event_id, status]
+# --8<-- [end:egress]

@@ -44,6 +44,7 @@ repos:
           - mkdocs>=1.6.1,<2.0
           - mkdocs-gen-files>=0.6.1
           - nicegui>=4.2.0,<5
+          - psycopg[binary]>=3.2
           - pydantic-ai-slim[ag-ui,mcp,openai]>=2.84.0
           - pytest>=9.1.1
           - textual>=8.2.8,<9

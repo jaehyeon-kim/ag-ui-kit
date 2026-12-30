@@ -279,7 +279,8 @@ app(["serve", "http://127.0.0.1:9/"])
             "AG_UI_KIT_HEADERS": f"Authorization: Bearer {PASSWORD}",
         },
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert done.returncode == 1

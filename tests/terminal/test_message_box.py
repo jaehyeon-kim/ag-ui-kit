@@ -364,9 +364,10 @@ async def test_the_list_pins_saves_and_deletes(store, tmp_path, monkeypatch):
         await _until(pilot, lambda: "One" in screen_text(app))
         await pilot.press("end", "p")
         await _until(pilot, lambda: "Pinned" in screen_text(app))
+        # The line of the keys follows a moment after the list
+        await _until(pilot, lambda: "Unpin" in screen_text(app))
         text = screen_text(app)
         assert text.index("One") < text.index("Two")
-        assert "Unpin" in text
         await pilot.press("e")
         await pilot.pause()
         await pilot.press("enter")

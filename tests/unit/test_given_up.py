@@ -264,6 +264,7 @@ async def test_a_window_opens_a_conversation_after_it_gave_up(
 
 async def test_a_run_that_is_cancelled_twice_ends(store: ConversationStore) -> None:
     class Stubborn(ScriptedAgent):
+        waiting = asyncio.Event()
         closing = asyncio.Event()
         may_close = asyncio.Event()
 
@@ -271,6 +272,7 @@ async def test_a_run_that_is_cancelled_twice_ends(store: ConversationStore) -> N
             try:
                 async for event in super().run(run_input):
                     yield event
+                    self.waiting.set()
                     await asyncio.sleep(60)
             finally:
                 self.closing.set()
@@ -278,8 +280,7 @@ async def test_a_run_that_is_cancelled_twice_ends(store: ConversationStore) -> N
 
     session = ChatSession(Stubborn([say("One")]), conversations=store)
     sending = asyncio.create_task(session.send("Go"))
-    await _until(lambda: session.status == "running")
-    await asyncio.sleep(0.05)
+    await Stubborn.waiting.wait()
     sending.cancel()
     await Stubborn.closing.wait()
     sending.cancel()
@@ -1593,7 +1594,8 @@ async def test_what_a_listener_starts_has_a_time_of_its_own() -> None:
     other.add_listener(slow)
     calls = [call_frontend_tool("a"), call_frontend_tool("b")]
     session = ChatSession(ScriptedAgent([[*calls, fail("The line broke.")]]))
-    listener, later = _Listener(), []
+    listener = _Listener()
+    later: list[asyncio.Task[None]] = []
 
     async def go_on() -> None:
         await asyncio.sleep(1.2)
@@ -1603,7 +1605,9 @@ async def test_what_a_listener_starts_has_a_time_of_its_own() -> None:
         if item.kind == "tool" and item.status == "failed":
             listener.reached.set()
             await asyncio.sleep(0.05)
-            later.append(asyncio.create_task(go_on()))
+            # Both calls fail, and one of them starts the other run
+            if not later:
+                later.append(asyncio.create_task(go_on()))
 
     listener.item_changed = changed  # type: ignore[method-assign]
     session.add_listener(listener)

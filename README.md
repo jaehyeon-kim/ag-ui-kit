@@ -231,7 +231,7 @@ claude plugin install ag-ui-kit@ag-ui-kit
 - [Getting Started](https://jaehyeon.me/ag-ui-kit/latest/getting-started/): a small agent and its chat
 - [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/): runs, events, widgets, state and approvals
 - [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/): each part with its options and limits
-- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): four complete agents. Two of them use [desflow](https://jaehyeon.me/desflow/), to simulate a shop, and [odctl](https://jaehyeon.me/odctl/), to start services in Docker
+- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): five complete agents. Three of them use [desflow](https://jaehyeon.me/desflow/), to simulate a shop, and [odctl](https://jaehyeon.me/odctl/), to start services in Docker
 - [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/): a comparison with other ways to build the interface
 - [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/): the changes of each release
 

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic_ai.messages import (
+    BinaryContent,
     ModelMessage,
     ModelResponse,
     RetryPromptPart,
@@ -53,6 +54,8 @@ class Turn:
     results: list[ToolReturnPart]
     tools: frozenset[str] = frozenset()
     """The names of the tools that the model may call, also those of the interface."""
+    files: tuple[str, ...] = ()
+    """The types of the files in the question, such as `image/png`."""
 
     def result(self, tool: str) -> Any:
         """
@@ -87,18 +90,29 @@ Script = Callable[[Turn], str | list[Call]]
 
 def _turn(messages: list[ModelMessage], info: AgentInfo) -> Turn:
     question = ""
+    files: tuple[str, ...] = ()
     results: list[ToolReturnPart] = []
     for message in messages:
         for part in message.parts:
             if isinstance(part, UserPromptPart):
-                question, results = str(part.content), []
+                question, files = _read(part)
+                results = []
             elif isinstance(part, ToolReturnPart):
                 results.append(part)
             elif isinstance(part, RetryPromptPart):
                 # A script cannot correct a call, so a refused call ends the run
                 raise RuntimeError(f"{part.tool_name}: {part.content}")  # noqa: TRY004
     tools = frozenset(tool.name for tool in info.function_tools)
-    return Turn(question, results, tools)
+    return Turn(question, results, tools, files)
+
+
+def _read(part: UserPromptPart) -> tuple[str, tuple[str, ...]]:
+    """Read the text of a question, and the types of the files beside it."""
+    if isinstance(part.content, str):
+        return part.content, ()
+    texts = [found for found in part.content if isinstance(found, str)]
+    files = [found for found in part.content if isinstance(found, BinaryContent)]
+    return " ".join(texts), tuple(file.media_type for file in files)
 
 
 def scripted_model(script: Script) -> FunctionModel:

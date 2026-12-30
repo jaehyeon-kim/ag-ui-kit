@@ -112,6 +112,8 @@ dev = [
     "desflow[mcp,kafka]>=1.11.0,<2",
     # The Local Services Agent and Shop Operations start `odctl mcp`.
     "odctl[mcp]>=1.15.0,<2",
+    # The Support Desk reads and writes its PostgreSQL database.
+    "psycopg[binary]>=3.2",
     # Docs site.
     "mike>=2.2.0",
     "mkdocs>=1.6.1,<2.0",

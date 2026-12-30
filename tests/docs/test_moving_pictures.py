@@ -31,6 +31,7 @@ SUBJECTS = {
     "shop-assistant": ["index.md", "../README.md", "examples/shop-assistant.md"],
     "shop-return": ["examples/shop-assistant.md"],
     "shop-operations": ["examples/shop-operations.md"],
+    "support-desk": ["examples/support-desk.md"],
     "simulation-agent": ["examples/simulation-agent.md"],
     "local-services-agent": ["examples/local-services-agent.md"],
 }
@@ -41,6 +42,8 @@ PAGES = {
 } | {
     "agent-interfaces-web": ["guides/agent-interfaces.md", "../README.md"],
     "agent-pages-packing-web": ["guides/agent-pages.md"],
+    "support-desk-photo-web": ["examples/support-desk.md"],
+    "support-desk-cancel-web": ["examples/support-desk.md"],
     "messages-web": ["guides/web-channel.md"],
     "messages-terminal": ["guides/terminal-channel.md"],
     "commands-web": ["guides/web-channel.md"],

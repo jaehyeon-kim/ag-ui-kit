@@ -215,6 +215,7 @@ nav:
       - Simulation Agent: examples/simulation-agent.md
       - Local Services Agent: examples/local-services-agent.md
       - Shop Operations: examples/shop-operations.md
+      - Support Desk: examples/support-desk.md
   - AI Assistants:
       - ai/index.md
       - Plugin: ai/plugin.md

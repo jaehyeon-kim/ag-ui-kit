@@ -204,6 +204,8 @@ def test_ask_prints_the_answer_of_the_page(monkeypatch):
         "examples/local_services_agent/terminal.py",
         "examples/shop_operations/web.py",
         "examples/shop_operations/terminal.py",
+        "examples/support_desk/web.py",
+        "examples/support_desk/terminal.py",
     ],
 )
 def test_a_file_opens_its_chat(file, monkeypatch, tmp_path):
@@ -649,6 +651,7 @@ def test_each_output_has_a_run():
         "examples/shop-assistant.md": 1,
         "examples/shop-operations.md": 1,
         "examples/simulation-agent.md": 1,
+        "examples/support-desk.md": 1,
         "getting-started.md": 1,
         "guides/approvals.md": 2,
         "guides/cards-and-widgets.md": 3,
