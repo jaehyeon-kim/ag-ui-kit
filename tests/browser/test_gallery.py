@@ -168,6 +168,19 @@ def test_opens_one_app_after_the_other(listed: Page, gallery: str) -> None:
         expect(entry(page, title)).to_contain_text("Running")
 
 
+def _answer_late(page: Page) -> None:
+    """Hold the answer to an upload back until the page knows of the app."""
+    chrome = page.context.new_cdp_session(page)
+
+    def go_on(event: dict[str, Any]) -> None:
+        time.sleep(0.5)
+        chrome.send("Fetch.continueRequest", {"requestId": event["requestId"]})
+
+    chrome.on("Fetch.requestPaused", go_on)
+    answers = {"urlPattern": "*/upload/*", "requestStage": "Response"}
+    chrome.send("Fetch.enable", {"patterns": [answers]})
+
+
 def test_uploads_and_deletes_with_the_keyboard(listed: Page, tmp_path: Path) -> None:
     page = listed
     file = tmp_path / "own.zip"
@@ -185,8 +198,12 @@ def test_uploads_and_deletes_with_the_keyboard(listed: Page, tmp_path: Path) -> 
         button.focus()
         with page.expect_file_chooser() as chooser:
             button.press("Enter")
-        chooser.value.set_files(path)
+        with page.expect_request_finished(
+            lambda request: "/upload/" in request.url, timeout=10_000
+        ):
+            chooser.value.set_files(path)
 
+    _answer_late(page)
     send(wrong)
     expect(page.get_by_text(re.compile("^The file is not a zip file"))).to_be_visible()
     send(file)
@@ -211,6 +228,44 @@ def test_uploads_and_deletes_with_the_keyboard(listed: Page, tmp_path: Path) -> 
     expect(page.get_by_text("Own is deleted.")).to_be_visible()
     expect(entry(page, "Own")).to_have_count(0)
     expect(page.get_by_role("button", name="Upload")).to_be_focused()
+
+
+def test_a_double_click_and_two_uploads_in_a_row(listed: Page, tmp_path: Path) -> None:
+    page = listed
+    files = []
+    for title in ("First", "Second"):
+        file = tmp_path / f"{title}.zip"
+        with zipfile.ZipFile(file, "w") as made:
+            made.writestr("app.yaml", f"title: {title}\n")
+            made.writestr("agent.py", f"NAME = 'AGENT_PORT'\n{PLAIN}")
+            made.writestr("web.py", f"NAME = 'WEB_PORT'\n{PLAIN}")
+            made.writestr("requirements.txt", "")
+        files.append(file)
+    _answer_late(page)
+    for file in files:
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Upload").click()
+        with page.expect_request_finished(
+            lambda request: "/upload/" in request.url, timeout=10_000
+        ):
+            chooser.value.set_files(file)
+    for title in ("First", "Second"):
+        expect(entry(page, title)).to_contain_text("Ready")
+    page.wait_for_timeout(1500)
+    expect(page.get_by_text("The file did not arrive.")).to_have_count(0)
+
+    twice = "(button) => { button.click(); button.click(); }"
+    for title in ("First", "Second"):
+        name = f"Delete {title}, {title.lower()}"
+        page.get_by_role("button", name=name).evaluate(twice)
+        question = page.get_by_role("dialog")
+        expect(question).to_have_count(1)
+        question.get_by_role("button", name="Delete").evaluate(twice)
+        expect(page.get_by_text(f"{title} is deleted.")).to_be_visible()
+        page.wait_for_timeout(500)
+        expect(page.get_by_text(f"{title} is deleted.")).to_be_visible()
+        expect(question).to_have_count(0)
+        expect(entry(page, title)).to_have_count(0)
 
 
 @pytest.mark.parametrize("mode", ["light", "dark"])

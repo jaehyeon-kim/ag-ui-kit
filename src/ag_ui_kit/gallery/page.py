@@ -112,6 +112,7 @@ class _List:
     def __init__(self, keeper: Keeper, title: str) -> None:
         self._keeper = keeper
         self._entries: dict[str, _Entry] = {}
+        self._question: ui.dialog | None = None
         with ui.element("main").classes("agk agk-shelf"):
             with ui.element("div").classes("agk-shelf-top"):
                 draw_logo()
@@ -160,6 +161,8 @@ class _List:
             lambda: self._say("The file did not arrive. Try again.", is_error=True),
             js_handler="() => emit()",
         )
+        # A reset by the server can cancel an upload whose answer is still on its way
+        loader.on("finish", js_handler=f"() => runMethod({loader.id}, 'reset', [])")
         self._upload = ui.button("Upload", icon="sym_r_upload", color=None)
         self._upload.classes("agk-button agk-button-primary").props(
             "unelevated no-caps"
@@ -168,11 +171,9 @@ class _List:
             "click",
             js_handler=f'(event) => runMethod({loader.id}, "pickFiles", [event])',
         )
-        self._loader = loader
 
     async def _take(self, event: UploadEventArguments) -> None:
         """Add the file that the browser has sent."""
-        self._loader.reset()
         try:
             with tempfile.TemporaryDirectory(prefix="ag-ui-kit-") as place:
                 file = Path(place) / "app.zip"
@@ -215,6 +216,8 @@ class _List:
 
     def _ask_to_delete(self, app: App) -> None:
         """Ask before everything of an app is gone."""
+        if self._question is not None and self._question.value:
+            return  # the second click of a double click
         with self._custom.client.layout, ui.dialog() as dialog:
             dialog.props["aria-label"] = f"Delete {app.spec.title}"
             with ui.element("div").classes("agk agk-card agk-shelf-question"):
@@ -238,9 +241,12 @@ class _List:
                     )
         dialog.on("hide", dialog.delete)
         dialog.open()
+        self._question = dialog
         focus(keep)
 
     async def _delete(self, app: App, dialog: ui.dialog) -> None:
+        if not dialog.value:
+            return  # the second click of a double click
         dialog.close()
         self._say(f"Deleting {app.spec.title}")
         try:
