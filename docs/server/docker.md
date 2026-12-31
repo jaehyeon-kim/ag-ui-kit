@@ -70,7 +70,7 @@ The agent lists orders, and asks before it cancels one:
 
 ![The chat in a browser: a list of conversations on the left, and a question with the buttons Approve and Deny before order 1042 is cancelled](../assets/images/run-in-docker.png)
 
-On Linux, a container reaches Ollama only when it listens on more than `127.0.0.1`. Start it with `OLLAMA_HOST=0.0.0.0:11434`, and keep other computers out with a firewall.
+On Linux, a container reaches Ollama only when it listens on an address other than `127.0.0.1`. Start it with `OLLAMA_HOST=0.0.0.0:11434`, and block access from other computers with a firewall.
 
 ---
 

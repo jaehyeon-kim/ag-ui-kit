@@ -47,7 +47,7 @@ python load.py
 
 `load.py` uploads the simulation of the example to the desflow server. Support Desk and Delivery Dispatch also run it there, and `load.py` waits until the data is in PostgreSQL. The page of the server at `http://127.0.0.1:8090` shows each run, with the login `user` and `password`.
 
-A second `python load.py` takes back what the example has changed, and moves the data to the present day.
+Running `python load.py` again discards the changes and loads the data with current dates.
 
 ---
 
@@ -145,4 +145,4 @@ The programs read these variables. Each has a default that fits the steps above:
 | `STORAGE_SECRET` | any long text, which keeps a login of Support Desk over a restart of its page |
 
 - **Two examples at a time:** for the second one, set `AGENT_PORT=8001`, `WEB_PORT=8081` and `AGENT_URL=http://127.0.0.1:8001` in both terminals. They share the desflow server and PostgreSQL.
-- **End:** Ctrl+C stops each program, and `odctl down --all` the services with the data in them.
+- **Stop:** Ctrl+C stops each program. `odctl down --all` stops the services and removes their data.

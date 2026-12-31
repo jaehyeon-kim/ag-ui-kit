@@ -1,6 +1,6 @@
 """Loads the orders of the shop, as if today were the last day of the simulation.
 
-It takes back what the Support Desk has changed, so a second start gives the first orders again.
+It discards what the Support Desk has changed, so each start gives the original orders.
 desflow and PostgreSQL have to run: python load.py
 """
 

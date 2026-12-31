@@ -4,8 +4,8 @@ Delivery Dispatch is the page of a person who plans the day of five parcel vans 
 
 - [simulated days](#simulated-days) of five vans, which fill a PostgreSQL database
 - [cards with a map, charts and media](#cards), from the results of the agent's tools
-- [an approval](#stops-of-a-broken-van) before stops move to another van
-- [a form](#another-time-for-a-customer) with a day and a time
+- [an approval](#reassign-stops) before stops move to another van
+- [a form](#reschedule-a-delivery) with a day and a time
 - [a page with a map of its own](#page-of-the-dispatcher), which changes when the agent changes something
 
 === "Web"
@@ -25,7 +25,7 @@ The voice message and the photos of a driver, then a chart that compares the dri
 ## Requirements
 
 - **Docker** runs the gallery, the desflow server and PostgreSQL.
-- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation.
+- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation.
 - **[Ollama](https://ollama.com/)** on this computer runs the language model `qwen3.5:4b`, which needs no key. On Linux it has to [listen for containers](index.md#run-an-example).
 
 [Use Another Model](index.md#use-another-model) runs the example with a model of Anthropic, OpenAI or Google.
@@ -39,10 +39,10 @@ ollama pull qwen3.5:4b
 odctl up ag-ui-kit desflow-lite
 ```
 
-Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Delivery Dispatch. It has the status Starting until its data is loaded, which takes a few seconds. Send "Which deliveries are late?". The [Walkthrough](#walkthrough) has the answer, and more to try.
+Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Delivery Dispatch. It has the status Starting until its data is loaded, which takes a few seconds. Send "Which deliveries are late?". The [Walkthrough](#walkthrough) shows the answer and further messages.
 
-- **First data again:** `odctl recreate ag-ui-kit` takes back every change, and moves the data to the present day.
-- **End:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
+- **Reset the data:** `odctl recreate ag-ui-kit` discards every change and loads the data again with current dates.
+- **Stop:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
 
 [Run Without the Gallery](run-without-the-gallery.md){ #runnable-example .moved } downloads the files, to change the code or to open the chat in the terminal. [Full Files](#full-files) shows each of them.
 
@@ -58,7 +58,7 @@ These steps repeat the first picture:
 2. Click "Move the stops". The chat asks before a route changes.
 3. Click "Yes, please". The map draws the new routes, and nobody is without a van any more.
 
-`odctl recreate ag-ui-kit` takes back every change, so the steps can be tried again.
+`odctl recreate ag-ui-kit` discards every change, so the steps can be repeated.
 
 **Drivers:** "What did the driver say about the bakery stop?" brings a voice message with its words and photos, and "How are the drivers doing?" compares the five drivers. Both are in the second picture above.
 
@@ -349,7 +349,7 @@ def _answer_of(result: ToolReturnPart) -> str:
     return result.content.get("say", "") if isinstance(result.content, dict) else ""
 ```
 
-`offer` chooses the tools that the model sees in each step. It holds one of them back until the dispatcher has sent the [form](#another-time-for-a-customer):
+`offer` chooses the tools that the model sees in each step. It holds one of them back until the dispatcher has sent the [form](#reschedule-a-delivery):
 
 ```python title="examples/delivery_dispatch/agent.py:offer"
 async def offer(
@@ -645,7 +645,9 @@ media = Media(
 
 ---
 
-## Stops of a Broken Van
+<a id="stops-of-a-broken-van"></a>
+
+## Reassign Stops
 
 `find_vans` only reads. For each stop it chooses the van whose customers then wait least:
 
@@ -787,7 +789,9 @@ def van_of_each(proposal: dict[str, Any]) -> dict[str, int]:
 
 ---
 
-## Another Time for a Customer
+<a id="another-time-for-a-customer"></a>
+
+## Reschedule a Delivery
 
 `move_form` returns what the form shows, and changes nothing. `move_delivery` books the time. The model sees that tool only after a message that starts with "Book", which the form writes:
 
@@ -1302,7 +1306,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     ```python title="examples/delivery_dispatch/load.py"
     """Loads the routes of the vans, for today from 10:52 and for yesterday before that.
 
-    It takes back every change of the dispatcher, so a second start gives the first routes again.
+    It discards every change of the dispatcher, so each start gives the original routes.
     desflow and PostgreSQL have to run: python load.py
     """
 

@@ -40,9 +40,9 @@ odctl up ag-ui-kit desflow-lite
 3. Open the chat with the round button in the corner of the page. The other two examples show their chat at once.
 4. Send a message, such as "Where is my order?". The first answer takes longer, because Ollama loads the model.
 
-- **First data again:** `odctl recreate ag-ui-kit` starts the gallery again. It takes back what a user changed in an example, and moves the data to the present day.
-- **Ollama on Linux:** a container reaches it only when it listens on more than `127.0.0.1`. Start it with `OLLAMA_HOST=0.0.0.0:11434 ollama serve`, and keep other computers out with a firewall.
-- **End:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
+- **Reset the data:** `odctl recreate ag-ui-kit` restarts the gallery, discards the changes made in the examples and loads their data again with current dates.
+- **Ollama on Linux:** a container reaches it only when it listens on an address other than `127.0.0.1`. Start it with `OLLAMA_HOST=0.0.0.0:11434 ollama serve`, and block access from other computers with a firewall.
+- **Stop:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
 
 ---
 

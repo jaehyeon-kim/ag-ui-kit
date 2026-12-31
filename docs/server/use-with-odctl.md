@@ -8,13 +8,13 @@
 
 ## Start the Gallery
 
-This needs Docker, and odctl 1.17.0 or later. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation:
+This needs Docker, and odctl 1.17.0 or later. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation:
 
 ```bash
 odctl up ag-ui-kit desflow-lite
 ```
 
-Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`. The list shows Support Desk, Warehouse Operations and Delivery Dispatch. For a moment they have the status Starting, while the gallery loads their data.
+Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`. The list shows Support Desk, Warehouse Operations and Delivery Dispatch. Their status is Starting until the gallery has loaded their data.
 
 The examples use the model `qwen3.5:4b` of [Ollama](https://ollama.com/) on the host. After this command, open one and send a message:
 
@@ -113,7 +113,7 @@ gallery:
 ag-ui-kit apps upload order-assistant
 ```
 
-[Agent That Already Runs](gallery.md#agent-that-already-runs) lists the fields for the look and the headers. [Connect to an Agent](docker.md#connect-to-an-agent) describes on which address an agent on Linux has to listen. A container of another Compose file joins the network `odctl` as an external network.
+[Agent That Already Runs](gallery.md#agent-that-already-runs) lists the fields for the colours, the logo and the headers. [Connect to an Agent](docker.md#connect-to-an-agent) describes on which address an agent on Linux has to listen. A container of another Compose file joins the network `odctl` as an external network.
 
 ---
 

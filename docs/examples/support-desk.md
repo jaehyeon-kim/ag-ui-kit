@@ -23,7 +23,7 @@ The Support Desk is the support chat of an online shop. A customer logs in, sees
 ## Requirements
 
 - **Docker** runs the gallery, the desflow server and PostgreSQL.
-- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation.
+- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation.
 - **[Ollama](https://ollama.com/)** on this computer runs the language model `qwen3.5:4b`, which needs no key. It also reads the photos of this example. On Linux it has to [listen for containers](index.md#run-an-example).
 
 [Use Another Model](index.md#use-another-model) runs the example with a model of Anthropic, OpenAI or Google.
@@ -37,10 +37,10 @@ ollama pull qwen3.5:4b
 odctl up ag-ui-kit desflow-lite
 ```
 
-Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Support Desk. It has the status Starting until its data is loaded, which takes a few seconds. Open the chat with the round button in the corner of the page, and send "Where is my order?". The [Walkthrough](#walkthrough) has the answer, and more to try.
+Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Support Desk. It has the status Starting until its data is loaded, which takes a few seconds. Open the chat with the round button in the corner of the page, and send "Where is my order?". The [Walkthrough](#walkthrough) shows the answer and further messages.
 
-- **First data again:** `odctl recreate ag-ui-kit` takes back every change, and moves the data to the present day.
-- **End:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
+- **Reset the data:** `odctl recreate ag-ui-kit` discards every change and loads the data again with current dates.
+- **Stop:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
 
 [Run Without the Gallery](run-without-the-gallery.md){ #runnable-example .moved } downloads the files, to change the code or to open the chat in the terminal. [Full Files](#full-files) shows each of them.
 
@@ -60,7 +60,7 @@ These steps repeat the first picture:
 
 ![Two chats side by side: the rules for returns with two scarves that can go back, and the box for the code of a voucher](../assets/images/support-desk-returns.png)
 
-**A damaged scarf:** the button "+" adds a photo to a message, and a file can also be dropped on the chat. [`wool-scarf.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/examples/support_desk/photos/wool-scarf.png) of the example will do. Send it with "My scarf arrived with a hole in it.". Choose in the form what is wrong and what should happen, agree, and click "Send":
+**A damaged scarf:** the button "+" adds a photo to a message, and a file can also be dropped on the chat. [`wool-scarf.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/examples/support_desk/photos/wool-scarf.png) of the example is a suitable file. Send it with "My scarf arrived with a hole in it.". Choose in the form what is wrong and what should happen, agree, and click "Send":
 
 ![The customer drops a photo of a scarf into the chat, chooses in the form to keep it, and the order shows that half the price is paid back](../assets/moving/support-desk-refund-web.gif)
 
@@ -74,7 +74,7 @@ These steps repeat the first picture:
 
 **Limits to try:** ask for the order of somebody else, such as "Where is order 1003?", or for a refund of $500. The agent finds only the customer's own orders, and no message changes an amount.
 
-To try the steps again with the first orders, run `odctl recreate ag-ui-kit`.
+To repeat the steps, reset the orders with `odctl recreate ag-ui-kit`.
 
 ---
 
@@ -1548,7 +1548,7 @@ The gallery has a login of its own, so the page shows this one only [without the
     ```python title="examples/support_desk/load.py"
     """Loads the orders of the shop, as if today were the last day of the simulation.
 
-    It takes back what the Support Desk has changed, so a second start gives the first orders again.
+    It discards what the Support Desk has changed, so each start gives the original orders.
     desflow and PostgreSQL have to run: python load.py
     """
 

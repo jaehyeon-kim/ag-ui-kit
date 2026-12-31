@@ -14,13 +14,13 @@
 
 ## Start the Gallery
 
-[odctl](https://jaehyeon.me/odctl/) starts the gallery in Docker, together with the services that the examples read. Docker has to run, and [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation:
+[odctl](https://jaehyeon.me/odctl/) starts the gallery in Docker, together with the services that the examples read. Docker has to run, and [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation:
 
 ```bash
 odctl up ag-ui-kit desflow-lite
 ```
 
-Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`. The list shows the three examples. [Use with odctl](use-with-odctl.md) describes this setup, and [Examples](../examples/index.md) shows what to try.
+Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`. The list shows the three examples. [Use with odctl](use-with-odctl.md) describes this setup, and [Examples](../examples/index.md) lists messages to send.
 
 **Give a login only to people who may run programs on this computer.** An app is code that runs in the container, or on the computer without Docker. The apps have separate packages and programs, but one app can read the files of another. On an address that other computers reach, the gallery does not start without a login.
 
@@ -212,7 +212,7 @@ uvicorn>=0.38.0
 | `web` | `web.py` | the program of the chat |
 | `env` | none | the [settings of the programs](#settings-of-an-app) |
 | `gallery` | none | `url`, `user` and `password` of the gallery, for the [upload](#upload-and-delete) |
-| `logo`, `colors`, `dark_colors`, `headers` | none | the look and the headers of a chat that the gallery makes for [an agent that already runs](#agent-that-already-runs) |
+| `logo`, `colors`, `dark_colors`, `headers` | none | the appearance and the headers of the chat that the gallery provides for [an agent that already runs](#agent-that-already-runs) |
 | `data` | none | a program that loads the data. The gallery runs it for the examples only |
 
 - **User:** the header `X-Forwarded-User` holds the name of the user who has logged in to the gallery. The gallery removes a header of this name that a visitor sends.
@@ -262,7 +262,7 @@ An app sees no other setting of the gallery.
 | `openai:gpt-5.6-sol` | the key of OpenAI |
 | `google:gemini-3.8-flash` | the key of Google |
 
-The key stands in `app.yaml` and nowhere else. The gallery reads no key from its own variables. When the key is missing, the app does not start, and its entry in the list says so.
+The gallery reads the key from `app.yaml` only, and not from its own variables. When the key is missing, the app does not start, and its entry in the list says so.
 
 **Keep an `app.yaml` with a key out of git.** Add the file to `.gitignore`, or remove the key before a commit.
 
@@ -318,7 +318,7 @@ In the browser, the button **Upload** takes a zip file of the folder, and each u
 
 ## Agent That Already Runs
 
-An agent that runs elsewhere needs only an `app.yaml` with its address. The gallery makes the chat, the one of [`ag-ui-kit serve`](index.md), and installs nothing. Save this file in a folder `order-assistant`:
+An agent that runs elsewhere needs only an `app.yaml` with its address. The gallery provides the same chat as [`ag-ui-kit serve`](index.md) and installs nothing. Save this file in a folder `order-assistant`:
 
 ```yaml title="docs/snippets/gallery/order-assistant/app.yaml"
 title: Order Assistant
@@ -343,7 +343,7 @@ gallery:
 | in a container of the same Docker network | `http://my-agent:8000/`, with the name of the container |
 | on this computer, and the gallery without Docker | `http://127.0.0.1:8000/` |
 
-The agent of [First Chat](../get-started/first-chat.md) will do for a trial. Upload the folder, and open Order Assistant in the list:
+The agent of [First Chat](../get-started/first-chat.md) can serve as a test. Upload the folder, and open Order Assistant in the list:
 
 ```bash
 ag-ui-kit apps upload order-assistant
@@ -359,7 +359,7 @@ These fields are for this chat, and each is optional:
 
 - **Conversations:** they are in the folder of the app, so a delete removes them.
 - **Settings of the agent:** `env` has no effect on a program that already runs, so the gallery refuses it here.
-- **Chat with cards:** add a `web.py` and a `requirements.txt` to the folder. The app then has its own chat, and `web.py` sets the look and the headers.
+- **Chat with cards:** add a `web.py` and a `requirements.txt` to the folder. The app then has its own chat, and `web.py` sets its appearance and the headers.
 - **Linux:** a container cannot reach a program that listens on `127.0.0.1` of the host. [Connect to an Agent](docker.md#connect-to-an-agent) names the address on which the agent has to listen.
 - **Without an upload:** the variable `AG_UI_KIT_AGENT` of the gallery puts one agent into the list. [Settings](settings.md#gallery) describes it.
 
@@ -377,7 +377,7 @@ These fields are for this chat, and each is optional:
 
 - **Stop:** after 15 minutes without an open page and without a run of the agent, the app stops. `idle_minutes` in [`gallery.yaml`](settings.md#gallery) changes this. The gallery does not see the runs of an agent at another address, so an app with one stops after an hour without a page.
 - **Crash:** an app that ends by itself starts again, three times at most.
-- **Examples:** the gallery loads their data when it starts, which takes a few seconds, with dates that end today or yesterday. Changes that a user made in an example are then gone. While a service does not answer, the gallery tries again every five seconds.
+- **Examples:** the gallery loads their data when it starts, which takes a few seconds, with dates that end today or yesterday. This discards the changes made in an example. While a service does not answer, the gallery tries again every five seconds.
 - **Memory:** a running example takes about 250 MB, and the gallery about 120 MB.
 
 ---

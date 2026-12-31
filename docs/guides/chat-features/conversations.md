@@ -53,7 +53,9 @@ The file holds the messages, the shared state, the titles and the times:
 
 ---
 
-## Leave While the Agent Works
+<a id="leave-while-the-agent-works"></a>
+
+## Background Runs
 
 The agent works on when the user loads the page again, closes it, loses the connection or opens another conversation. The list marks the conversations in which the agent works, and those in which it waits for an answer. An opened conversation shows the answer as far as it is, and the answer goes on from there.
 

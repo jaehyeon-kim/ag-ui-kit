@@ -95,7 +95,7 @@ These commands need no Python code. [Command Line](cli/index.md) lists all of th
 - [How It Works](how-it-works.md): runs, events, widgets, state and approvals
 - [Guides](guides/index.md): each part with its options and limits
 - [Components](components/index.md): the parts of the chat and each widget, with pictures and code
-- [Configuration](configuration/index.md): the look, and every option
+- [Configuration](configuration/index.md): the theme, the icons and every option
 - [Server](server/index.md): a web chat with a login and a gallery of applications, with odctl, a Docker image or a command
 - [Examples](examples/index.md): three complete applications, for a shop, a warehouse and a delivery service
 - [AI Assistants](ai/index.md): the rules and tools of ag-ui-kit for a coding assistant

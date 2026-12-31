@@ -22,7 +22,7 @@
 | `attachments` | `None` | `Attachments` | the files that a message [may have](../guides/chat-features/attachments.md) |
 | `conversations` | `None` | `Store` | where the [conversations](../guides/chat-features/conversations.md) are kept |
 | `user` | `None` | function | returns the name of the user, sync or async. The user sees only [their conversations](../guides/chat-features/conversations.md#separate-the-users) |
-| `keep_running` | `3600.0` | seconds, or `None` | how long the agent [works on when no page shows its conversation](../guides/chat-features/conversations.md#leave-while-the-agent-works). `0` ends a run with its page, and a number below 0 raises a `ValueError` |
+| `keep_running` | `3600.0` | seconds, or `None` | how long the agent [works on when no page shows its conversation](../guides/chat-features/conversations.md#background-runs). `0` ends a run with its page, and a number below 0 raises a `ValueError` |
 
 **Cards and interfaces**
 

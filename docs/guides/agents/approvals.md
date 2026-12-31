@@ -4,7 +4,9 @@ An **approval** is a question of the agent that the user answers in the chat bef
 
 ---
 
-## Tools That Ask First
+<a id="tools-that-ask-first"></a>
+
+## Tools That Need Approval
 
 In Pydantic AI, `requires_approval=True` stops the run before the tool starts:
 

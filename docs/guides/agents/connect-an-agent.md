@@ -22,7 +22,7 @@ async def run(request):
 app = Starlette(routes=[Route("/", run, methods=["POST"])])
 ```
 
-An agent that asks for approvals also keeps the conversation on its side, with a [conversation store of Pydantic AI](approvals.md#tools-that-ask-first).
+An agent that asks for approvals also keeps the conversation on its side, with a [conversation store of Pydantic AI](approvals.md#tools-that-need-approval).
 
 ---
 

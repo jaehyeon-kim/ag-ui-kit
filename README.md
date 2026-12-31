@@ -190,7 +190,7 @@ Each of these is an option of `web.run` and `terminal.run`, unless the table say
 | Feature | What it does |
 |---|---|
 | [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/conversations/) | keeps the conversations of each user in SQLite or a custom store, with search, pins and export |
-| [Runs without a page](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/conversations/#leave-while-the-agent-works) | on the web, the agent works on while the page is closed, and a [notice](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#notices) says when the answer is ready |
+| [Runs without a page](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/conversations/#background-runs) | on the web, the agent works on while the page is closed, and a [notice](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#notices) says when the answer is ready |
 | [Catalog functions](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/catalog-functions/) | a card that the agent draws calls Python functions of the application, for a value, a check or a button |
 | [Several agents](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/several-agents/) | a choice of agents, and the work of sub-agents under their names |
 | [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/attachments/) | images and documents with a message |
@@ -269,7 +269,7 @@ claude plugin install ag-ui-kit@ag-ui-kit
 - [First Chat](https://jaehyeon.me/ag-ui-kit/latest/get-started/first-chat/): a small agent and its chat
 - [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/): runs, events, widgets, state and approvals
 - [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/): each part with its options and limits
-- [Configuration](https://jaehyeon.me/ag-ui-kit/latest/configuration/): the look, and every option
+- [Configuration](https://jaehyeon.me/ag-ui-kit/latest/configuration/): the theme, the icons and every option
 - [Server](https://jaehyeon.me/ag-ui-kit/latest/server/): a web chat with a login and a gallery of applications, with odctl, a Docker image or a command
 - [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): three complete applications. [desflow](https://jaehyeon.me/desflow/) simulates their data, and [odctl](https://jaehyeon.me/odctl/) starts their services in Docker
 - [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/): a comparison with other ways to build the interface

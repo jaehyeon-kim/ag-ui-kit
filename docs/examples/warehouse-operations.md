@@ -22,7 +22,7 @@ Warehouse Operations is the page of a manager who plans the staff of a warehouse
 ## Requirements
 
 - **Docker** runs the gallery, the desflow server and PostgreSQL.
-- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation.
+- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation.
 - **[Ollama](https://ollama.com/)** on this computer runs the language model `qwen3.5:4b`, which needs no key. On Linux it has to [listen for containers](index.md#run-an-example).
 
 [Use Another Model](index.md#use-another-model) runs the example with a model of Anthropic, OpenAI or Google.
@@ -36,10 +36,10 @@ ollama pull qwen3.5:4b
 odctl up ag-ui-kit desflow-lite
 ```
 
-Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Warehouse Operations. It has the status Starting until its data is loaded, which takes a few seconds. Send "Would a third packer help?". The [Walkthrough](#walkthrough) has the answer, and more to try.
+Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Warehouse Operations. It has the status Starting until its data is loaded, which takes a few seconds. Send "Would a third packer help?". The [Walkthrough](#walkthrough) shows the answer and further messages.
 
-- **First data again:** `odctl recreate ag-ui-kit` takes back every change, and moves the data to the present day.
-- **End:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
+- **Reset the data:** `odctl recreate ag-ui-kit` discards every change and loads the data again with current dates.
+- **Stop:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
 
 [Run Without the Gallery](run-without-the-gallery.md){ #runnable-example .moved } downloads the files, to change the code or to open the chat in the terminal. [Full Files](#full-files) shows each of them.
 

@@ -19,7 +19,7 @@ The server shows the results of tools as text, and approvals with their argument
 
 ## Start with odctl
 
-[odctl](https://jaehyeon.me/odctl/) starts the [gallery](gallery.md) in Docker with one command. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation:
+[odctl](https://jaehyeon.me/odctl/) starts the [gallery](gallery.md) in Docker with one command. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation:
 
 ```bash
 odctl up ag-ui-kit
