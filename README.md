@@ -28,10 +28,8 @@ uv pip install ag-ui-kit
 ag-ui-kit examples get support-desk
 cd support-desk
 uv pip install -r requirements.txt
-odctl init
 odctl up desflow-lite
-desflow remote sim push shop.yaml --name support-desk
-desflow remote run start support-desk --wait
+python load.py
 export LLM_MODEL=ollama:qwen3.5:4b
 python agent.py
 ```
@@ -222,6 +220,29 @@ Each of these is an option of `web.run` and `terminal.run`, unless the table say
 | [Token usage](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#token-usage) | the tokens of each run, below the answer or in a function |
 | [Speech](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/#speak-and-listen) | a microphone, and answers read aloud, on the web only |
 | [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/debug-and-test/inspector/) | the events, the tools and the state beside the chat |
+
+## Host Several Applications
+
+A gallery lists applications at one address, with one login, and starts each of them when a user opens it. An application is a folder with an agent, a chat, a `requirements.txt` and an `app.yaml`, which names its title and its model:
+
+```yaml title="docs/snippets/gallery/invoices/app.yaml"
+title: Invoices
+description: Answers questions about unpaid invoices
+icon: 🧾
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+```
+
+```bash
+uv pip install "ag-ui-kit[gallery]"
+ag-ui-kit gallery                 # the page, at http://127.0.0.1:8080
+ag-ui-kit apps upload invoices    # in a second terminal
+```
+
+![The gallery opens the Support Desk, which answers a question about an order, and then goes back to the list and opens Warehouse Operations](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/gallery-web.gif)
+
+[Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/) describes the format, the keys of the models and the Docker image, which holds the three examples.
 
 ## Test Without a Model
 

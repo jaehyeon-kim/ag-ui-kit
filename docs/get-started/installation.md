@@ -41,6 +41,7 @@ ag-ui-kit --version
 | `ag-ui-kit` | the client, the cards, and the commands `ask`, `check`, `examples`, `export`, `validate` and `widgets` |
 | `ag-ui-kit[web]` | the web channel, on [NiceGUI](https://nicegui.io/), and the command `serve` |
 | `ag-ui-kit[terminal]` | the terminal channel, on [Textual](https://textual.textualize.io/), and the command `run` |
+| `ag-ui-kit[gallery]` | the web channel, and the command `gallery`, a [page that lists and runs apps](../server/gallery.md) |
 | `ag-ui-kit[mcp]` | the command `mcp`, a server for AI coding assistants |
 | `ag-ui-kit[all]` | all of these |
 

@@ -6,7 +6,7 @@
 
 ## Start the Chat
 
-Run this in the folder that holds `.odctl`:
+One command starts it:
 
 ```bash
 odctl up ag-ui-kit
@@ -23,9 +23,10 @@ Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`.
 
 ## Set the Model
 
-The example agent has no model at first, and answers which setting is missing. `LLM_MODEL` in `.odctl/.env` names the model. With [Ollama](https://ollama.com/) on the host, after `ollama pull qwen3.5:4b`:
+The example agent has no model at first, and answers which setting is missing. `odctl init` copies the files of odctl to the folder `.odctl`, where `LLM_MODEL` in the file `.env` names the model. Run `odctl init` once, and every later command in the same folder. With [Ollama](https://ollama.com/) on the host, after `ollama pull qwen3.5:4b`:
 
 ```bash
+odctl init
 sed -i.bak 's|^LLM_MODEL=.*|LLM_MODEL="qwen3.5:4b"|' .odctl/.env
 odctl recreate ag-ui-kit
 ```

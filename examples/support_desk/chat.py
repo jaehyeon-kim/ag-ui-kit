@@ -20,7 +20,7 @@ from ag_ui_kit.client.items import MessageItem
 from cards import cards
 from refund_form import a2ui
 
-AGENT = "http://127.0.0.1:8000"
+AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000")
 USER = os.environ.get("SUPPORT_DESK_USER", "user")
 # The customer behind each login. A shop reads this from its database
 CUSTOMERS = {USER: os.environ.get("SUPPORT_DESK_CUSTOMER", "ana@example.com")}

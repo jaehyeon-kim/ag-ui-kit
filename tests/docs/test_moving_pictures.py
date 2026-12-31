@@ -44,6 +44,7 @@ PAGES = {
         "guides/results-and-interfaces/agent-interfaces.md",
         "../README.md",
     ],
+    "gallery-web": ["server/gallery.md", "../README.md"],
     "agent-pages-packing-web": ["guides/results-and-interfaces/agent-pages.md"],
     "support-desk-refund-web": ["examples/support-desk.md"],
     "support-desk-swap-web": ["examples/support-desk.md"],

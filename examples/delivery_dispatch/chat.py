@@ -1,14 +1,15 @@
 """What the web page and the terminal of Delivery Dispatch have in common."""
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from ag_ui_kit import ChatSession, Labels, Media
-from cards import actions, cards
+from cards import AGENT, actions, cards
 
 # --8<-- [start:media]
 media = Media(
     # The agent serves the photos, which a terminal then draws too
-    picture_hosts=["127.0.0.1"],
+    picture_hosts=[urlsplit(AGENT).hostname or ""],
     map_tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     map_credit="© OpenStreetMap contributors",
     map_credit_url="https://www.openstreetmap.org/copyright",
@@ -51,7 +52,7 @@ options: dict[str, Any] = {
             "move_stops": "Move the stops",
             "move_form": "Open the form",
             "move_delivery": "Book the new time",
-            "compare_drivers": "Add up the week",
+            "compare_drivers": "Add up three days",
             "show_delays": "Add up the delays",
         },
     ),

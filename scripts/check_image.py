@@ -5,12 +5,14 @@
 It starts the Compose file of the guide with the image, under a project name of its own and
 on a free port, and removes only that. The chat container then sends messages to an agent in
 the same network, which is the Shop Assistant, and to a scripted agent on this computer. The
-second one also stands for the model server, so no real model is asked. It needs only the
-standard library and Docker.
+second one also stands for the model server, so no real model is asked. At the end it starts
+the gallery, uploads an app and deletes it. It needs only the standard library and Docker.
 
 Usage: python scripts/check_image.py <image>
 """
 
+import base64
+import io
 import json
 import os
 import platform
@@ -25,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -70,6 +73,26 @@ from ag_ui_kit import ConversationStore
 store = ConversationStore(os.environ["AG_UI_KIT_CONVERSATIONS"])
 print(len(store.list_conversations("ann")), len(store.list_conversations("bob")))
 """
+
+# An app of the standard library, whose packages need no network
+APP = """
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+class Page(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(f"I use {os.environ['LLM_MODEL']}.".encode())
+
+ThreadingHTTPServer(("127.0.0.1", int(os.environ[NAME])), Page).serve_forever()
+"""
+# The packages of the examples, with the client of each provider
+PACKAGES = (
+    "import psycopg, uvicorn, ag_ui_kit.web, pydantic_ai.ui.ag_ui;"
+    "import pydantic_ai.models.openai, pydantic_ai.models.anthropic;"
+    "import pydantic_ai.models.google; print(1)"
+)
 
 
 class _Scripted(BaseHTTPRequestHandler):
@@ -418,6 +441,91 @@ def check(project: Project, port: int) -> None:
     expect(f"both stop in time, after {seconds} s", seconds, lambda s: s < 20)
 
 
+def check_gallery(project: Project) -> None:
+    """Start the gallery, upload an app, open it and delete it.
+
+    Args:
+        project (Project): Gives the image and a name.
+    """
+    name = f"{project.name}-gallery"
+    login = base64.b64encode(f"user:{PASSWORD}".encode()).decode()
+
+    def call(method: str, path: str, body: bytes | None = None) -> Any:
+        """Call the API of the gallery."""
+        request = urllib.request.Request(
+            f"{address}/api/apps{path}", body, method=method
+        )
+        request.add_header("Authorization", f"Basic {login}")
+        with urllib.request.urlopen(request, timeout=60) as answer:
+            text = answer.read()
+        return json.loads(text) if text else None
+
+    def wait(what: str, look: Callable[[], bool]) -> None:
+        """Wait for a change of the gallery."""
+        for _ in range(120):
+            if look():
+                print(f"ok  {what}")
+                return
+            time.sleep(0.5)
+        raise AssertionError(f"{what}: {project.docker('logs', name)}")
+
+    try:
+        project.docker(
+            *("run", "--detach", "--name", name, "--publish", "127.0.0.1:0:8080"),
+            *("--env", f"AG_UI_KIT_PASSWORD={PASSWORD}"),
+            *("--add-host", "host.docker.internal:host-gateway"),
+            *(project.image, "ag-ui-kit", "gallery"),
+        )
+        address = f"http://{project.docker('port', name, '8080').split()[0]}"
+
+        def is_up() -> bool:
+            try:
+                return bool(ask(f"{address}/health").status == 200)
+            except OSError:
+                return False
+
+        wait("the gallery starts", is_up)
+        expect("it asks for a login", ask(address).status, lambda s: s == 401)
+        titles = [app["title"] for app in call("GET", "")["apps"]]
+        expect("it lists the three examples", titles, lambda found: len(found) == 3)
+        found = project.docker("exec", name, "python", "-c", PACKAGES).strip()
+        expect("the image has their packages", found, lambda text: text == "1")
+
+        with io.BytesIO() as file:
+            with zipfile.ZipFile(file, "w") as made:
+                made.writestr("app.yaml", "title: Own App\nmodel: ollama:own\n")
+                made.writestr("requirements.txt", "")
+                made.writestr("agent.py", f"NAME = 'AGENT_PORT'\n{APP}")
+                made.writestr("web.py", f"NAME = 'WEB_PORT'\n{APP}")
+            uploaded = call("POST", "", file.getvalue())
+        expect("it takes an app", uploaded["name"], lambda text: text == "own-app")
+        wait(
+            "it installs the packages",
+            lambda: call("GET", "/own-app")["status"] == "ready",
+        )
+        entered = ask(address, {"user": "user", "password": PASSWORD})
+        cookie = str(entered.headers["Set-Cookie"]).partition(";")[0]
+        ask(f"{address}/open/own-app", Cookie=cookie)
+        wait(
+            "it runs the app with its own model",
+            lambda: (
+                ask(f"{address}/apps/own-app/", Cookie=cookie).read()
+                == b"I use ollama:own."
+            ),
+        )
+        call("DELETE", "/own-app")
+        left = project.docker("exec", name, "ls", "/data/gallery/apps").strip()
+        expect("nothing is left of a deleted app", left, lambda text: text == "")
+        logs = project.docker("logs", name)
+        expect("no log holds the password", PASSWORD in logs, lambda one: not one)
+        started = time.monotonic()
+        project.docker("stop", "--timeout", "30", name)
+        seconds = round(time.monotonic() - started)
+        expect(f"it stops in time, after {seconds} s", seconds, lambda s: s < 20)
+    finally:
+        project.docker("rm", "--force", "--volumes", name, check=False)
+
+
 def main() -> None:
     """Check the image given on the command line, and remove what was started."""
     if len(sys.argv) != 2:
@@ -431,6 +539,7 @@ def main() -> None:
         project = Project(sys.argv[1], Path(folder))
         try:
             check(project, server.server_port)
+            check_gallery(project)
         except AssertionError as error:
             print(
                 project.compose(

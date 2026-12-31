@@ -80,6 +80,7 @@ These commands need no Python code. [Command Line](cli/index.md) lists all of th
 | Command | What it does |
 |---|---|
 | `ag-ui-kit serve URL` | a [web chat](server/index.md) with a login, also as a [Docker image](server/docker.md) |
+| `ag-ui-kit gallery` | a page that [lists applications](server/gallery.md) and runs them, with a login |
 | `ag-ui-kit run URL` | a chat [in the terminal](cli/run.md) |
 | `ag-ui-kit ask URL QUESTION` | one question [from a script](cli/ask.md) |
 | `ag-ui-kit export FILE` | the conversations of a store [as Markdown or JSON files](cli/export.md) |
@@ -95,7 +96,7 @@ These commands need no Python code. [Command Line](cli/index.md) lists all of th
 - [Guides](guides/index.md): each part with its options and limits
 - [Components](components/index.md): the parts of the chat and each widget, with pictures and code
 - [Configuration](configuration/index.md): the look, and every option
-- [Server](server/index.md): a web chat with a login, from a command, a Docker image or odctl
+- [Server](server/index.md): a web chat with a login, from a command, a Docker image or odctl, and a gallery of applications
 - [Examples](examples/index.md): three complete applications, for a shop, a warehouse and a delivery service
 - [AI Assistants](ai/index.md): the rules and tools of ag-ui-kit for a coding assistant
 - [Command Line](cli/index.md) and [Python API](reference/api/index.md): every command, class and function

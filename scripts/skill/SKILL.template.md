@@ -1,6 +1,6 @@
 ---
 name: ag-ui-kit
-description: Put an AG-UI agent, such as a Pydantic AI agent, on the web or in the terminal from Python with ag-ui-kit, show its tool results and state as cards, ask for approvals, ask an agent from a shell script, and check its AG-UI stream. Use when a task mentions ag-ui-kit or AG-UI, a chat interface for a Python agent, a script or a scheduled job that asks an AG-UI agent a question, or an AG-UI endpoint that a client refuses.
+description: Put an AG-UI agent, such as a Pydantic AI agent, on the web or in the terminal from Python with ag-ui-kit, show its tool results and state as cards, ask for approvals, ask an agent from a shell script, put an app into the gallery, and check an AG-UI stream. Use when a task mentions ag-ui-kit or AG-UI, a chat interface for a Python agent, an app.yaml for a gallery of agents, a script or a scheduled job that asks an AG-UI agent a question, or an AG-UI endpoint that a client refuses.
 license: MIT
 compatibility: ag-ui-kit {{version}} or later, Python 3.11 or later
 metadata:
@@ -20,8 +20,9 @@ Read each reference page at the exact path given below, with nothing added. Clau
 | `pip install ag-ui-kit` | the client, cards, `ScriptedAgent`, and the commands `ask`, `widgets`, `validate`, `check` and `export` |
 | `pip install "ag-ui-kit[web]"` | `ag_ui_kit.web`: the chat in a browser, and `ag-ui-kit serve` |
 | `pip install "ag-ui-kit[terminal]"` | `ag_ui_kit.terminal`: the chat in a terminal, and `ag-ui-kit run` |
+| `pip install "ag-ui-kit[gallery]"` | `web`, and `ag-ui-kit gallery`, a page that lists apps and runs them |
 | `pip install "ag-ui-kit[mcp]"` | `ag-ui-kit mcp`: the tools below for an AI assistant |
-| `pip install "ag-ui-kit[all]"` | all three |
+| `pip install "ag-ui-kit[all]"` | all of them |
 
 Install Pydantic AI's side with `pip install "pydantic-ai-slim[ag-ui]" uvicorn`.
 
@@ -146,6 +147,24 @@ Allow only the `types` of files that the agent's model reads. Files reach the mo
 `web.run` also takes `host`, `port` and `show`. Its page has no login, so leave `host` at `127.0.0.1` unless the user asks for more. `ag-ui-kit serve` has one: the variable `AG_UI_KIT_PASSWORD`, or `--users` with a file of `name:password` lines. Behind a proxy that has a login, `--user-header X-Forwarded-User` takes the name from its header, and the variable `FORWARDED_ALLOW_IPS` has to name the address of the proxy, because the header of any other address is refused. `--keep-days` and `--keep-running` are the two options above. It refuses `--host 0.0.0.0` without a login, and `--allow-no-login` is for the user to decide. Headers for the agent, such as a token, come from the variable `AG_UI_KIT_HEADERS`, one `Name: value` in a line, or from a file named with `--headers-file`. Never put a password or a token on the command line. The image `ghcr.io/jaehyeon-kim/ag-ui-kit` runs this command in Docker, with a variable such as `AG_UI_KIT_AGENT` for each option. In a container, an agent on the computer itself has the address `http://host.docker.internal:8000/`, and on Linux the container needs `--add-host host.docker.internal:host-gateway` for it. `web.chat` puts the chat into a page of the user's own NiceGUI application, inside an element with a height. Use it in a page that knows the user when each user has a token of their own, because `web.run` sends the same `headers` for everyone.
 
 With `conversations`, each user of a web page needs their own name, or everybody sees every conversation. `web.run` takes `user` as a function that returns the name for the current page, and `web.chat` and `terminal.run` take the name itself. The name comes from the login, never from something a visitor can type, such as a query parameter. Without `user`, `web.run` keeps conversations only on `127.0.0.1`.
+
+## Apps for the Gallery
+
+`ag-ui-kit gallery` serves a page that lists apps and runs the ones that users open. An app is a folder with an agent, a chat, a `requirements.txt` that names the packages of both, and an `app.yaml`:
+
+```yaml
+title: Invoices                # the only field that is needed
+description: Answers questions about unpaid invoices
+icon: icon.svg                 # a picture in the folder, an emoji or up to three letters
+model: ollama:qwen3.5:4b       # the provider and the model
+agent: agent.py                # or the address of an agent that already runs
+web: web.py
+variables: [INVOICE_DB]        # more variables of the gallery that the app may read
+```
+
+The gallery starts both programs, and an app reads where they stand from variables. `agent.py` listens on `127.0.0.1` at `int(os.environ["AGENT_PORT"])` and takes its model from `LLM_MODEL`, which holds `model`. `web.py` passes `os.environ["AGENT_URL"]` to `web.run`, with `port=int(os.environ["WEB_PORT"])` and `show=False`. Give each variable a default, so that the app also runs alone. The app gets the key of its own provider only, such as `ANTHROPIC_API_KEY`, from the variables of the gallery: never write a key into the folder. The page has the login of the gallery, so `web.run` needs none. The header `X-Forwarded-User` of the request holds the name of the user, quoted as in a URL, for `user=`.
+
+Run `ag-ui-kit apps check FOLDER` after each change. `ag-ui-kit apps upload FOLDER` adds the app to a running gallery, `apps list` shows its status, and `apps delete NAME` removes it. `--url` or `AG_UI_KIT_GALLERY_URL` names a gallery on another address, and `--no-wait` does not wait for the packages. A second upload stands beside the first one as `invoices-2`. The options `--data`, `--examples` and `--idle` of the gallery set its folder, a folder of apps that nobody can delete, and the minutes after which an unused app stops. `--agent URL` lists an agent that already runs, with a plain chat. An app is code that runs on that computer, so the user decides who gets a login.
 
 ## Approvals
 

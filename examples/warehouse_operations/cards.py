@@ -1,5 +1,6 @@
 """The cards of Warehouse Operations, which the web page and the terminal both use."""
 
+import os
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -51,6 +52,9 @@ from ag_ui_kit import (
 )
 from simulation import BUSY, ORDERS, OVERLOADED, PACKERS, URL, load_of, packers_of
 
+AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000").rstrip("/")
+# The browser of the gallery may not reach the desflow server at its address
+IN_GALLERY = bool(os.environ.get("AG_UI_KIT_GALLERY"))
 cards = ComponentRegistry()
 labels = Labels(
     tools={
@@ -415,12 +419,15 @@ def _about(day: dict[str, Any]) -> list[Any]:
         "Orders an hour": day["orders_per_hour"],
         "Run": day["run_id"],
     }
+    about = Fields.from_mapping(settings)
+    if IN_GALLERY:
+        return [about]
     link = Link(
         title="Open the run on the desflow server",
         url=f"{URL}/runs/{day['run_id']}",
         text="Its charts, its log and its records",
     )
-    return [Fields.from_mapping(settings), Links(items=[link])]
+    return [about, Links(items=[link])]
 
 
 # --8<-- [start:hours]

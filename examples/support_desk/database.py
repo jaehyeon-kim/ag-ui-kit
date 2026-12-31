@@ -4,6 +4,7 @@ desflow writes the tables `orders` and `steps`. The other tables belong to the S
 """
 
 import os
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -103,18 +104,39 @@ def prepare() -> None:
         ) from error
 
 
+def _lock(db: Any) -> None:
+    """Let one program at a time make the tables, until its work is written."""
+    db.execute("SELECT pg_advisory_xact_lock(1001)")
+
+
 def _make_tables() -> None:
     with _opened() as db:
-        # The agent and the page can start at the same moment, and one of them waits
-        db.execute("SELECT pg_advisory_xact_lock(1001)")
+        # The agent and the page can start at the same moment, and one waits here
+        _lock(db)
         query = "SELECT to_regclass('support_desk.orders') AS orders"
         if _one(db, query)["orders"] is None:
-            raise SystemExit(
-                "There are no orders yet. Upload and run shop.yaml with desflow first."
-            )
-        for table in _TABLES.split(";\n"):
-            if table.strip():
-                db.execute(table)
+            raise SystemExit("There are no orders yet. Load them first: python load.py")
+        db.execute(_TABLES)
+
+
+def forget_changes() -> None:
+    """
+    Empty the tables of the Support Desk, such as the refunds.
+
+    Raises:
+        SystemExit: PostgreSQL does not answer.
+    """
+    try:
+        with _opened() as db:
+            _lock(db)
+            db.execute("CREATE SCHEMA IF NOT EXISTS support_desk")
+            db.execute(_TABLES)
+            for name in re.findall(r"EXISTS (\S+)", _TABLES):
+                db.execute(f"DELETE FROM {name}")
+    except psycopg.OperationalError as error:
+        raise SystemExit(
+            f"PostgreSQL does not answer. Start it: odctl up desflow-lite\n{error}"
+        ) from error
 
 
 # --8<-- [start:orders]

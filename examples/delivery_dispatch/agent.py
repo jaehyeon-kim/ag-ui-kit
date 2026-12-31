@@ -3,6 +3,7 @@
 Run it with: python agent.py
 """
 
+import os
 import re
 from collections import Counter
 from collections.abc import AsyncIterator, Sequence
@@ -113,7 +114,7 @@ agent = Agent(
         "film of the way\n"
         "- another day or time for a customer: move_form\n"
         "- a message that starts with Book: move_delivery\n"
-        "- how the drivers do this week: compare_drivers\n"
+        "- how the drivers do: compare_drivers\n"
         "- whether we fall behind, as a chart: show_delays\n"
         "A place such as the school or the clinic is a customer, and one word finds it, so "
         "never ask which customer is meant. The interface asks for the approval, so never "
@@ -315,8 +316,8 @@ def move_delivery(
 # --8<-- [start:figures]
 @agent.tool_plain
 def compare_drivers() -> dict[str, Any]:
-    """Compare the drivers since Monday. Stars go up to 5, and the shares are in percent."""
-    rows = _or_retry(database.drivers_of_the_week)
+    """Compare the drivers in the last three days. Stars go up to 5, shares are in percent."""
+    rows = _or_retry(database.drivers_of_three_days)
     best, worst = (pick(rows, key=lambda row: row["on_time"]) for pick in (max, min))
     say = (
         f"{best['driver']} is on time most often, with {best['on_time']}%. "
@@ -399,12 +400,13 @@ async def run(request: Request) -> Response:
 app = Starlette(
     routes=[
         Route("/", run, methods=["POST"]),
-        # The photos, the voice messages and the films that the cards show
+        # The photos, the voice messages and the films, for the terminal
         Mount("/media", StaticFiles(directory=MEDIA)),
     ]
 )
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 # --8<-- [end:endpoint]

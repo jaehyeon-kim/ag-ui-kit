@@ -89,6 +89,8 @@ class Gate:
         passwords: Mapping[str, str],
         page: str,
         accepts: Callable[[str], bool] | None = None,
+        for_programs: str | None = None,
+        with_forms: tuple[str, ...] = (),
     ) -> None:
         """Stand in front of an app.
 
@@ -98,11 +100,18 @@ class Gate:
             page: The login page, from `draw_page`, with a place for the error.
             accepts: Tells whether a chat without passwords answers to a host name. Without
                 it, the chat answers to every name.
+            for_programs: The start of the paths at which a program can send the name and
+                the password with each request, as `Authorization: Basic`. No other path
+                takes them.
+            with_forms: The starts of the paths whose forms belong to the app. A form of a
+                user who has logged in goes there, and every other one is a login.
         """
         self._app = app
         self._passwords = passwords
         self._page = page
         self._accepts = accepts
+        self._for_programs = for_programs
+        self._with_forms = with_forms
         self._logins: dict[str, Login] = {}
         # When, from where and for which name a wrong password came
         self._wrong: list[tuple[float, str, str]] = []
@@ -128,7 +137,19 @@ class Gate:
                 await send({"type": "websocket.close", "code": 1008})
             return
         login = self._logins.get(_cookies(headers).get(_cookie_name(headers), ""))
-        if is_page and _is_form(scope, headers):
+        is_for_programs = self._for_programs and scope["path"].startswith(
+            self._for_programs
+        )
+        if is_page and is_for_programs and (given := _read_basic(headers)):
+            user, password = given
+            source = self._source(scope, headers, user)
+            is_right = self._may_try(source, user) and await self._is_right(
+                source, user, password
+            )
+            login = Login(user, can_leave=False) if is_right else None
+        is_inside = login is not None and login.is_valid
+        is_of_app = is_inside and scope["path"].startswith(self._with_forms)
+        if is_page and _is_form(scope, headers) and not is_of_app:
             answer = await self._log_in(scope, headers, receive)
             await answer(scope, receive, send)
         elif (
@@ -152,12 +173,7 @@ class Gate:
         if not self._may_try(source, user):
             text = "Too many wrong passwords. Try again in a minute."
             return self._ask(headers, text, 429)
-        # Every comparison takes the same time, also for a name that nobody has
-        expected = self._passwords.get(user, "")
-        is_right = secrets.compare_digest(password.encode(), expected.encode())
-        if not (is_right and expected):
-            self._wrong.append((time.monotonic(), source, user))
-            await asyncio.sleep(WRONG_LOGIN_WAIT)
+        if not await self._is_right(source, user, password):
             return self._ask(headers, "The user name or the password is wrong.")
         self._logins = {key: one for key, one in self._logins.items() if one.is_valid}
         key = secrets.token_urlsafe(32)
@@ -175,6 +191,16 @@ class Gate:
                 secure=scope["scheme"] == "https",
             )
         return answer
+
+    async def _is_right(self, source: str, user: str, password: str) -> bool:
+        """Compare a password, and note a wrong one."""
+        # Every comparison takes the same time, also for a name that nobody has
+        expected = self._passwords.get(user, "")
+        if secrets.compare_digest(password.encode(), expected.encode()) and expected:
+            return True
+        self._wrong.append((time.monotonic(), source, user))
+        await asyncio.sleep(WRONG_LOGIN_WAIT)
+        return False
 
     def _may_try(self, source: str, user: str) -> bool:
         """Tell whether a password is looked at, or too many before it were wrong."""
@@ -293,6 +319,26 @@ def user_of_page() -> str | None:
     return login.user if login is not None else None
 
 
+def user_of_request(scope: Scope) -> str | None:
+    """Return the user that a request belongs to, or None without a login.
+
+    Args:
+        scope: The request, which has passed the gate.
+    """
+    login = scope.get(_SCOPE)
+    return login.user if isinstance(login, Login) else None
+
+
+def cookies_of_login(scope: Scope) -> tuple[str, str]:
+    """Return the names of the cookies that hold the login of a browser.
+
+    Args:
+        scope: The request.
+    """
+    name = _cookie_name(Headers(scope=scope))
+    return name, f"{name}_known"
+
+
 def name_to_log_out() -> str | None:
     """Return the user of the current page if the chat can end their login, or None."""
     login = _login_of_page()
@@ -348,6 +394,18 @@ async def _read_form(receive: Receive) -> tuple[str, str]:
     except ValueError:
         return "", ""
     return fields.get("user", [""])[0], fields.get("password", [""])[0]
+
+
+def _read_basic(headers: Headers) -> tuple[str, str] | None:
+    """Read the name and the password that a program sends with a request."""
+    kind, _, value = headers.get("authorization", "").partition(" ")
+    if kind.lower() != "basic":
+        return None
+    try:
+        user, _, password = base64.b64decode(value).decode().partition(":")
+    except ValueError:
+        return None
+    return user, password
 
 
 def _cookies(headers: Headers) -> dict[str, str]:

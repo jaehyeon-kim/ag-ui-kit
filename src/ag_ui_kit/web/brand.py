@@ -8,7 +8,7 @@ from functools import cache
 from html import escape
 from pathlib import Path
 
-from nicegui import app
+from nicegui import app, helpers, ui
 
 # An address is written into a style, where a quote, a bracket or a space would end it
 _ADDRESS = re.compile(
@@ -127,11 +127,12 @@ def address(picture: str | Path) -> str:
         picture: An address or the path of a file.
 
     Returns:
-        The address, which cannot be guessed for a file.
+        The address, which cannot be guessed for a file. Behind a proxy that gives the chat
+        a path, it starts with that path.
     """
     if isinstance(picture, str) and _ADDRESS.fullmatch(picture):
         return picture
-    return _serve(file_of(picture).resolve())
+    return path_of_page() + _serve(file_of(picture).resolve())
 
 
 def file_of(picture: str | Path) -> Path:
@@ -144,6 +145,16 @@ def file_of(picture: str | Path) -> Path:
         The file.
     """
     return _OWN_ICON if picture == OWN else Path(picture)
+
+
+def path_of_page() -> str:
+    """Return the path before each address of the current page, as NiceGUI finds it."""
+    try:
+        request = ui.context.client.request
+    except RuntimeError:  # a page that NiceGUI builds before anybody asks for it
+        return ""
+    root: str = request.scope.get("root_path", "")
+    return helpers.get_forwarded_prefix(request) + root
 
 
 @cache

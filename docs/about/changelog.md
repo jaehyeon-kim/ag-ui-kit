@@ -2,6 +2,15 @@
 
 Each release has one section, with the newest first.
 
+## Version 0.6.0
+
+- **Gallery:** `ag-ui-kit gallery` serves a page that lists applications, and opens each of them with one click. It installs their packages, starts and stops their programs, and has one login for all. See [Gallery](../server/gallery.md).
+- **Upload an application:** a folder with an `app.yaml` becomes an application of the gallery, by a zip file on the page or with `ag-ui-kit apps upload`. Each one has its own packages and its own model. See [App Format](../server/gallery.md#app-format).
+- **Agent that already runs:** `AG_UI_KIT_AGENT` puts one into the gallery without an upload, with the chat of `ag-ui-kit serve`. See [Agent That Already Runs](../server/gallery.md#agent-that-already-runs).
+- **Examples in the Docker image:** the image holds the three examples, and `ag-ui-kit gallery` in it lists them. See [Data of the Examples](../server/gallery.md#data-of-the-examples).
+- **Recent dates in the examples:** `python load.py` loads the data of an example in place of the commands of desflow, with dates that end today or yesterday. See [Run an Example](../examples/index.md#run-an-example).
+- **Fixed on the web:** the logo and the pictures of the speakers load behind a proxy that gives the chat a path.
+
 ## Version 0.5.0
 
 - **Runs without a page:** a run goes on when its page is loaded again, is closed or loses its connection. A second tab follows the answer as it arrives, and can write and stop. `keep_running` ends a run that no page shows, by default after an hour. See [Leave While the Agent Works](../guides/chat-features/conversations.md#leave-while-the-agent-works).

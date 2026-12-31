@@ -43,6 +43,9 @@ The diagram lists the modules from the top of the source to the bottom, one laye
                         │
                         ▼
                        cli
+                        │
+                        ▼
+                     gallery
                  ┌──────┴──────┐
                  ▼             ▼
                 web         terminal
@@ -68,7 +71,17 @@ The diagram lists the modules from the top of the source to the bottom, one laye
 
 `ag-ui-kit serve` puts one middleware, the `Gate` of `web/login.py`, in front of the whole NiceGUI app and then calls `web.run`. The gate answers `/health`, asks for the login, and writes who has logged in into the request. The page reads the user from there, and the conversations are kept under that name. With `--user-header`, the `ProxyGate` of `web/proxy_login.py` stands there in its place and takes the user from a header of the login proxy.
 
-`web`, `terminal` and `mcp_server` need an extra. Nothing imports them at the top of a module outside their own folder, so the core works without a toolkit.
+`ag-ui-kit gallery` puts the same gate in front of the pages of `gallery`. Behind the gate, the middleware `Routes` answers for `/apps/` and the API. `AppProxy` passes a request or a websocket under `/apps/<name>/` on to the web page of the app. The `Keeper` runs in the background: it installs an upload, loads the data of the examples, starts an app with its variables, starts it again after a crash, and stops it when it is idle. The chat of an app reaches its agent through a `Relay`, so the `Keeper` sees whether a run goes on.
+
+```
+  browser ──► Gate ──► Routes ─┬─► page           the list, and an app in a frame
+                               ├─► /api/apps      for `ag-ui-kit apps`
+                               └─► AppProxy ──► web.py ──► Relay ──► agent.py
+                                                  ▲                    ▲
+                               Keeper ────────────┴── starts, stops ───┘
+```
+
+`web`, `terminal`, `gallery` and `mcp_server` need an extra. Nothing imports them at the top of a module outside their own folder, so the core works without a toolkit.
 
 ## Inside Client
 
@@ -142,7 +155,8 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `src/ag_ui_kit/channels/` | `base.py` with the interface `Channel`, and `delivery.py` |
 | `src/ag_ui_kit/web/` | `app.py` with `run` and `chat`, `channel.py` for the items, `cards/` with the six modules of the models and one function for each widget, `markdown.py` with the HTML an answer may hold, `formulas.py` with LaTeX as MathML, `headers.py` with what the page tells other servers, `history.py` with the list of conversations, `tabs.py` with the conversation that a browser tab shows, `notices.py` with what the browser says when the user looks elsewhere, `waiting.py` with the messages above the message box, `files.py` with the files of a message, `commands.py` with the list of commands, `inspector.py` with the panel of events, `settings.py` with the settings of the agent, `voice.py` with the microphone and the reading aloud, `pages.py` with the pages of the agent and what they may ask for, `frame.html`, the document that keeps such a page apart, `elements.py` with the button and the menu that two or more of them draw, `login.py` and `login.html` with the login of `ag-ui-kit serve`, `proxy_login.py` with that of a proxy, `theme.py` and `brand.py` with the look an application may set, `mode.py` with the button for light and dark, `chat.css` and `chat.js` for the browser |
 | `src/ag_ui_kit/terminal/` | `app.py` and `channel.py` for Textual, `cards/` with the same six modules, `rows.py` with the tables of a card, `markdown.py` with safe Markdown, `pictures.py` with the pictures that a terminal can draw, `box.py` with the message box and what stands above it, `earlier.py` with the search in earlier messages and the editor, `lists.py` with the screens of the conversations and the agents, `notices.py` with the bell and the title of the window, `inspector.py` with the screen of the events, `settings.py` with that of the settings, `theme.py` with the colours, `text.py`, which makes a text safe to print, and `chat.tcss` with the styles |
-| `src/ag_ui_kit/cli/` | one module for each command, and `_common.py` |
+| `src/ag_ui_kit/gallery/` | `spec.py` with the format of `app.yaml`, `archive.py` with the zip file, `variables.py` with what an app may see and what no log may show, `library.py` with the apps on the disk, `processes.py` with a program and the `Relay`, `keeper.py` with the background work, `proxy.py` and `routes.py` with the way to an app, `page.py` and `gallery.css` with the two pages |
+| `src/ag_ui_kit/cli/` | one module for each command, `_common.py`, and `_login.py` with the options of a login |
 | `src/ag_ui_kit/mcp_server.py` | the tools of `ag-ui-kit mcp`, which call the functions of the commands |
 | `tests/unit/` | each module, the public API, the commands, the MCP tools and the web channel |
 | `tests/terminal/` | the terminal channel, on a screen in memory |
@@ -152,7 +166,7 @@ An event that breaks a rule stops the run with a `StreamError` that names the ev
 | `tests/docs/` | the pages, their code, the examples, the skill, the plugin and this file |
 | `docs/` | the pages, with the code they show in `docs/snippets/` |
 | `examples/` | three applications built with Pydantic AI, which `ag-ui-kit examples get` downloads |
-| `docker/` | the image: `ag-ui-kit serve`, and the Shop Assistant, a small agent on the model that `LLM_MODEL` names, with the licence of a package that ships none |
+| `docker/` | the image: `ag-ui-kit serve`, the gallery with the examples, and the Shop Assistant, a small agent on the model that `LLM_MODEL` names, with the licence of a package that ships none |
 | `scripts/` | the generators, the hooks of the docs site, the install checks, the build and the check of the image, and the release notes |
 | `scripts/skill/` | the skill as it is written, before the generator fills it in, and its evaluation |
 | `skills/`, `plugin/` | the skill and the plugin, written by `scripts/gen_skill.py` |

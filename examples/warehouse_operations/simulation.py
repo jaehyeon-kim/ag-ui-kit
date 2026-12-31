@@ -7,6 +7,8 @@ import asyncio
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from datetime import datetime, time
+from pathlib import Path
 from typing import Any, Literal
 
 import anyio
@@ -17,11 +19,12 @@ from pydantic import BaseModel
 import database
 
 # The desflow server that `odctl up desflow-lite` starts
-URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090")
+URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090").rstrip("/")
 LOGIN = (
     os.environ.get("DESFLOW_USER", "user"),
     os.environ.get("DESFLOW_PASSWORD", "password"),
 )
+MODEL = Path(__file__).with_name("warehouse.yaml")
 NAME = "warehouse"
 """The name of the simulation on the server."""
 PACKERS = 2
@@ -127,8 +130,7 @@ async def _ask(api: httpx.AsyncClient, method: str, path: str, **body: Any) -> A
         raise ServerError("The desflow server refuses the login.")
     if answer.status_code == 404:
         raise ServerError(
-            "The desflow server has no such simulation. Upload it: "
-            f"desflow remote sim push warehouse.yaml --name {NAME}"
+            "The desflow server has no such simulation. Upload it: python load.py"
         )
     if answer.is_error:
         print(f"The desflow server refuses {method} {path}: {answer.text}")
@@ -194,8 +196,10 @@ async def run_day(
         ServerError: The server or PostgreSQL does not answer, or the run failed
             or took too long.
     """
+    opening = datetime.combine(datetime.now(), time(database.OPENS_AT))
     order = {
         "simulation": NAME,
+        "logical_start_time": opening.isoformat(),
         "params": {
             "Warehouse.resources.packers.current_cap": packers,
             "Warehouse.variables.orders_per_hour": orders_per_hour,
@@ -255,6 +259,29 @@ def _read_day(
         parts=database.parts(run_id),
         sizes=database.sizes(run_id),
     )
+
+
+async def upload() -> None:
+    """
+    Give the model to the server, in place of an earlier one.
+
+    Raises:
+        ServerError: The server does not answer, or it cannot read the model.
+    """
+    path = f"/sims/{NAME}"
+    files = [("files", (MODEL.name, MODEL.read_bytes()))]
+    try:
+        async with _server() as api, asyncio.timeout(LONGEST_RUN):
+            await _ask(api, "PUT", path, files=files)
+            while (sim := await _ask(api, "GET", path))["parse_status"] == "pending":
+                await asyncio.sleep(0.2)
+    except TimeoutError as error:
+        raise ServerError(
+            f"The desflow server did not read {MODEL.name} within {LONGEST_RUN} seconds."
+        ) from error
+    if sim["parse_status"] != "ok":
+        print(f"The desflow server cannot read {MODEL.name}: {sim}")
+        raise ServerError(f"The desflow server cannot read {MODEL.name}.")
 
 
 async def read_model() -> Model:

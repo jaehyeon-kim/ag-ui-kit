@@ -22,9 +22,11 @@ Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-k
 | `model.py` | the language model that `LLM_MODEL` names |
 | `cards.py` | the card functions for its results and its state |
 | `database.py` | the queries to PostgreSQL |
+| `load.py` | the start of the simulation, with dates that end today or yesterday |
 | `web.py`, `terminal.py` | the page and the terminal chat, with these cards |
 | a `.yaml` file | the simulation that fills the database |
 | `requirements.txt` | the packages of the example |
+| `app.yaml`, `icon.svg` | the title, the programs, the variables and the icon of the example, for the gallery of ag-ui-kit |
 
 ---
 
@@ -46,12 +48,10 @@ Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-k
     uv pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
-    # 4. Upload the simulation to the server, and run it
-    desflow remote sim push shop.yaml --name support-desk
-    desflow remote run start support-desk --wait
+    # 4. Load the data of the example
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -72,12 +72,10 @@ Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-k
     pip install -r requirements.txt
 
     # 3. Start the desflow server and PostgreSQL
-    odctl init
     odctl up desflow-lite
 
-    # 4. Upload the simulation to the server, and run it
-    desflow remote sim push shop.yaml --name support-desk
-    desflow remote run start support-desk --wait
+    # 4. Load the data of the example
+    python load.py
 
     # 5. Choose the language model, and start the agent
     export LLM_MODEL=ollama:qwen3.5:4b
@@ -95,8 +93,9 @@ python web.py       # in the browser
 python terminal.py  # in the terminal
 ```
 
-- **Another example:** only the names in steps 2 and 4 differ. `ag-ui-kit examples get` prints the commands of the example that it downloads.
-- **Two examples:** all of them use the ports 8000 and 8080, so stop one before the other starts. They can share the desflow server and PostgreSQL.
+- **Another example:** only the name in step 2 differs. `ag-ui-kit examples get` prints the commands of the example that it downloads.
+- **First data again:** `python load.py` takes back what an example has changed, and moves its data to the present day.
+- **Two examples:** all of them use the ports 8000 and 8080. For the second one, set `AGENT_PORT=8001`, `WEB_PORT=8081` and `AGENT_URL=http://127.0.0.1:8001` in both terminals. They can share the desflow server and PostgreSQL.
 - **End:** `odctl down --all` stops the services and removes their containers, with the data in them.
 
 ---

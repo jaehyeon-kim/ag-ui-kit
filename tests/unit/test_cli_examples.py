@@ -79,8 +79,15 @@ def test_get_downloads_a_whole_example(
     for file in _files(source):
         assert (tmp_path / name / file).read_bytes() == (source / file).read_bytes()
     assert set(github) == {f"v{version('ag-ui-kit')}"}
-    assert "pip install -r requirements.txt" in done.stdout
-    assert "python agent.py" in done.stdout
+    steps = [
+        "pip install -r requirements.txt",
+        "odctl up desflow-lite",
+        "python load.py",
+        "python agent.py",
+    ]
+    shown = [line.strip() for line in done.stdout.splitlines()]
+    first = shown.index(steps[0])
+    assert shown[first : first + len(steps)] == steps
 
 
 @pytest.mark.parametrize("name", examples.EXAMPLES)

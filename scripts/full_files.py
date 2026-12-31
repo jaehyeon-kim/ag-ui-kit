@@ -65,6 +65,7 @@ def pages() -> list[str]:
         "how-it-works.md",
         "configuration/theme-and-icons.md",
         "server/docker.md",
+        "server/gallery.md",
     ]
     return [*others, *guides, *EXAMPLES]
 

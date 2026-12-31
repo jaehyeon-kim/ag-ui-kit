@@ -1,6 +1,5 @@
 """`ag-ui-kit serve`: the chat with an agent as a web page, from settings alone."""
 
-import os
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import urlsplit
@@ -8,19 +7,17 @@ from urllib.parse import urlsplit
 import typer
 
 from ag_ui_kit.cli._common import (
-    HEADER_NAME,
     check_address,
-    read_file,
     read_headers,
     refuse,
     show_line,
 )
+from ag_ui_kit.cli._login import PASSWORD, check_user_header, read_passwords
 from ag_ui_kit.client import ConversationStore
 from ag_ui_kit.client.agent import shown_address
 from ag_ui_kit.client.errors import AgUiKitError, MissingExtraError
 from ag_ui_kit.config import KEEP_RUNNING
 
-_PASSWORD = "AG_UI_KIT_PASSWORD"
 # The examples --help prints after the options
 _EPILOG = """
 [bold underline]Examples:[/bold underline]\n
@@ -199,14 +196,14 @@ def _serve(  # noqa: C901
         refuse(str(MissingExtraError("ag-ui-kit serve", "web")))
     try:
         headers = read_headers(headers_file)
-        passwords = _read_passwords(user, users)
+        passwords = read_passwords(user, users)
         if user_header is not None:
-            _check_user_header(user_header, passwords)
+            check_user_header(user_header, passwords)
         is_open = not is_this_computer(host)
         if is_open and not (passwords or user_header or allow_no_login):
             raise ValueError(
                 f"other computers can reach {host}, and there is no login. Set the "
-                f"variable {_PASSWORD}, --users or --user-header. With --allow-no-login, or "
+                f"variable {PASSWORD}, --users or --user-header. With --allow-no-login, or "
                 "AG_UI_KIT_ALLOW_NO_LOGIN=true, everybody who reaches the port uses the "
                 "agent"
             )
@@ -289,52 +286,4 @@ def _read_colors(option: str, text: str | None) -> dict[str, Any]:
                 f"{', '.join(roles)}"
             )
         found[role] = color
-    return found
-
-
-def _check_user_header(name: str, passwords: dict[str, str]) -> None:
-    """Refuse what is no name of a header, and a second kind of login."""
-    if not HEADER_NAME.fullmatch(name):
-        raise ValueError(f"--user-header has {name!r}, which is no name of a header")
-    if passwords:
-        raise ValueError(
-            "--user-header leaves the login to a proxy, so leave out --user, --users and "
-            f"{_PASSWORD}"
-        )
-
-
-def _read_passwords(user: str | None, users: Path | None) -> dict[str, str]:
-    """Read who may log in. No message holds a password."""
-    password = os.environ.get(_PASSWORD, "")
-    if users is not None:
-        if password or user:
-            raise ValueError(
-                f"--users names the file of the logins, so leave out --user and {_PASSWORD}"
-            )
-        return _read_users(users)
-    if not password:
-        if user:
-            raise ValueError(f"--user needs a password in the variable {_PASSWORD}")
-        return {}
-    name = user or "user"
-    if ":" in name:
-        raise ValueError("--user holds a colon. Use a name without one")
-    return {name: password}
-
-
-def _read_users(file: Path) -> dict[str, str]:
-    """Read a file with a line `name:password` for each user."""
-    found: dict[str, str] = {}
-    for number, line in enumerate(read_file(file).splitlines(), start=1):
-        if not line.strip() or line.startswith("#"):
-            continue
-        name, _, password = line.partition(":")
-        name = name.strip()
-        if not name or not password:
-            raise ValueError(f"line {number} of {file} is not name:password")
-        if name in found:
-            raise ValueError(f"line {number} of {file} names a user a second time")
-        found[name] = password
-    if not found:
-        raise ValueError(f"{file} holds no user. Write a line name:password for each")
     return found

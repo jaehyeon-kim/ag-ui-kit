@@ -20,6 +20,12 @@ Usage: ag-ui-kit [OPTIONS] COMMAND [ARGS]...
 │ ask       Ask the AG-UI agent at URL one question and print its answer.  │
 │ export    Write the conversations in FILE as one file each.              │
 ╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Gallery ────────────────────────────────────────────────────────────────╮
+│ gallery   Serve a page that lists apps, and runs the ones that users     │
+│           open.                                                          │
+│ apps      Check an app, and list, upload or delete the apps of a         │
+│           gallery.                                                       │
+╰──────────────────────────────────────────────────────────────────────────╯
 ╭─ Build and Check ────────────────────────────────────────────────────────╮
 │ widgets   List the widgets of a card, or show NAME with its fields and   │
 │           an example.                                                    │
@@ -348,6 +354,109 @@ Usage: ag-ui-kit export [OPTIONS] {file}
    $ ag-ui-kit export chats.db --user ann --format json --output saved
 ```
 
+## ag-ui-kit gallery
+
+```text
+Usage: ag-ui-kit gallery [OPTIONS]
+
+ Serve a page that lists apps, and runs the ones that users open.
+
+ An app is a folder with an agent, a chat, a requirements.txt and an
+ app.yaml. Users upload it as a zip file, and it runs on this computer
+ with packages of its own. Give a login only to people who may run
+ programs here. Needs the gallery extra.
+
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --data                  <path>                   Folder for the uploaded │
+│                                                  apps, their packages    │
+│                                                  and their state.        │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_DATA] │
+│                                                  [default: gallery]      │
+│ --examples              <path>                   Folder with an app in   │
+│                                                  each folder, whose      │
+│                                                  packages this Python    │
+│                                                  has. Users cannot       │
+│                                                  delete them.            │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_EXAM… │
+│ --agent                 <str>                    Address of an agent     │
+│                                                  that already runs. It   │
+│                                                  is in the list with the │
+│                                                  chat of ag-ui-kit       │
+│                                                  serve, whose variables  │
+│                                                  set its look and its    │
+│                                                  headers.                │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_AGENT]        │
+│ --idle                  <float range> [x>=0.1]   Minutes without a page  │
+│                                                  and without a run after │
+│                                                  which an app stops.     │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_IDLE] │
+│                                                  [default: 15]           │
+│ --title                 <str>                    Title of the page with  │
+│                                                  the list.               │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_TITL… │
+│                                                  [default: Gallery]      │
+│ --host                  <str>                    Address to listen on.   │
+│                                                  0.0.0.0 lets other      │
+│                                                  computers in.           │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_HOST]         │
+│                                                  [default: 127.0.0.1]    │
+│ --port                  <int range>              Port to listen on.      │
+│                         [1<=x<=65535]            [env var:               │
+│                                                  AG_UI_KIT_PORT]         │
+│                                                  [default: 8080]         │
+│ --user                  <str>                    Name for the login      │
+│                                                  whose password          │
+│                                                  AG_UI_KIT_PASSWORD      │
+│                                                  holds. Without it,      │
+│                                                  user.                   │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USER]         │
+│ --users                 <path>                   File with a line        │
+│                                                  name:password for each  │
+│                                                  user, in place of one   │
+│                                                  login.                  │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USERS]        │
+│ --user-header           <str>                    Header in which a login │
+│                                                  proxy names the user,   │
+│                                                  such as                 │
+│                                                  X-Forwarded-User. Only  │
+│                                                  the addresses in the    │
+│                                                  variable                │
+│                                                  FORWARDED_ALLOW_IPS     │
+│                                                  then reach the gallery. │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USER_HEADER]  │
+│ --allow-no-login        <bool>                   Listen for other        │
+│                                                  computers without a     │
+│                                                  login. Everybody who    │
+│                                                  reaches the port can    │
+│                                                  then run programs on    │
+│                                                  this computer.          │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_ALLOW_NO_LOG… │
+│ --help                  <bool>                   Show this message and   │
+│                                                  exit.                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # List the apps of this computer, at http://127.0.0.1:8080
+
+   $ ag-ui-kit gallery
+
+
+   # Let others in, once AG_UI_KIT_PASSWORD holds a password
+
+   $ ag-ui-kit gallery --host 0.0.0.0
+```
+
 ## ag-ui-kit widgets
 
 ```text
@@ -475,6 +584,148 @@ Usage: ag-ui-kit mcp [OPTIONS]
    # Also let check_stream post a message to a live agent
 
    $ ag-ui-kit mcp --allow-changes
+```
+
+## ag-ui-kit apps
+
+```text
+Usage: ag-ui-kit apps [OPTIONS] COMMAND [ARGS]...
+
+ Check an app, and list, upload or delete the apps of a gallery.
+
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────╮
+│ check   Check the app.yaml of a FOLDER and the files that it names.      │
+│ list    List the apps of a gallery, the examples first and then the      │
+│         newest upload.                                                   │
+│ upload  Upload an APP to a gallery, which installs its packages.         │
+│ delete  Delete the app NAME with its code, packages and conversations.   │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # List the apps of the gallery on this computer
+
+   $ ag-ui-kit apps list
+
+
+   # Upload the app in the folder my-app
+
+   $ ag-ui-kit apps upload my-app
+```
+
+## ag-ui-kit apps check
+
+```text
+Usage: ag-ui-kit apps check [OPTIONS] {folder}
+
+ Check the app.yaml of a FOLDER and the files that it names.
+
+ Nothing is installed or started. Needs the gallery extra.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────╮
+│ *    folder      <path>  The folder with the app.yaml. [required]        │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # Look for mistakes in the app.yaml of the folder my-app
+
+   $ ag-ui-kit apps check my-app
+```
+
+## ag-ui-kit apps list
+
+```text
+Usage: ag-ui-kit apps list [OPTIONS]
+
+ List the apps of a gallery, the examples first and then the newest upload.
+
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --url         <str>   Address of the gallery. A login comes from the     │
+│                       variables AG_UI_KIT_USER and AG_UI_KIT_PASSWORD.   │
+│                       [env var: AG_UI_KIT_GALLERY_URL]                   │
+│                       [default: http://127.0.0.1:8080]                   │
+│ --json        <bool>  Print the result as a JSON document.               │
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # List the apps of a gallery on another computer
+
+   $ ag-ui-kit apps list --url https://gallery.example.com
+```
+
+## ag-ui-kit apps upload
+
+```text
+Usage: ag-ui-kit apps upload [OPTIONS] {app}
+
+ Upload an APP to a gallery, which installs its packages.
+
+ A folder is checked first, which needs the gallery extra. Files such
+ as .env, .git and .venv are left out. A second upload of an app gets
+ a name of its own, and the first one stays.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────╮
+│ *    app      <path>  The folder of the app, or a zip file of it.        │
+│                       [required]                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --url                  <str>   Address of the gallery. A login comes     │
+│                                from the variables AG_UI_KIT_USER and     │
+│                                AG_UI_KIT_PASSWORD.                       │
+│                                [env var: AG_UI_KIT_GALLERY_URL]          │
+│                                [default: http://127.0.0.1:8080]          │
+│ --wait    --no-wait    <bool>  Wait until the packages are installed.    │
+│                                [default: wait]                           │
+│ --help                 <bool>  Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # Upload a folder, and wait until its packages are installed
+
+   $ ag-ui-kit apps upload my-app
+
+
+   # Upload a zip file, and do not wait
+
+   $ ag-ui-kit apps upload my-app.zip --no-wait
+```
+
+## ag-ui-kit apps delete
+
+```text
+Usage: ag-ui-kit apps delete [OPTIONS] {name}
+
+ Delete the app NAME with its code, packages and conversations.
+
+ Tables that the app made in a database stay.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────╮
+│ *    name      <str>  The app, as `ag-ui-kit apps list` names it.        │
+│                       [required]                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --url         <str>   Address of the gallery. A login comes from the     │
+│                       variables AG_UI_KIT_USER and AG_UI_KIT_PASSWORD.   │
+│                       [env var: AG_UI_KIT_GALLERY_URL]                   │
+│                       [default: http://127.0.0.1:8080]                   │
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # Delete the second upload of an app, by the name that the list shows
+
+   $ ag-ui-kit apps delete my-app-2
 ```
 
 ## ag-ui-kit examples

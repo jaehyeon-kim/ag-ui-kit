@@ -11,23 +11,21 @@ ag-ui-kit runs without other services. Two things can run beside it in Docker:
 
 ## Install odctl
 
-Docker has to run. Install odctl once, and create its workspace, the folder `.odctl`, in the folder of the project:
+Docker has to run. Install odctl once:
 
 === "uv"
 
     ```bash
     uv tool install odctl
-    odctl init
     ```
 
 === "pip"
 
     ```bash
     pip install odctl
-    odctl init
     ```
 
-The `requirements.txt` of each example installs odctl too. Run every `odctl` command in the folder that holds `.odctl`.
+The `requirements.txt` of each example installs odctl too. Only a changed setting needs files of odctl in the project, and [Use with odctl](../server/use-with-odctl.md#set-the-model) shows how to get them.
 
 ---
 

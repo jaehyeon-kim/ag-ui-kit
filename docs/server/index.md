@@ -10,6 +10,7 @@
 |---|---|
 | a chat for an agent that is already served, for one person or a team | the server |
 | the login, the conversations and HTTPS without a program | the server |
+| several applications with their agents, behind one login | the [gallery](gallery.md) |
 | [cards](../guides/results-and-interfaces/cards-and-widgets.md) for the results of tools, front-end tools, or a page with other elements | [`web.run` or `web.chat`](../guides/chat-features/web-channel.md) in a Python program |
 
 The server shows the results of tools as text, and approvals with their arguments. The agent may start later than the server. Until then, a message gets the error "cannot reach the agent", with the button **Try again**.
@@ -37,7 +38,8 @@ The page is at `http://127.0.0.1:8080`.
 | Page | What it covers |
 |---|---|
 | [Docker](docker.md) | the image, a Compose file with an example agent, and the address of another agent |
+| [Gallery](gallery.md) | a page that lists applications and runs them, with the three examples |
 | [Use with odctl](use-with-odctl.md) | the chat as a profile of odctl, beside databases and other services |
 | [Login and HTTPS](login-and-https.md) | one user, a file of users, a proxy with HTTPS, and an existing login |
 | [Backup and Upgrade](backup-and-upgrade.md) | how to keep, export and remove conversations, a new version, and the health check |
-| [Settings](settings.md) | every variable of the server |
+| [Settings](settings.md) | every variable of the server and of the gallery |

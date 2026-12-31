@@ -17,7 +17,7 @@ public_api = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(public_api)
 
 # The packages whose import name is not the name on PyPI
-_IMPORT_NAMES = {"ag-ui-protocol": "ag_ui"}
+_IMPORT_NAMES = {"ag-ui-protocol": "ag_ui", "pyyaml": "yaml"}
 
 
 def test_public_api_matches_the_snapshot() -> None:

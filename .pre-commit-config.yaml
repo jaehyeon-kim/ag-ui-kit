@@ -53,6 +53,7 @@ repos:
           - textual-image>=0.12.0,<1
           - typer>=0.27.2,<1
           - types-pyyaml>=6.0.12
+          - uv>=0.11.0
           - uvicorn>=0.38.0
         # All files each time, because a test module is found beside the one that imports
         # it only when both are checked.

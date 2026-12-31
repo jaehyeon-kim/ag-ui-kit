@@ -19,6 +19,7 @@ from example_chat import answer, tools
 from nicegui import ui
 from nicegui.testing import user_simulation
 from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.models.test import TestModel
 from snippet_runs import (
     SNIPPETS,
     assert_on_page,
@@ -43,6 +44,7 @@ from ag_ui_kit import (
 from ag_ui_kit.cli import app
 from ag_ui_kit.client.a2ui import InterfaceError, Interfaces, new_surface
 from ag_ui_kit.client.items import ActivityItem, ToolItem
+from ag_ui_kit.gallery.spec import read_app
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.cards.forms import CardBoxes
@@ -193,6 +195,7 @@ def test_ask_prints_the_answer_of_the_page(monkeypatch):
         "docs/snippets/terminal-channel/own_app.py",
         "docs/snippets/terminal-channel/own_style.py",
         "docs/snippets/web-channel/example.py",
+        "docs/snippets/gallery/invoices/web.py",
         "docs/snippets/theme-and-layout/example.py",
         "docs/snippets/web-channel/answers.py",
         "docs/snippets/web-channel/commands.py",
@@ -448,6 +451,20 @@ async def test_each_user_sends_their_own_token(monkeypatch):
     assert sent == [{"Authorization": "Bearer token-of-ann"}]
 
 
+async def test_the_app_of_the_gallery(monkeypatch):
+    """The gallery takes its folder, and the agent has the model that `app.yaml` names."""
+    spec = read_app(SNIPPETS / "gallery" / "invoices")
+    assert not spec.is_agent_elsewhere
+    monkeypatch.setenv("LLM_MODEL", spec.model)
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:1/v1")
+    module = example("gallery", "invoices/agent")
+    assert module.agent.model.model_name == "qwen3.5:4b"
+    session = ChatSession(served(module))
+    with module.agent.override(model=TestModel()):
+        await session.send("Which invoices are late?")
+    assert tools(session) == [("unpaid_invoices", "done")]
+
+
 async def test_getting_started():
     agent = served(example("getting-started", "agent"))
     app = ChatApp(agent, title="Shop Assistant", suggestions=[LATE])
@@ -663,7 +680,11 @@ def test_each_output_has_a_run():
     counts = {}
     for page in pages():
         blocks = FENCE.findall(page.read_text())
-        if count := sum(language == "text" for language, _, _ in blocks):
+        # A requirements.txt is a file, not an output
+        if count := sum(
+            language == "text" and "requirements.txt" not in "".join(rest)
+            for language, *rest in blocks
+        ):
             counts[page.relative_to(REPO / "docs").as_posix()] = count
     assert counts == {
         "ai/mcp-server.md": 1,

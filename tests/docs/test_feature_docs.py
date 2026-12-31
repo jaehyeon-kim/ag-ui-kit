@@ -45,8 +45,9 @@ def commands():
     """The options of each visible command."""
     found = {}
     listed = dict(get_command(app).commands)
-    for part, command in listed["examples"].commands.items():
-        listed[f"examples {part}"] = command
+    for group in ("examples", "apps"):
+        for part, command in listed[group].commands.items():
+            listed[f"{group} {part}"] = command
     for name, command in listed.items():
         if not command.hidden:
             options = {o for p in command.params for o in p.opts if o.startswith("--")}

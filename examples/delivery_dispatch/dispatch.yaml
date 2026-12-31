@@ -1,11 +1,11 @@
-# Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries since
-# Monday, and the routes of today, a Thursday, until late in the morning. The traffic gets slow, and
-# van 3 breaks down. All people and streets are invented.
+# Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries of
+# three days, and the routes of the fourth until late in the morning. The traffic gets slow, and
+# van 3 breaks down. All people and streets are invented. load.py runs it, and gives it the
+# day on which it starts.
 simulation:
   sim_id: Dispatch
   factor: 0  # as fast as the computer allows
   random_seed: 7
-  logical_start_time: 2026-11-30T08:00:00
 
 # --8<-- [start:model]
 resources:
@@ -20,7 +20,7 @@ services:
   handing_over: {dist: gamma, shape: 9, scale: 100}
 
 scenario:
-  # From 09:15 on Thursday, a drive takes longer
+  # From 09:15 on the fourth day, a drive takes longer
   - {at: 73.25 hours, path: Dispatch.variables.traffic, value: 1.8}
 
 tasks:
@@ -50,7 +50,7 @@ tasks:
     service_time: 8 hours
     payload: null
 # --8<-- [end:model]
-  # The deliveries from Monday to Wednesday, between 08:00 and 17:00
+  # The deliveries of the first three days, between 08:00 and 17:00
   on_duty:
     payload: null
     next: {when: [{condition: t < 259200 and t % 86400 < 32400, task: past_delivery}]}
@@ -68,7 +68,7 @@ tasks:
     attributes: [van, driver]
 
 arrivals:
-  since_monday:
+  first_three_days:
     # Each driver delivers a parcel every 22 minutes on average
     gap: {gen: sample, dist: exponential, mean: 22 min}
     spawn: on_duty
@@ -80,14 +80,14 @@ arrivals:
       van-4: {van: 4, driver: Chloe Bennett, late: -10, first_try: 91, photo: 99, five_stars: 80}
       van-5: {van: 5, driver: Sam Okafor, late: 5, first_try: 76, photo: 82, five_stars: 55}
   breakdown:
-    first_at: 74.2 hours  # Thursday at 10:12
+    first_at: 74.2 hours  # the fourth day at 10:12
     gap: 0
     max_events: 1
     spawn: report_breakdown
     attributes: {van: 3, reason: The engine warning light is on and the van does not start.}
   # --8<-- [start:stops]
   stops:
-    first_at: 72 hours  # Thursday at 08:00
+    first_at: 72 hours  # the fourth day at 08:00
     gap: 0
     max_events: 1
     spawn: plan
