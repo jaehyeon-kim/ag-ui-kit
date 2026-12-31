@@ -1,0 +1,97 @@
+/* The output of a terminal chat in a frame (scripts/terminal_view.py). The bar is darker
+   than the window in light mode, and lighter in dark mode. */
+.md-typeset .agk-terminal {
+  --agk-terminal-bar: #e4e7eb;
+  --agk-terminal-screen: #f8f9fb;
+  --agk-terminal-fg: #24292f;
+  --agk-terminal-muted: #57606a;
+  --agk-terminal-user: #0550ae;
+  margin: 1em 0;
+  border: 0.05rem solid var(--md-default-fg-color--lighter);
+  border-radius: 0.3rem;
+  overflow: hidden;
+  color: var(--agk-terminal-fg);
+}
+
+[data-md-color-scheme="slate"] .md-typeset .agk-terminal {
+  --agk-terminal-bar: #2d333b;
+  --agk-terminal-screen: #0d1117;
+  --agk-terminal-fg: #d1d7e0;
+  --agk-terminal-muted: #9198a1;
+  --agk-terminal-user: #79c0ff;
+}
+
+.md-typeset .agk-terminal__bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.8rem;
+  background: var(--agk-terminal-bar);
+  font-size: 0.65rem;
+}
+
+.md-typeset .agk-terminal__bar > span {
+  margin-right: auto;
+  font-family: var(--md-code-font-family);
+}
+
+/* The radio buttons stay reachable with the keyboard, and their labels are the buttons */
+.md-typeset .agk-terminal__bar > input {
+  position: absolute;
+  opacity: 0;
+}
+
+.md-typeset .agk-terminal__bar > label {
+  padding: 0.1rem 0.5rem;
+  border-radius: 0.2rem;
+  color: var(--agk-terminal-muted);
+  cursor: pointer;
+}
+
+.md-typeset .agk-terminal__bar > input:checked + label {
+  background: var(--agk-terminal-screen);
+  color: var(--agk-terminal-fg);
+  font-weight: 700;
+}
+
+.md-typeset .agk-terminal__bar > input:focus-visible + label {
+  outline: 0.1rem solid var(--md-accent-fg-color);
+}
+
+.md-typeset .agk-terminal__screen {
+  margin: 0;
+  padding: 0.8rem;
+  overflow-x: auto;
+  background: var(--agk-terminal-screen);
+  color: inherit;
+  font-family: var(--md-code-font-family);
+  font-size: 0.68rem;
+  /* The lines of a border touch each other */
+  line-height: 1.3;
+}
+
+.md-typeset .agk-terminal__user {
+  color: var(--agk-terminal-user);
+  font-weight: 700;
+}
+
+.md-typeset .agk-terminal__edge {
+  color: var(--agk-terminal-muted);
+}
+
+.md-typeset .agk-terminal__text {
+  display: none;
+}
+
+.md-typeset .agk-terminal__text > pre {
+  margin: 0;
+}
+
+.md-typeset .agk-terminal:has(input[id$="-text"]:checked) .agk-terminal__text {
+  display: block;
+}
+
+.md-typeset .agk-terminal:has(input[id$="-text"]:checked) .agk-terminal__screen {
+  display: none;
+}

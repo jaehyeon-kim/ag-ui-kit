@@ -1,0 +1,158 @@
+# ag-ui-kit
+
+> Chat interfaces for AI agents in Python, on the web and in the terminal.
+
+## Home
+
+- [Home](https://jaehyeon.me/ag-ui-kit/latest/index.md)
+
+## Get Started
+
+- [Installation](https://jaehyeon.me/ag-ui-kit/latest/get-started/installation/index.md)
+- [First Chat](https://jaehyeon.me/ag-ui-kit/latest/get-started/first-chat/index.md)
+- [Services and Chat Server](https://jaehyeon.me/ag-ui-kit/latest/get-started/services-and-chat-server/index.md)
+
+## How It Works
+
+- [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/index.md)
+
+## Guides
+
+- [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/index.md)
+- [Connect an Agent](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/connect-an-agent/index.md)
+- [Shared State](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/shared-state/index.md)
+- [Approvals](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/approvals/index.md)
+- [Front-End Tools](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/front-end-tools/index.md)
+- [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/several-agents/index.md)
+- [Cards and Widgets](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/cards-and-widgets/index.md)
+- [Agent Interfaces](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/agent-interfaces/index.md)
+- [Widget Catalog](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/widget-catalog/index.md)
+- [Catalog Functions](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/catalog-functions/index.md)
+- [Agent Pages](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/agent-pages/index.md)
+- [Web Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/index.md)
+- [Terminal Channel](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/terminal-channel/index.md)
+- [Conversations](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/conversations/index.md)
+- [Attachments](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/attachments/index.md)
+- [Inspector](https://jaehyeon.me/ag-ui-kit/latest/guides/debug-and-test/inspector/index.md)
+- [Test an Interface](https://jaehyeon.me/ag-ui-kit/latest/guides/debug-and-test/test-an-interface/index.md)
+
+## Components
+
+- [Components](https://jaehyeon.me/ag-ui-kit/latest/components/index.md)
+- [Chat](https://jaehyeon.me/ag-ui-kit/latest/components/chat/index.md)
+- [Widgets](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/index.md)
+- [Text](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/index.md)
+- [Text](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/text/index.md)
+- [Markdown](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/markdown/index.md)
+- [Header](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/header/index.md)
+- [Section](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/section/index.md)
+- [Fields](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/fields/index.md)
+- [Alert](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/alert/index.md)
+- [Badges](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/badges/index.md)
+- [Code](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/text/code/index.md)
+- [Charts](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/index.md)
+- [BarChart](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/bar-chart/index.md)
+- [LineChart](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/line-chart/index.md)
+- [PieChart](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/pie-chart/index.md)
+- [ScatterChart](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/scatter-chart/index.md)
+- [RadarChart](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/radar-chart/index.md)
+- [GaugeChart](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/gauge-chart/index.md)
+- [HeatmapChart](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/heatmap-chart/index.md)
+- [Chart Data](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/charts/chart-data/index.md)
+- [Data](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/index.md)
+- [Table](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/table/index.md)
+- [Metrics](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/metrics/index.md)
+- [Progress](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/progress/index.md)
+- [Tasks](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/tasks/index.md)
+- [Timeline](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/timeline/index.md)
+- [Tree](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/tree/index.md)
+- [Diagram](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/data/diagram/index.md)
+- [Layout](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/index.md)
+- [Divider](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/divider/index.md)
+- [Columns](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/columns/index.md)
+- [Carousel](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/carousel/index.md)
+- [Tabs](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/tabs/index.md)
+- [Collapsible](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/layout/collapsible/index.md)
+- [Forms](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/index.md)
+- [Actions](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/actions/index.md)
+- [Button](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/button/index.md)
+- [Select](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/select/index.md)
+- [Input](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/input/index.md)
+- [NumberInput](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/number-input/index.md)
+- [DateInput](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/date-input/index.md)
+- [TimeInput](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/time-input/index.md)
+- [PasswordInput](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/password-input/index.md)
+- [TagsInput](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/tags-input/index.md)
+- [Checkbox](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/checkbox/index.md)
+- [Slider](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/slider/index.md)
+- [Rating](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/rating/index.md)
+- [Form Fields](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/forms/form-fields/index.md)
+- [Media and Links](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/index.md)
+- [Image](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/image/index.md)
+- [Gallery](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/gallery/index.md)
+- [Video](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/video/index.md)
+- [Audio](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/audio/index.md)
+- [Links](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/links/index.md)
+- [Map](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/media/map/index.md)
+
+## Configuration
+
+- [Configuration](https://jaehyeon.me/ag-ui-kit/latest/configuration/index.md)
+- [Theme and Icons](https://jaehyeon.me/ag-ui-kit/latest/configuration/theme-and-icons/index.md)
+- [Options](https://jaehyeon.me/ag-ui-kit/latest/configuration/options/index.md)
+
+## Server
+
+- [Server](https://jaehyeon.me/ag-ui-kit/latest/server/index.md)
+- [Docker](https://jaehyeon.me/ag-ui-kit/latest/server/docker/index.md)
+- [Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md)
+- [Use with odctl](https://jaehyeon.me/ag-ui-kit/latest/server/use-with-odctl/index.md)
+- [Login and HTTPS](https://jaehyeon.me/ag-ui-kit/latest/server/login-and-https/index.md)
+- [Backup and Upgrade](https://jaehyeon.me/ag-ui-kit/latest/server/backup-and-upgrade/index.md)
+- [Settings](https://jaehyeon.me/ag-ui-kit/latest/server/settings/index.md)
+
+## Examples
+
+- [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/index.md)
+- [Support Desk](https://jaehyeon.me/ag-ui-kit/latest/examples/support-desk/index.md)
+- [Warehouse Operations](https://jaehyeon.me/ag-ui-kit/latest/examples/warehouse-operations/index.md)
+- [Delivery Dispatch](https://jaehyeon.me/ag-ui-kit/latest/examples/delivery-dispatch/index.md)
+
+## AI Assistants
+
+- [AI Assistants](https://jaehyeon.me/ag-ui-kit/latest/ai/index.md)
+- [Plugin](https://jaehyeon.me/ag-ui-kit/latest/ai/plugin/index.md)
+- [Agent Skill](https://jaehyeon.me/ag-ui-kit/latest/ai/agent-skill/index.md)
+- [MCP Server](https://jaehyeon.me/ag-ui-kit/latest/ai/mcp-server/index.md)
+
+## Command Line
+
+- [Command Line](https://jaehyeon.me/ag-ui-kit/latest/cli/index.md)
+- [ag-ui-kit run](https://jaehyeon.me/ag-ui-kit/latest/cli/run/index.md)
+- [ag-ui-kit serve](https://jaehyeon.me/ag-ui-kit/latest/cli/serve/index.md)
+- [ag-ui-kit ask](https://jaehyeon.me/ag-ui-kit/latest/cli/ask/index.md)
+- [ag-ui-kit export](https://jaehyeon.me/ag-ui-kit/latest/cli/export/index.md)
+- [ag-ui-kit gallery](https://jaehyeon.me/ag-ui-kit/latest/cli/gallery/index.md)
+- [ag-ui-kit apps](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/index.md)
+- [ag-ui-kit widgets](https://jaehyeon.me/ag-ui-kit/latest/cli/widgets/index.md)
+- [ag-ui-kit validate](https://jaehyeon.me/ag-ui-kit/latest/cli/validate/index.md)
+- [ag-ui-kit check](https://jaehyeon.me/ag-ui-kit/latest/cli/check/index.md)
+- [ag-ui-kit examples](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/index.md)
+- [ag-ui-kit mcp](https://jaehyeon.me/ag-ui-kit/latest/cli/mcp/index.md)
+
+## Reference
+
+- [Python API](https://jaehyeon.me/ag-ui-kit/latest/reference/api/index.md)
+- [Client Classes](https://jaehyeon.me/ag-ui-kit/latest/reference/api/client/index.md)
+- [Chat Items](https://jaehyeon.me/ag-ui-kit/latest/reference/api/items/index.md)
+- [Card and Widget Classes](https://jaehyeon.me/ag-ui-kit/latest/reference/api/cards/index.md)
+- [Channel Classes](https://jaehyeon.me/ag-ui-kit/latest/reference/api/channels/index.md)
+- [Web Functions](https://jaehyeon.me/ag-ui-kit/latest/reference/api/web/index.md)
+- [Terminal Functions](https://jaehyeon.me/ag-ui-kit/latest/reference/api/terminal/index.md)
+- [Scripted Agents](https://jaehyeon.me/ag-ui-kit/latest/reference/api/scripted/index.md)
+
+## About
+
+- [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/index.md)
+- [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/index.md)
+
