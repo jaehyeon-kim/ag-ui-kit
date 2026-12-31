@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ from ag_ui_kit.gallery.spec import SPEC, AppError, AppSpec, folder_name, read_ap
 
 Status = Literal["installing", "ready", "starting", "running", "failed"]
 _NOTE = "app.json"
+_IN_USE_SECONDS = 5.0
 _PYTHON = f"{sys.version_info.major}.{sys.version_info.minor}"
 
 
@@ -167,8 +169,7 @@ class Library:
         """
         try:
             for folder in (self._apps / app.name, self.state_of(app)):
-                if folder.exists():
-                    shutil.rmtree(folder)
+                _remove(folder)
         except OSError as error:
             raise AppError(
                 f"{error.filename} cannot be removed: {error.strerror}"
@@ -253,3 +254,19 @@ def _write_note(place: Path, uploaded: datetime, *, python: str | None) -> None:
     """Write what the folder itself does not tell."""
     note = {"uploaded": uploaded.isoformat(), "python": python}
     (place / _NOTE).write_text(json.dumps(note), encoding="utf-8")
+
+
+def _remove(folder: Path) -> None:
+    """Remove a folder, and wait for a program that still uses a file of it.
+
+    In Windows the Python of a virtual environment starts a second process, which ends a
+    moment after the first one.
+    """
+    until = time.monotonic() + _IN_USE_SECONDS
+    while folder.exists():
+        try:
+            shutil.rmtree(folder)
+        except PermissionError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.1)

@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import os
+import shutil
 import sys
 import threading
 import zipfile
@@ -713,3 +714,38 @@ async def test_asks_each_ollama_that_an_app_names(
     assert keeper.notes == {"one": "off", "two": "off"}
     # The line above the list is for the Ollama of the gallery only
     assert keeper.notice == "http://own/v1 is off"
+
+
+def test_a_delete_waits_for_a_file_that_is_still_in_use(
+    tmp_path: Path, make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = Library(tmp_path / "data")
+    app = library.add(zip_of(make_app()), set())
+    remove, tries = shutil.rmtree, []
+
+    def in_use(folder: Path) -> None:
+        tries.append(folder)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use", str(folder))
+        remove(folder)
+
+    monkeypatch.setattr("ag_ui_kit.gallery.library.shutil.rmtree", in_use)
+    library.delete(app)
+
+    assert len(tries) == 3
+    assert not app.folder.exists()
+
+
+def test_a_delete_says_which_file_stays_in_use(
+    tmp_path: Path, make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = Library(tmp_path / "data")
+    app = library.add(zip_of(make_app()), set())
+
+    def in_use(folder: Path) -> None:
+        raise PermissionError(13, "in use", "a.txt")
+
+    monkeypatch.setattr("ag_ui_kit.gallery.library._IN_USE_SECONDS", 0.2)
+    monkeypatch.setattr("ag_ui_kit.gallery.library.shutil.rmtree", in_use)
+    with pytest.raises(AppError, match="a.txt cannot be removed: in use"):
+        library.delete(app)

@@ -11,6 +11,7 @@ Each release has one section, with the newest first.
 - **Settings of the gallery in a file:** `ag-ui-kit gallery --config gallery.yaml` takes the title, the users and the minutes until an unused app stops. See [Settings](../server/settings.md#gallery).
 - **Examples in the gallery:** the pages of the examples start them with `odctl up ag-ui-kit desflow-lite`. [Run Without the Gallery](../examples/run-without-the-gallery.md) has the steps to change their code, and to open them in the terminal.
 - **Delivery Dispatch in Sydney:** the five vans drive on a map of Sydney. See [Delivery Dispatch](../examples/delivery-dispatch.md).
+- **Fixed in the gallery:** in Windows, a delete right after an app has stopped waits until its files are free, and no longer fails.
 - **Upgrading:** the fields `model` and `variables` of `app.yaml` are now entries of `env`, and the gallery refuses an app with the old ones. It also no longer passes on its own variables, such as `ANTHROPIC_API_KEY`. Change the `app.yaml` of each app, upload its folder again, and delete the first upload.
 
     Before, with the key and `INVOICE_DB` in the variables of the gallery:
