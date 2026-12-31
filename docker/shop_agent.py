@@ -64,7 +64,7 @@ ORDERS = start_orders()
 
 # --8<-- [start:agent]
 agent = Agent(
-    os.environ.get("LLM_MODEL") or "ollama:qwen3.5:4b",
+    os.environ.get("LLM_MODEL"),
     name="shop_assistant",
     deps_type=StateDeps[ShopState],
     # DeferredToolRequests lets a run end with a question for the user

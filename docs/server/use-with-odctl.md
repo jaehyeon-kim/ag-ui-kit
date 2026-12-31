@@ -1,97 +1,160 @@
 # Use with odctl
 
-[odctl](https://jaehyeon.me/odctl/) starts groups of services with Docker Compose. Its profile `ag-ui-kit` runs the web chat with a login, and an example agent that answers questions about the orders of a shop. [Services and Chat Server](../get-started/services-and-chat-server.md#install-odctl) installs odctl.
+[odctl](https://jaehyeon.me/odctl/) starts groups of services with Docker Compose. Its profile `ag-ui-kit` runs the [gallery](gallery.md), a page that lists apps with their agents and opens them. The profile `desflow-lite` runs the services that the three examples read.
 
 ---
 
-## Start the Chat
+<a id="start-the-chat"></a>
 
-One command starts it:
+## Start the Gallery
+
+This needs Docker, and odctl 1.17.0 or later. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation:
 
 ```bash
-odctl up ag-ui-kit
+odctl up ag-ui-kit desflow-lite
 ```
 
-Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`. The profile starts two containers of the [image](docker.md):
+Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`. The list shows Support Desk, Warehouse Operations and Delivery Dispatch. For a moment they have the status Starting, while the gallery loads their data.
 
-| Container | What it is | Address on the host | Address in the network `odctl` |
-|---|---|---|---|
-| `ag-ui-kit` | the chat | `http://127.0.0.1:8091` | `http://ag-ui-kit:8080` |
-| `shop-assistant` | the example agent | none | `http://shop-assistant:8000/` |
+The examples use the model `qwen3.5:4b` of [Ollama](https://ollama.com/) on the host. After this command, open one and send a message:
+
+```bash
+ollama pull qwen3.5:4b
+```
+
+[Examples](../examples/index.md) has messages to send, and runs an example with another model. `odctl up ag-ui-kit` alone starts the gallery without the services. Uploaded apps then work, and each example says which service does not answer.
 
 ---
 
-## Set the Model
+## Add an App
 
-The example agent has no model at first, and answers which setting is missing. `odctl init` copies the files of odctl to the folder `.odctl`, where `LLM_MODEL` in the file `.env` names the model. Run `odctl init` once, and every later command in the same folder. With [Ollama](https://ollama.com/) on the host, after `ollama pull qwen3.5:4b`:
+An app is a folder with an agent, a chat, a `requirements.txt` and an `app.yaml`. [App Format](gallery.md#app-format) shows the four files of an app with the name `invoices`. The field `gallery` of its `app.yaml` holds the address and the login of the gallery that odctl starts:
 
-```bash
-odctl init
-sed -i.bak 's|^LLM_MODEL=.*|LLM_MODEL="qwen3.5:4b"|' .odctl/.env
-odctl recreate ag-ui-kit
+```yaml title="docs/snippets/gallery/invoices/app.yaml"
+title: Invoices
+description: Answers questions about unpaid invoices
+icon: 🧾
+agent: agent.py
+web: web.py
+env:
+  llm_model: <provider>:<model>  # such as anthropic:claude-sonnet-5-6
+  llm_api_key:                   # for a model in the cloud
+  currency: Australian dollars   # an entry that agent.py reads
+gallery:
+  url: http://127.0.0.1:8091
+  user: user
+  password: password
 ```
 
-- **Other profiles:** Airflow, Spark, Flink, Trino, MLflow and Langfuse of odctl get the same variable, and they expect the name of the model alone. The example agent takes a name without a provider as a model of Ollama.
-- **Another server:** `LLM_BASE_URL` in the same file is the address of a server with the same API, as the container reaches it. Without it, the address is that of Ollama on the host.
-- **Model in the cloud:** the profile passes on no key. Add the key to `environment` of the service `shop-assistant` in `.odctl/compose-aieng.yml`, such as `ANTHROPIC_API_KEY`, and set `LLM_MODEL` there to a name with the provider, such as `anthropic:claude-sonnet-5-6`.
-- **Linux:** set `ODCTL_HOST_GATEWAY="true"` in `.odctl/.env`, so that a container finds the host. Ollama has to [listen on more than `127.0.0.1`](docker.md#start-the-chat).
+Install the command, and upload the folder:
+
+=== "uv"
+
+    ```bash
+    uv tool install "ag-ui-kit[gallery]"
+    ag-ui-kit apps upload invoices
+    ```
+
+=== "pip"
+
+    ```bash
+    pip install "ag-ui-kit[gallery]"
+    ag-ui-kit apps upload invoices
+    ```
+
+The app is then in the list under Custom Apps.
+
+---
+
+<a id="set-the-model"></a>
+
+## Choose the Model
+
+`env` in the `app.yaml` of an app holds its model and the key of the provider. No setting of odctl changes them:
+
+| `llm_model` | `llm_api_key` |
+|---|---|
+| `ollama:qwen3.5:4b` | none |
+| `anthropic:claude-sonnet-5-6` | the key of Anthropic |
+| `openai:gpt-5.6-sol` | the key of OpenAI |
+| `google:gemini-3.8-flash` | the key of Google |
+
+After a change, upload the folder again. [Models and Keys](gallery.md#models-and-keys) describes another address of Ollama, and why a file with a key stays out of git. On Linux, Ollama has to [listen on more than `127.0.0.1`](docker.md#start-the-chat).
 
 ---
 
 ## Connect to an Agent
 
-`AG_UI_KIT_AGENT` in `.odctl/.env` holds the address of the agent, as the container of the chat reaches it:
+An agent that already runs needs a folder with only an `app.yaml`, such as `order-assistant`:
+
+```yaml title="docs/snippets/gallery/order-assistant/app.yaml"
+title: Order Assistant
+description: Answers questions about the orders of a shop
+icon: 📦
+agent: http://host.docker.internal:8000/
+colors:
+  primary: "#0f766e"
+headers:
+  Authorization: Bearer my-token
+gallery:
+  url: http://127.0.0.1:8091
+  user: user
+  password: password
+```
+
+`agent` is the address as the container of the gallery reaches it:
 
 | Where the agent runs | Address |
 |---|---|
 | on the host | `http://host.docker.internal:8000/` |
 | in a container of the network `odctl` | `http://my-agent:8000/`, with the name of the container |
 
-These commands connect the chat to an agent on the host:
-
 ```bash
-sed -i.bak 's|^AG_UI_KIT_AGENT=.*|AG_UI_KIT_AGENT="http://host.docker.internal:8000/"|' .odctl/.env
-odctl recreate ag-ui-kit
+ag-ui-kit apps upload order-assistant
 ```
 
-[Connect to an Agent](docker.md#connect-to-an-agent) describes on which address an agent on Linux has to listen. A container of another Compose file joins the network `odctl` as an external network.
+[Agent That Already Runs](gallery.md#agent-that-already-runs) lists the fields for the look and the headers. [Connect to an Agent](docker.md#connect-to-an-agent) describes on which address an agent on Linux has to listen. A container of another Compose file joins the network `odctl` as an external network.
 
 ---
 
-## Let the Agent Read Services
+<a id="let-the-agent-read-services"></a>
 
-An agent can work with the data of the services that odctl starts. Start their profile beside the chat, such as PostgreSQL:
+## Read Services from an App
+
+An app in the gallery reaches the services of odctl in the network `odctl`. Start their profile, such as PostgreSQL:
 
 ```bash
 odctl up postgres
 ```
 
-| Service | Profile | From the host | In the network `odctl` |
+| Service | Profile | From the host | In the gallery |
 |---|---|---|---|
 | PostgreSQL | `postgres` | `127.0.0.1:5432` | `postgres:5432` |
 | Kafka | `kafka-lite` | `127.0.0.1:9092` | `broker-1:19092` |
 | Iceberg REST catalog | `catalog` | `http://127.0.0.1:8181` | `http://catalog:8181` |
 | Valkey | `valkey` | `127.0.0.1:6379` | `valkey:6379` |
 
-PostgreSQL has the database `odctl` and the login `user` with the password `password`. The tools of the agent open these addresses, and the chat needs no change. The [examples](../examples/index.md) have such agents, which read a PostgreSQL of odctl.
+Write the address into `env` of `app.yaml` under any name. The entry `database_url: postgresql://user:password@postgres:5432/odctl` is the variable `DATABASE_URL` in the programs of the app.
 
 ---
 
-## Change Other Settings
+<a id="change-other-settings"></a>
 
-Every variable under [Settings](settings.md) also works here. Add it to `environment` of the service `ag-ui-kit` in `.odctl/compose-aieng.yml`, and run `odctl recreate ag-ui-kit`.
+## Change the Settings of the Gallery
 
-`AG_UI_KIT_VERSION` in `.odctl/.env` fixes the version of the image. When it is empty, each `odctl up` takes the newest release.
+[Agent Chat](https://jaehyeon.me/odctl/latest/guides/ag-ui-kit/) in the docs of odctl describes the title, the users and the version of the gallery. [Settings](settings.md#gallery) lists what the gallery takes.
 
 ---
 
-## Stop the Chat
+<a id="stop-the-chat"></a>
 
-The conversations are in the volume `ag-ui-kit-data`. The first command keeps it, and the second one removes it too:
+## Stop the Gallery
+
+The uploaded apps and their conversations are in the volume `ag-ui-kit-data`. The first command keeps it, and the second one removes it too:
 
 ```bash
-odctl down ag-ui-kit
+odctl down ag-ui-kit desflow-lite
 odctl down ag-ui-kit --volumes
 ```
 
-[Agent Chat](https://jaehyeon.me/odctl/latest/guides/ag-ui-kit/) in the docs of odctl describes the profile from the side of odctl.
+`odctl down --all` stops every profile, with PostgreSQL and the data in it.

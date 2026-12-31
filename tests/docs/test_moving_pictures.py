@@ -7,6 +7,11 @@ from docs_helpers import REPO
 
 DOCS = REPO / "docs"
 MOVING = DOCS / "assets" / "moving"
+EXAMPLES = [
+    "examples/support-desk.md",
+    "examples/warehouse-operations.md",
+    "examples/delivery-dispatch.md",
+]
 # The pages that show each subject, in the web channel and in the terminal
 SUBJECTS = {
     "getting-started": ["get-started/first-chat.md"],
@@ -79,19 +84,15 @@ def test_a_picture_is_small_and_described(name):
         assert len(alt[1].split()) > 8, f"{page} does not say what happens in {name}"
 
 
-def test_an_example_shows_its_picture_before_the_text_of_the_conversation():
-    for path in (DOCS / "examples").glob("*-*.md"):
-        text = path.read_text()
-        picture, code = text.index("assets/moving/"), text.index("```")
-        assert picture < code, path.name
-        # The conversation is the last output, below the commands that start the example
-        assert text.index("## Runnable Example") < text.index("```text\n┃ "), path.name
+def test_an_example_shows_its_picture_before_the_commands_that_start_it():
+    for page in EXAMPLES:
+        text = (DOCS / page).read_text()
+        assert text.index("assets/moving/") < text.index("```"), page
 
 
 def test_each_example_shows_both_channels():
     shown = {page for pages in SUBJECTS.values() for page in pages}
-    examples = {f"examples/{path.name}" for path in (DOCS / "examples").glob("*-*.md")}
-    assert examples and examples <= shown
+    assert set(EXAMPLES) <= shown
 
 
 def test_every_image_is_on_a_page():

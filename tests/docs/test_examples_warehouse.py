@@ -16,7 +16,7 @@ from nicegui.testing.user_simulation import user_simulation
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from scripted_model import Call, scripted_model
-from snippet_runs import assert_on_page, screens, served
+from snippet_runs import screens, served
 from warehouse_database import Warehouse
 
 from ag_ui_kit import (
@@ -741,7 +741,7 @@ async def test_each_answer_in_the_terminal_has_its_own_card(monkeypatch):
     assert not [item for item in session.items if item.kind == "state"]
 
 
-async def test_the_page_of_the_docs_shows_the_end_of_the_chat():
+async def test_the_terminal_compares_a_third_packer_with_today():
     cards.show_answers()
     app = ChatApp(
         served(agent),
@@ -752,4 +752,5 @@ async def test_the_page_of_the_docs_shows_the_end_of_the_chat():
         suggestions=[THIRD],
     )
     output = (await screens(app, [THIRD]))[-1]
-    assert_on_page("examples/warehouse-operations.md", "warehouse-operations", output)
+    for text in ("Compared with today: 2 packers", "↓ 10.2 min", "Wait of an order"):
+        assert text in output

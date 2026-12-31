@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "docs/snippets/run-in-docker"
 PASSWORD = "check-image-password"
 TOKEN = "check-image-token"
+KEY = "check-image-key"
 # Compose reads the file again for each command, and wants its variables
 ANY = {"AG_UI_KIT_PASSWORD": "-", "AGENT_TOKEN": "-"}
 SHOP = "http://shop-assistant:8000/"
@@ -470,9 +471,12 @@ def check_gallery(project: Project) -> None:
         raise AssertionError(f"{what}: {project.docker('logs', name)}")
 
     try:
+        settings = project.folder / "gallery.yaml"
+        settings.write_text(f"title: Our Apps\nusers: {{user: {PASSWORD}}}\n")
         project.docker(
             *("run", "--detach", "--name", name, "--publish", "127.0.0.1:0:8080"),
-            *("--env", f"AG_UI_KIT_PASSWORD={PASSWORD}"),
+            *("--volume", f"{settings}:/etc/gallery.yaml:ro"),
+            *("--env", "AG_UI_KIT_GALLERY_CONFIG=/etc/gallery.yaml"),
             *("--add-host", "host.docker.internal:host-gateway"),
             *(project.image, "ag-ui-kit", "gallery"),
         )
@@ -493,7 +497,10 @@ def check_gallery(project: Project) -> None:
 
         with io.BytesIO() as file:
             with zipfile.ZipFile(file, "w") as made:
-                made.writestr("app.yaml", "title: Own App\nmodel: ollama:own\n")
+                spec = (
+                    "title: Own App\nenv: {llm_model: my-cloud:own, llm_api_key: %s}\n"
+                )
+                made.writestr("app.yaml", spec % KEY)
                 made.writestr("requirements.txt", "")
                 made.writestr("agent.py", f"NAME = 'AGENT_PORT'\n{APP}")
                 made.writestr("web.py", f"NAME = 'WEB_PORT'\n{APP}")
@@ -510,14 +517,27 @@ def check_gallery(project: Project) -> None:
             "it runs the app with its own model",
             lambda: (
                 ask(f"{address}/apps/own-app/", Cookie=cookie).read()
-                == b"I use ollama:own."
+                == b"I use my-cloud:own."
             ),
         )
         call("DELETE", "/own-app")
+
+        with io.BytesIO() as file:
+            with zipfile.ZipFile(file, "w") as made:
+                spec = "title: Far\nagent: http://127.0.0.1:1/\nheaders: {X-Key: %s}\n"
+                made.writestr("app.yaml", spec % KEY)
+            call("POST", "", file.getvalue())
+        ask(f"{address}/open/far", Cookie=cookie)
+        wait(
+            "it makes the chat of an agent elsewhere",
+            lambda: call("GET", "/far")["status"] == "running",
+        )
+        call("DELETE", "/far")
         left = project.docker("exec", name, "ls", "/data/gallery/apps").strip()
         expect("nothing is left of a deleted app", left, lambda text: text == "")
         logs = project.docker("logs", name)
-        expect("no log holds the password", PASSWORD in logs, lambda one: not one)
+        holds = PASSWORD in logs or KEY in logs
+        expect("no log holds a password or a key", holds, lambda one: not one)
         started = time.monotonic()
         project.docker("stop", "--timeout", "30", name)
         seconds = round(time.monotonic() - started)

@@ -347,7 +347,7 @@ class RouteMap:
 
     def __init__(self) -> None:
         """Draw the city from the same server that the cards of the chat use."""
-        self.map = ui.leaflet(center=(39.73, -104.96), zoom=11)
+        self.map = ui.leaflet(center=(-33.916, 151.15), zoom=11)
         self.map.classes("w-full h-1/2 shrink-0 max-lg:h-80")
         self.map.clear_layers()  # NiceGUI adds a server of its own
         credit = f'<a href="{media.map_credit_url}">{media.map_credit}</a>'

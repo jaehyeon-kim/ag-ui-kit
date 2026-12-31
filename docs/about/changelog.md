@@ -2,6 +2,35 @@
 
 Each release has one section, with the newest first.
 
+## Version 0.7.0
+
+- **Settings of an app in one file:** the section `env` of `app.yaml` holds the model, its key and every other setting of the app. Each entry becomes an environment variable of its programs. See [Settings of an App](../server/gallery.md#settings-of-an-app).
+- **Key of the model in the app:** `llm_api_key` is the key of any provider. `llm_base_url` names another address, such as Ollama on another computer. See [Models and Keys](../server/gallery.md#models-and-keys).
+- **Upload without variables:** the field `gallery` of `app.yaml` holds the address and the login of the gallery for `ag-ui-kit apps upload`. It is not uploaded. See [Upload and Delete](../server/gallery.md#upload-and-delete).
+- **Agent that already runs:** a folder with only an `app.yaml` adds one to the gallery, with its own logo, colours and headers. See [Agent That Already Runs](../server/gallery.md#agent-that-already-runs).
+- **Settings of the gallery in a file:** `ag-ui-kit gallery --config gallery.yaml` takes the title, the users and the minutes until an unused app stops. See [Settings](../server/settings.md#gallery).
+- **Examples in the gallery:** the pages of the examples start them with `odctl up ag-ui-kit desflow-lite`. [Run Without the Gallery](../examples/run-without-the-gallery.md) has the steps to change their code, and to open them in the terminal.
+- **Delivery Dispatch in Sydney:** the five vans drive on a map of Sydney. See [Delivery Dispatch](../examples/delivery-dispatch.md).
+- **Upgrading:** the fields `model` and `variables` of `app.yaml` are now entries of `env`, and the gallery refuses an app with the old ones. It also no longer passes on its own variables, such as `ANTHROPIC_API_KEY`. Change the `app.yaml` of each app, upload its folder again, and delete the first upload.
+
+    Before, with the key and `INVOICE_DB` in the variables of the gallery:
+
+    ```yaml title="docs/snippets/gallery/upgrading/before.yaml"
+    title: Invoices
+    model: anthropic:claude-sonnet-5-6
+    variables: [INVOICE_DB]
+    ```
+
+    After:
+
+    ```yaml title="docs/snippets/gallery/upgrading/after.yaml"
+    title: Invoices
+    env:
+      llm_model: anthropic:claude-sonnet-5-6
+      llm_api_key: the-key
+      invoice_db: postgresql://user:password@postgres:5432/shop
+    ```
+
 ## Version 0.6.0
 
 - **Gallery:** `ag-ui-kit gallery` serves a page that lists applications, and opens each of them with one click. It installs their packages, starts and stops their programs, and has one login for all. See [Gallery](../server/gallery.md).

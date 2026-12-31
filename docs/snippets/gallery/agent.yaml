@@ -1,5 +1,0 @@
-services:
-  gallery:
-    environment:
-      AG_UI_KIT_AGENT: http://host.docker.internal:8000/
-      AG_UI_KIT_TITLE: Order Assistant

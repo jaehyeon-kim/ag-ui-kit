@@ -42,7 +42,7 @@ def test_each_terminal_chat_of_the_pages_has_a_frame():
         ids = [one["id"] for one in shown.select("input")]
         assert len(ids) == len(set(ids)) == 2 * len(chats)
         frames += len(chats)
-    assert frames >= 16
+    assert frames >= 14
 
 
 def test_a_frame_has_two_buttons_and_the_question_in_a_colour():

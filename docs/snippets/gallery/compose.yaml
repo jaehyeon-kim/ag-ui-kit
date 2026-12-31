@@ -1,16 +1,11 @@
 services:
   gallery:
-    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
-    command: ag-ui-kit gallery
-    environment:
-      AG_UI_KIT_PASSWORD: ${AG_UI_KIT_PASSWORD:?is not set}
-      # The key of a model in the cloud, for the apps that name one
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.7.0
+    command: ag-ui-kit gallery --config /run/gallery.yaml
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
+      - ./gallery.yaml:/run/gallery.yaml:ro
       - gallery:/data
     # Gives the container the address of this computer on Linux too
     extra_hosts:

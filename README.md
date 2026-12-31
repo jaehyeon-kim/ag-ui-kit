@@ -10,39 +10,17 @@ ag-ui-kit is a Python client for [AG-UI](https://docs.ag-ui.com/), the open prot
 
 ## Quick Start
 
-The chat above belongs to the Support Desk, an example with a page, an agent and a database. It needs Docker, and a language model that can call tools, on this computer or in the cloud. `LLM_MODEL` names it:
-
-| Provider | `LLM_MODEL` | What it needs |
-|---|---|---|
-| [Ollama](https://ollama.com/), on this computer | `ollama:qwen3.5:4b`, the default | `ollama pull qwen3.5:4b`, and no key |
-| Anthropic | `anthropic:claude-sonnet-5-6` | the key in `ANTHROPIC_API_KEY` |
-| OpenAI | `openai:gpt-5.6-sol` | the key in `OPENAI_API_KEY` |
-| Google | `google:gemini-3.8-flash` | the key in `GOOGLE_API_KEY` |
-
-Download the example with [uv](https://docs.astral.sh/uv/), start its services, and then the agent with the model:
+The chat above belongs to the Support Desk, an example with a page, an agent and a database. It needs Docker, and [Ollama](https://ollama.com/) for the language model, which needs no key. [odctl](https://jaehyeon.me/odctl/) starts it in Docker with its services:
 
 ```bash
-uv venv
-source .venv/bin/activate
-uv pip install ag-ui-kit
-ag-ui-kit examples get support-desk
-cd support-desk
-uv pip install -r requirements.txt
-odctl up desflow-lite
-python load.py
-export LLM_MODEL=ollama:qwen3.5:4b
-python agent.py
+uv tool install odctl
+ollama pull qwen3.5:4b
+odctl up ag-ui-kit desflow-lite
 ```
 
-Without uv, `python -m venv .venv` and `pip install` do the same.
+Without uv, `pip install odctl` does the same. Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Support Desk. The round button in the corner of its page opens the chat. Send "Where is my order?".
 
-Open its page in a second terminal, and send "Where is my order?":
-
-```bash
-source .venv/bin/activate
-cd support-desk
-python web.py
-```
+The example also runs [with a model of Anthropic, OpenAI or Google](https://jaehyeon.me/ag-ui-kit/latest/examples/#use-another-model), and [without the gallery](https://jaehyeon.me/ag-ui-kit/latest/examples/run-without-the-gallery/), to change its code or to open the chat in the terminal.
 
 [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/) has two more applications, for a warehouse and for a delivery service. For an agent without a model and a database, follow [First Chat](https://jaehyeon.me/ag-ui-kit/latest/get-started/first-chat/).
 
@@ -223,26 +201,36 @@ Each of these is an option of `web.run` and `terminal.run`, unless the table say
 
 ## Host Several Applications
 
-A gallery lists applications at one address, with one login, and starts each of them when a user opens it. An application is a folder with an agent, a chat, a `requirements.txt` and an `app.yaml`, which names its title and its model:
+A gallery lists applications at one address, with one login, and starts each of them when a user opens it. The Quick Start above opens one. An application is a folder with an agent, a chat, a `requirements.txt` and an `app.yaml`. Its settings are in this file, with the model and its key:
 
 ```yaml title="docs/snippets/gallery/invoices/app.yaml"
 title: Invoices
 description: Answers questions about unpaid invoices
 icon: 🧾
-model: ollama:qwen3.5:4b
 agent: agent.py
 web: web.py
+env:
+  llm_model: <provider>:<model>  # such as anthropic:claude-sonnet-5-6
+  llm_api_key:                   # for a model in the cloud
+  currency: Australian dollars   # an entry that agent.py reads
+gallery:
+  url: http://127.0.0.1:8091
+  user: user
+  password: password
 ```
 
+One command adds the folder to the gallery:
+
 ```bash
-uv pip install "ag-ui-kit[gallery]"
-ag-ui-kit gallery                 # the page, at http://127.0.0.1:8080
-ag-ui-kit apps upload invoices    # in a second terminal
+uv tool install "ag-ui-kit[gallery]"
+ag-ui-kit apps upload invoices
 ```
+
+An agent that already runs needs only an `app.yaml` with its address.
 
 ![The gallery opens the Support Desk, which answers a question about an order, and then goes back to the list and opens Warehouse Operations](https://raw.githubusercontent.com/jaehyeon-kim/ag-ui-kit/refs/heads/main/docs/assets/moving/gallery-web.gif)
 
-[Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/) describes the format, the keys of the models and the Docker image, which holds the three examples.
+[Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/) describes the format, the models and their keys, and the Docker image, which holds the three examples.
 
 ## Test Without a Model
 
@@ -282,7 +270,7 @@ claude plugin install ag-ui-kit@ag-ui-kit
 - [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/): runs, events, widgets, state and approvals
 - [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/): each part with its options and limits
 - [Configuration](https://jaehyeon.me/ag-ui-kit/latest/configuration/): the look, and every option
-- [Server](https://jaehyeon.me/ag-ui-kit/latest/server/): a web chat with a login, from a command, a Docker image or odctl
+- [Server](https://jaehyeon.me/ag-ui-kit/latest/server/): a web chat with a login and a gallery of applications, with odctl, a Docker image or a command
 - [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/): three complete applications. [desflow](https://jaehyeon.me/desflow/) simulates their data, and [odctl](https://jaehyeon.me/odctl/) starts their services in Docker
 - [Why ag-ui-kit](https://jaehyeon.me/ag-ui-kit/latest/about/why-ag-ui-kit/): a comparison with other ways to build the interface
 - [Changelog](https://jaehyeon.me/ag-ui-kit/latest/about/changelog/): the changes of each release

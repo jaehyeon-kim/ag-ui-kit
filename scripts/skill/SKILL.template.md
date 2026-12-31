@@ -156,15 +156,24 @@ With `conversations`, each user of a web page needs their own name, or everybody
 title: Invoices                # the only field that is needed
 description: Answers questions about unpaid invoices
 icon: icon.svg                 # a picture in the folder, an emoji or up to three letters
-model: ollama:qwen3.5:4b       # the provider and the model
-agent: agent.py                # or the address of an agent that already runs
+agent: agent.py
 web: web.py
-variables: [INVOICE_DB]        # more variables of the gallery that the app may read
+env:                           # each entry is a variable of both programs, in upper case
+  llm_model: anthropic:claude-sonnet-5-6  # the provider and the model
+  llm_api_key:                 # the key of this provider; none for ollama:
+  llm_base_url:                # optional, such as Ollama on another computer
+  invoice_db: postgresql://user:password@postgres:5432/shop  # any other name
+gallery:                       # where `apps upload` finds the gallery; not uploaded
+  url: http://127.0.0.1:8091
+  user: user
+  password: password
 ```
 
-The gallery starts both programs, and an app reads where they stand from variables. `agent.py` listens on `127.0.0.1` at `int(os.environ["AGENT_PORT"])` and takes its model from `LLM_MODEL`, which holds `model`. `web.py` passes `os.environ["AGENT_URL"]` to `web.run`, with `port=int(os.environ["WEB_PORT"])` and `show=False`. Give each variable a default, so that the app also runs alone. The app gets the key of its own provider only, such as `ANTHROPIC_API_KEY`, from the variables of the gallery: never write a key into the folder. The page has the login of the gallery, so `web.run` needs none. The header `X-Forwarded-User` of the request holds the name of the user, quoted as in a URL, for `user=`.
+The gallery starts both programs, and an app reads where they stand from variables. `agent.py` listens on `127.0.0.1` at `int(os.environ["AGENT_PORT"])` and takes its model from `os.environ["LLM_MODEL"]`, without a default. Every other entry of `env` works in the same way, so `invoice_db` is `INVOICE_DB`. `web.py` passes `os.environ["AGENT_URL"]` to `web.run`, with `port=int(os.environ["WEB_PORT"])` and `show=False`. Give a port a default, so that the app also runs alone. The gallery sets the variable that the client of the provider reads, such as `ANTHROPIC_API_KEY`, from `llm_api_key`, and passes on none of its own keys. Leave `llm_api_key` empty for the user to fill in, never ask for the key, and tell the user to keep a file with a key out of git. `model` and `variables` of 0.6.0 are refused: move them to `env`. The page has the login of the gallery, so `web.run` needs none. The header `X-Forwarded-User` of the request holds the name of the user, quoted as in a URL, for `user=`.
 
-Run `ag-ui-kit apps check FOLDER` after each change. `ag-ui-kit apps upload FOLDER` adds the app to a running gallery, `apps list` shows its status, and `apps delete NAME` removes it. `--url` or `AG_UI_KIT_GALLERY_URL` names a gallery on another address, and `--no-wait` does not wait for the packages. A second upload stands beside the first one as `invoices-2`. The options `--data`, `--examples` and `--idle` of the gallery set its folder, a folder of apps that nobody can delete, and the minutes after which an unused app stops. `--agent URL` lists an agent that already runs, with a plain chat. An app is code that runs on that computer, so the user decides who gets a login.
+Run `ag-ui-kit apps check FOLDER` after each change. `ag-ui-kit apps upload FOLDER` adds the app to a running gallery, `apps list` shows its status, and `apps delete NAME` removes it. `upload` takes the address and the login from the field `gallery`, and `--url`, `AG_UI_KIT_GALLERY_URL`, `AG_UI_KIT_USER` and `AG_UI_KIT_PASSWORD` come before it. `list` and `delete` read only the option and the variables. `--no-wait` does not wait for the packages. A second upload stands beside the first one as `invoices-2`. The options `--data`, `--examples` and `--idle` of the gallery set its folder, a folder of apps that nobody can delete, and the minutes after which an unused app stops. `--config gallery.yaml` reads `title`, `idle_minutes` and `users`, a mapping of names and passwords.
+
+An agent that already runs needs a folder with only an `app.yaml`: `title`, and its address as `agent`, such as `http://host.docker.internal:8000/` for a gallery in Docker. `logo`, `colors`, `dark_colors` and `headers` set the chat that the gallery makes for it, and `env` is refused there. With a `web.py` and a `requirements.txt` beside it, the app has its own chat, and those four fields are refused. `--agent URL` lists one such agent without an upload. An app is code that runs on that computer, so the user decides who gets a login.
 
 ## Approvals
 

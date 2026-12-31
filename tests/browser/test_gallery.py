@@ -87,7 +87,8 @@ def gallery(server: str, tmp_path_factory: pytest.TempPathFactory) -> Iterator[s
         app = folder / "examples" / title.lower()
         app.mkdir(parents=True)
         (app / "app.yaml").write_text(
-            f"title: {title}\nicon: icon.svg\nmodel: ollama:{title.lower()}-model\n"
+            f"title: {title}\nicon: icon.svg\n"
+            f"env:\n  llm_model: ollama:{title.lower()}-model\n"
         )
         (app / "icon.svg").write_text(ICON.format(color=color))
         (app / "agent.py").write_text(AGENT)
@@ -228,6 +229,102 @@ def test_uploads_and_deletes_with_the_keyboard(listed: Page, tmp_path: Path) -> 
     expect(page.get_by_text("Own is deleted.")).to_be_visible()
     expect(entry(page, "Own")).to_have_count(0)
     expect(page.get_by_role("button", name="Upload")).to_be_focused()
+
+
+def _upload(page: Page, file: Path) -> None:
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Upload").click()
+    with page.expect_request_finished(
+        lambda request: "/upload/" in request.url, timeout=10_000
+    ):
+        chooser.value.set_files(file)
+
+
+def _delete(page: Page, title: str) -> None:
+    page.get_by_role("button", name=f"Delete {title}, ").click()
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+    expect(page.get_by_text(f"{title} is deleted.")).to_be_visible()
+
+
+def test_the_key_of_an_app_reaches_its_program_and_no_page(
+    listed: Page, tmp_path: Path
+) -> None:
+    page = listed
+    file = tmp_path / "keyed.zip"
+    program = PLAIN.replace(
+        'b"<title>Own</title><h1>Uploaded Page</h1>"',
+        "f\"<h1>{len(os.environ['LLM_API_KEY'])} {os.environ['SHOP_NAME']}</h1>\".encode()",
+    )
+    assert program != PLAIN
+    with zipfile.ZipFile(file, "w") as made:
+        made.writestr(
+            "app.yaml",
+            "title: Keyed\nenv:\n  llm_model: anthropic:some-model\n"
+            "  llm_api_key: key-of-a-browser-test\n  shop_name: Main Street\n",
+        )
+        made.writestr("agent.py", f"NAME = 'AGENT_PORT'\n{program}")
+        made.writestr("web.py", f"NAME = 'WEB_PORT'\n{program}")
+        made.writestr("requirements.txt", "")
+    _upload(page, file)
+    expect(entry(page, "Keyed")).to_contain_text("Ready")
+    expect(entry(page, "Keyed")).to_contain_text("anthropic:some-model")
+    assert "key-of-a-browser-test" not in page.content()
+    page.get_by_role("link", name="Keyed", exact=True).click()
+    heading = page.frame_locator("iframe").get_by_role("heading")
+    expect(heading).to_have_text("21 Main Street")
+    page.get_by_role("button", name="All apps").click()
+    answer = page.request.get(f"{page.url.rstrip('/')}/api/apps")
+    assert answer.ok
+    assert "key-of-a-browser-test" not in answer.text()
+    _delete(page, "Keyed")
+
+
+@pytest.fixture
+def agent_elsewhere(tmp_path: Path) -> Iterator[int]:
+    """Run an agent outside the gallery, and return its port."""
+    (tmp_path / "agent.py").write_text(AGENT)
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    names = {"AGENT_PORT": str(port), "LLM_MODEL": "elsewhere"}
+    process = subprocess.Popen(
+        [sys.executable, str(tmp_path / "agent.py")], env=os.environ | names
+    )
+    try:
+        for _ in range(300):
+            with socket.socket() as asked:
+                if asked.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(0.1)
+        yield port
+    finally:
+        process.terminate()
+        process.wait(timeout=30)
+
+
+def test_an_agent_that_already_runs_needs_one_file(
+    listed: Page, agent_elsewhere: int, tmp_path: Path
+) -> None:
+    page = listed
+    file = tmp_path / "elsewhere.zip"
+    with zipfile.ZipFile(file, "w") as made:
+        made.writestr(
+            "app.yaml",
+            f"title: Elsewhere\nagent: http://127.0.0.1:{agent_elsewhere}/\n"
+            'colors: {primary: "#0f766e"}\n'
+            "headers: {Authorization: Bearer token-of-a-browser-test}\n",
+        )
+    _upload(page, file)
+    expect(entry(page, "Elsewhere")).to_contain_text("Ready")
+    page.get_by_role("link", name="Elsewhere", exact=True).click()
+    frame = page.frame_locator("iframe")
+    frame.get_by_label("Message", exact=True).fill("Who are you?")
+    frame.get_by_label("Message", exact=True).press("Enter")
+    expect(frame.get_by_text("I am elsewhere")).to_be_visible()
+    assert "token-of-a-browser-test" not in frame.locator("html").inner_html()
+    page.get_by_role("button", name="All apps").click()
+    assert "token-of-a-browser-test" not in page.content()
+    _delete(page, "Elsewhere")
 
 
 def test_a_double_click_and_two_uploads_in_a_row(listed: Page, tmp_path: Path) -> None:

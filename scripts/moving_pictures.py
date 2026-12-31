@@ -1394,9 +1394,8 @@ def serve_gallery() -> None:
         shutil.copy(source / "icon.svg", folder)
         shutil.copy(source / "requirements.txt", folder)
         fields = (source / "app.yaml").read_text(encoding="utf-8").splitlines()
-        kept = [
-            f for f in fields if f.startswith(("title:", "desc", "icon:", "model:"))
-        ]
+        shown = ("title:", "desc", "icon:", "env:", "  llm_model:")
+        kept = [field for field in fields if field.startswith(shown)]
         # The page starts its agent itself
         text = "\n".join([*kept, "agent: http://127.0.0.1:1"])
         (folder / "app.yaml").write_text(text, encoding="utf-8")
@@ -1658,7 +1657,7 @@ TERMINAL = {
             "Move the stops",
             "Yes, please",
         ),
-        34,
+        32,
     ),
     "support-desk": TerminalScene(
         _support_desk,

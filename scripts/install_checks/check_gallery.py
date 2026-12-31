@@ -9,4 +9,6 @@ from ag_ui_kit.gallery.spec import read_app
 
 assert Path(find_uv_bin()).is_file()
 assert page and routes
-assert read_app(Path("docs/snippets/gallery/invoices")).title == "Invoices"
+assert (
+    read_app(Path("docs/snippets/gallery/order-assistant")).title == "Order Assistant"
+)

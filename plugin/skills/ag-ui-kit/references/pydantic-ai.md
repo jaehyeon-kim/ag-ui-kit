@@ -104,7 +104,7 @@ The agent needs `DeferredToolRequests` in its `output_type`, so that a run can e
 ```python
 # docker/shop_agent.py
 agent = Agent(
-    os.environ.get("LLM_MODEL") or "ollama:qwen3.5:4b",
+    os.environ.get("LLM_MODEL"),
     name="shop_assistant",
     deps_type=StateDeps[ShopState],
     # DeferredToolRequests lets a run end with a question for the user
@@ -121,7 +121,7 @@ agent = Agent(
 )
 ```
 
-The first argument is the user's model, as a name with its provider. A model of Ollama also needs the variable `OLLAMA_BASE_URL`. The tool that waits has `requires_approval=True`:
+The first argument is the user's model from the variable `LLM_MODEL`, as a name with its provider, such as `anthropic:claude-sonnet-5-6`. A model of Ollama also needs the variable `OLLAMA_BASE_URL`. The tool that waits has `requires_approval=True`:
 
 ```python
 # docker/shop_agent.py

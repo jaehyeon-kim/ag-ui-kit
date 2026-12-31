@@ -1,11 +1,4 @@
-services:
-  gallery:
-    environment:
-      DESFLOW_URL: http://desflow:8090
-      SUPPORT_DESK_DB: postgresql://user:password@postgres:5432/odctl
-      WAREHOUSE_DB: postgresql://user:password@postgres:5432/odctl
-      DISPATCH_DB: postgresql://user:password@postgres:5432/odctl
-
+# Puts the gallery into the network of odctl, where the examples find their services
 networks:
   default:
     name: odctl

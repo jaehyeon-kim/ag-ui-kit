@@ -361,12 +361,20 @@ Usage: ag-ui-kit gallery [OPTIONS]
 
  Serve a page that lists apps, and runs the ones that users open.
 
- An app is a folder with an agent, a chat, a requirements.txt and an
- app.yaml. Users upload it as a zip file, and it runs on this computer
- with packages of its own. Give a login only to people who may run
- programs here. Needs the gallery extra.
+ An app is a folder with an app.yaml. It holds an agent and a chat, or
+ only the address of an agent that already runs. Users upload it as a
+ zip file, and it runs on this computer with packages of its own. Give
+ a login only to people who may run programs here. Needs the gallery
+ extra.
 
 ╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --config                <path>                   YAML file with title,   │
+│                                                  idle_minutes and users. │
+│                                                  An option of this       │
+│                                                  command or its variable │
+│                                                  comes first.            │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_CONF… │
 │ --data                  <path>                   Folder for the uploaded │
 │                                                  apps, their packages    │
 │                                                  and their state.        │
@@ -455,6 +463,11 @@ Usage: ag-ui-kit gallery [OPTIONS]
    # Let others in, once AG_UI_KIT_PASSWORD holds a password
 
    $ ag-ui-kit gallery --host 0.0.0.0
+
+
+   # Take the title and the users from a file
+
+   $ ag-ui-kit gallery --config gallery.yaml
 ```
 
 ## ag-ui-kit widgets
@@ -669,20 +682,24 @@ Usage: ag-ui-kit apps upload [OPTIONS] {app}
 
  Upload an APP to a gallery, which installs its packages.
 
- A folder is checked first, which needs the gallery extra. Files such
- as .env, .git and .venv are left out. A second upload of an app gets
- a name of its own, and the first one stays.
+ A folder is checked first, which needs the gallery extra. Its field
+ gallery can hold the url, the user and the password of the gallery,
+ and is not uploaded. Files such as .env, .git and .venv are left out.
+ A second upload of an app gets a name of its own, and the first one
+ stays.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────╮
 │ *    app      <path>  The folder of the app, or a zip file of it.        │
 │                       [required]                                         │
 ╰──────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────╮
-│ --url                  <str>   Address of the gallery. A login comes     │
-│                                from the variables AG_UI_KIT_USER and     │
-│                                AG_UI_KIT_PASSWORD.                       │
+│ --url                  <str>   Address of the gallery. Without it, that  │
+│                                in the field gallery of the app.yaml, and │
+│                                then http://127.0.0.1:8080. The login     │
+│                                comes from the variables AG_UI_KIT_USER   │
+│                                and AG_UI_KIT_PASSWORD, or from the same  │
+│                                field.                                    │
 │                                [env var: AG_UI_KIT_GALLERY_URL]          │
-│                                [default: http://127.0.0.1:8080]          │
 │ --wait    --no-wait    <bool>  Wait until the packages are installed.    │
 │                                [default: wait]                           │
 │ --help                 <bool>  Show this message and exit.               │

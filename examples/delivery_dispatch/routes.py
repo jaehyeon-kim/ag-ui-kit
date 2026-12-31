@@ -5,7 +5,7 @@ from datetime import date, time
 from typing import Any
 
 # The yard of the vans, where each route starts at 08:00
-YARD = (39.7785, -104.9560)
+YARD = (-33.9635, 151.1505)
 START = 8 * 60
 # The drives in dispatch.yaml take 3.0 minutes for each straight kilometre between two
 # stops, and 1.8 times as long since 09:15

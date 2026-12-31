@@ -243,6 +243,7 @@ nav:
       - Support Desk: examples/support-desk.md
       - Warehouse Operations: examples/warehouse-operations.md
       - Delivery Dispatch: examples/delivery-dispatch.md
+      - Run Without the Gallery: examples/run-without-the-gallery.md
   - AI Assistants:
       - ai/index.md
       - Plugin: ai/plugin.md

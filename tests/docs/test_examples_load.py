@@ -21,9 +21,8 @@ from pydantic_ai import messages
 from ag_ui_kit import terminal
 
 NAMES = ("support_desk", "warehouse_operations", "delivery_dispatch")
-FIELDS = ["title", "description", "icon", "model", "agent", "web", "data", "variables"]
+FIELDS = ["title", "description", "icon", "agent", "web", "data", "env", "gallery"]
 FROM_THE_GALLERY = {
-    "LLM_MODEL",
     "AGENT_PORT",
     "WEB_PORT",
     "AGENT_URL",
@@ -200,12 +199,14 @@ def test_the_file_of_the_gallery_agrees_with_the_example(name):
     app = yaml.safe_load((folder / "app.yaml").read_text(encoding="utf-8"))
     assert list(app) == FIELDS
     assert app["title"].lower().replace(" ", "_") == name
-    assert app["model"] == example_app(name).model.DEFAULT
+    assert app["env"]["llm_model"] == "ollama:qwen3.5:4b"
     for field in ("icon", "agent", "web", "data"):
         assert (folder / app[field]).is_file(), app[field]
     code = "".join(p.read_text(encoding="utf-8") for p in folder.glob("*.py"))
-    read = set(re.findall(r'environ\.get\(\s*"(\w+)"', code))
-    assert set(app["variables"]) == read - FROM_THE_GALLERY - OF_THE_LOGIN
+    read = set(re.findall(r'environ(?:\.get\(|\[)\s*"(\w+)"', code))
+    # The gallery gives the key to the client of the provider
+    given = {entry.upper() for entry in app["env"]} - {"LLM_API_KEY"}
+    assert given == read - FROM_THE_GALLERY - OF_THE_LOGIN
 
 
 def _start(name, program, monkeypatch):

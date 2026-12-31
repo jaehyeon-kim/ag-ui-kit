@@ -564,4 +564,4 @@ async def test_the_page_of_the_docs_shows_the_end_of_the_chat():
     given = {name: value for name, value in OPTIONS.items() if name not in left_out}
     app = ChatApp(_agent(), title="Support", suggestions=questions, **given)
     output = (await screens(app, questions))[-1]
-    assert_on_page("examples/support-desk.md", "support-desk", output)
+    assert_on_page("examples/run-without-the-gallery.md", "support-desk", output)

@@ -27,7 +27,7 @@ The `output_type` of the agent needs `DeferredToolRequests`, so that a run can e
 
 ```python title="docker/shop_agent.py:agent" hl_lines="6"
 agent = Agent(
-    os.environ.get("LLM_MODEL") or "ollama:qwen3.5:4b",
+    os.environ.get("LLM_MODEL"),
     name="shop_assistant",
     deps_type=StateDeps[ShopState],
     # DeferredToolRequests lets a run end with a question for the user
@@ -44,7 +44,7 @@ agent = Agent(
 )
 ```
 
-The first argument names the model. One of Ollama also needs the variable `OLLAMA_BASE_URL`, such as `http://127.0.0.1:11434/v1`.
+The first argument is the model from the variable `LLM_MODEL`, with its provider, such as `anthropic:claude-sonnet-5-6`. One of Ollama also needs the variable `OLLAMA_BASE_URL`, such as `http://127.0.0.1:11434/v1`.
 
 The endpoint keeps the conversation in a store of Pydantic AI. The next run brings only the answer of the user, and the store has the call that waits for it:
 
@@ -405,7 +405,7 @@ The [Docker image](../../server/docker.md) runs `docker/shop_agent.py` with a la
     ORDERS = start_orders()
 
     agent = Agent(
-        os.environ.get("LLM_MODEL") or "ollama:qwen3.5:4b",
+        os.environ.get("LLM_MODEL"),
         name="shop_assistant",
         deps_type=StateDeps[ShopState],
         # DeferredToolRequests lets a run end with a question for the user

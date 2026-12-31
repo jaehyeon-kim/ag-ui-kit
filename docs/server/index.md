@@ -1,6 +1,6 @@
 # Server
 
-`ag-ui-kit serve` is a web server for the chat with one AG-UI agent. It takes the address of the agent, has a login, and keeps the conversations in a file. Options or environment variables configure it, so it needs no Python code. The Docker image runs the same command.
+`ag-ui-kit serve` is a web server for the chat with one AG-UI agent. It takes the address of the agent, has a login, and keeps the conversations in a file. Options or environment variables configure it, so it needs no Python code. The Docker image runs the same command. `ag-ui-kit gallery` serves several chats behind one login.
 
 ---
 
@@ -14,6 +14,18 @@
 | [cards](../guides/results-and-interfaces/cards-and-widgets.md) for the results of tools, front-end tools, or a page with other elements | [`web.run` or `web.chat`](../guides/chat-features/web-channel.md) in a Python program |
 
 The server shows the results of tools as text, and approvals with their arguments. The agent may start later than the server. Until then, a message gets the error "cannot reach the agent", with the button **Try again**.
+
+---
+
+## Start with odctl
+
+[odctl](https://jaehyeon.me/odctl/) starts the [gallery](gallery.md) in Docker with one command. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation:
+
+```bash
+odctl up ag-ui-kit
+```
+
+The page is at `http://127.0.0.1:8091`, with the login `user` and `password`. [Use with odctl](use-with-odctl.md) adds an agent to it. Without odctl, [Docker](docker.md) has a Compose file for one chat, and [Gallery](gallery.md#start-it-with-docker-compose) one for the gallery.
 
 ---
 
@@ -39,7 +51,7 @@ The page is at `http://127.0.0.1:8080`.
 |---|---|
 | [Docker](docker.md) | the image, a Compose file with an example agent, and the address of another agent |
 | [Gallery](gallery.md) | a page that lists applications and runs them, with the three examples |
-| [Use with odctl](use-with-odctl.md) | the chat as a profile of odctl, beside databases and other services |
+| [Use with odctl](use-with-odctl.md) | the gallery as a profile of odctl, beside databases and other services |
 | [Login and HTTPS](login-and-https.md) | one user, a file of users, a proxy with HTTPS, and an existing login |
 | [Backup and Upgrade](backup-and-upgrade.md) | how to keep, export and remove conversations, a new version, and the health check |
-| [Settings](settings.md) | every variable of the server and of the gallery |
+| [Settings](settings.md) | every setting of the server and of the gallery |

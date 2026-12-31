@@ -4,21 +4,99 @@ An example is a complete application, with an agent built with [Pydantic AI](htt
 
 | Example | Who uses it | A message to send | What it shows |
 |---|---|---|---|
-| [Support Desk](support-desk.md) | the customer of an online shop | "Where is my order?" | a login, a chat in the corner of a page, confirmations, forms and photos |
+| [Support Desk](support-desk.md) | the customer of an online shop | "Where is my order?" | a chat in the corner of a page, confirmations, forms and photos |
 | [Warehouse Operations](warehouse-operations.md) | the manager of a warehouse | "Would a third packer help?" | two agents, runs of a simulation with their progress, and charts from the shared state |
 | [Delivery Dispatch](delivery-dispatch.md) | the dispatcher of five parcel vans | "Which deliveries are late?" | a map, times and routes that change after an approval, sound and film |
 
-The data of each example comes from a [desflow](https://jaehyeon.me/desflow/) simulation, which writes it to PostgreSQL. [odctl](https://jaehyeon.me/odctl/) starts both in Docker, with the profile `desflow-lite`.
+The three are in the [gallery](../server/gallery.md) of ag-ui-kit, which opens each with one click. [odctl](https://jaehyeon.me/odctl/) starts the gallery in Docker, together with PostgreSQL and the [desflow](https://jaehyeon.me/desflow/) server that simulates the data.
+
+---
+
+## Run an Example
+
+This needs Docker, [Ollama](https://ollama.com/) on this computer, and odctl 1.17.0 or later. Install odctl once:
+
+=== "uv"
+
+    ```bash
+    uv tool install odctl
+    ```
+
+=== "pip"
+
+    ```bash
+    pip install odctl
+    ```
+
+Download the model of the examples, which needs no key, and start the gallery with its services:
+
+```bash
+ollama pull qwen3.5:4b
+odctl up ag-ui-kit desflow-lite
+```
+
+1. Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`. The list shows the three examples. Each has the status Starting at first, and then Ready.
+2. Click an example, such as Support Desk. Its page opens after a few seconds.
+3. Open the chat with the round button in the corner of the page. The other two examples show their chat at once.
+4. Send a message, such as "Where is my order?". The first answer takes longer, because Ollama loads the model.
+
+- **First data again:** `odctl recreate ag-ui-kit` starts the gallery again. It takes back what a user changed in an example, and moves the data to the present day.
+- **Ollama on Linux:** a container reaches it only when it listens on more than `127.0.0.1`. Start it with `OLLAMA_HOST=0.0.0.0:11434 ollama serve`, and keep other computers out with a firewall.
+- **End:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
+
+---
+
+<a id="use-a-language-model"></a>
+
+## Use Another Model
+
+An example of the gallery always uses `qwen3.5:4b`. For another model, download the folder of the example, change its `app.yaml`, and upload it as an app. Install the command, and download the example:
+
+=== "uv"
+
+    ```bash
+    uv tool install "ag-ui-kit[gallery]"
+    ag-ui-kit examples get support-desk
+    ```
+
+=== "pip"
+
+    ```bash
+    pip install "ag-ui-kit[gallery]"
+    ag-ui-kit examples get support-desk
+    ```
+
+Open `support-desk/app.yaml`. Under `env`, write the provider and the model in `llm_model`, and the key of the provider in `llm_api_key`:
+
+| Provider | `llm_model` | `llm_api_key` |
+|---|---|---|
+| [Ollama](https://ollama.com/) | `ollama:` and the name of a model that `ollama pull` has downloaded | none |
+| Anthropic | `anthropic:claude-sonnet-5-6` | the key of Anthropic |
+| OpenAI | `openai:gpt-5.6-sol` | the key of OpenAI |
+| Google | `google:gemini-3.8-flash` | the key of Google |
+
+Then upload the folder. The file already holds the address and the login of the gallery that odctl starts:
+
+```bash
+ag-ui-kit apps upload support-desk
+```
+
+The list has a second Support Desk, under Custom Apps. Both use the same data in PostgreSQL. The button on its entry removes it.
+
+- **Key:** an `app.yaml` with a key does not belong in git.
+- **What the model has to do:** call tools, and for the photos of the Support Desk also read pictures. The models of the table for Anthropic, OpenAI and Google do both, and so does `qwen3.5:4b`.
+- **More providers:** Pydantic AI has [others](https://pydantic.dev/docs/ai/models/overview/). Each needs its own package in `requirements.txt` of the example.
 
 ---
 
 ## Files of an Example
 
-Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples). These files are in all of them:
+Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples), and its page shows every file. These are in all of them:
 
 | File | What it holds |
 |---|---|
-| `agent.py` | the agent and its endpoint at `http://127.0.0.1:8000` |
+| `app.yaml`, `icon.svg` | the title, the programs, the settings and the icon of the example, for the gallery |
+| `agent.py` | the agent and its endpoint |
 | `model.py` | the language model that `LLM_MODEL` names |
 | `cards.py` | the card functions for its results and its state |
 | `database.py` | the queries to PostgreSQL |
@@ -26,99 +104,5 @@ Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-k
 | `web.py`, `terminal.py` | the page and the terminal chat, with these cards |
 | a `.yaml` file | the simulation that fills the database |
 | `requirements.txt` | the packages of the example |
-| `app.yaml`, `icon.svg` | the title, the programs, the variables and the icon of the example, for the gallery of ag-ui-kit |
 
----
-
-## Run an Example
-
-`ag-ui-kit examples list` lists the examples, and `ag-ui-kit examples get` downloads one in the version that is installed. Its folder needs nothing else of ag-ui-kit than the package, and `requirements.txt` names it. Docker has to run, and step 5 names [a language model](#use-a-language-model). These commands start the Support Desk:
-
-=== "uv"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    uv venv
-    source .venv/bin/activate
-    uv pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get support-desk
-    cd support-desk
-    uv pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Load the data of the example
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-=== "pip"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    python -m venv .venv
-    source .venv/bin/activate
-    pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get support-desk
-    cd support-desk
-    pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Load the data of the example
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-On Windows, `.venv\Scripts\activate` takes the place of `source .venv/bin/activate`.
-
-Then open one of the chats in a second terminal. The web page is at `http://127.0.0.1:8080`:
-
-```bash
-source .venv/bin/activate
-cd support-desk
-python web.py       # in the browser
-python terminal.py  # in the terminal
-```
-
-- **Another example:** only the name in step 2 differs. `ag-ui-kit examples get` prints the commands of the example that it downloads.
-- **First data again:** `python load.py` takes back what an example has changed, and moves its data to the present day.
-- **Two examples:** all of them use the ports 8000 and 8080. For the second one, set `AGENT_PORT=8001`, `WEB_PORT=8081` and `AGENT_URL=http://127.0.0.1:8001` in both terminals. They can share the desflow server and PostgreSQL.
-- **End:** `odctl down --all` stops the services and removes their containers, with the data in them.
-
----
-
-## Use a Language Model
-
-Each example works with a model on the same computer or in the cloud. The variable `LLM_MODEL` names the provider and the model:
-
-| Provider | `LLM_MODEL` | What it needs |
-|---|---|---|
-| [Ollama](https://ollama.com/), on this computer | `ollama:qwen3.5:4b`, the default | `ollama pull qwen3.5:4b`, and no key |
-| Anthropic | `anthropic:claude-sonnet-5-6` | the key in `ANTHROPIC_API_KEY` |
-| OpenAI | `openai:gpt-5.6-sol` | the key in `OPENAI_API_KEY` |
-| Google | `google:gemini-3.8-flash` | the key in `GOOGLE_API_KEY` |
-
-A model in the cloud needs the key of its provider, in the terminal that starts the agent:
-
-```bash
-export LLM_MODEL=anthropic:claude-sonnet-5-6
-export ANTHROPIC_API_KEY="the key"
-python agent.py
-```
-
-In PowerShell, `$env:LLM_MODEL = "anthropic:claude-sonnet-5-6"` takes the place of `export`. When Ollama is not at `http://127.0.0.1:11434/v1`, `OLLAMA_BASE_URL` holds its address.
-
-The model has to call tools, and for the photos of the Support Desk it also has to read pictures. The four models of the table do both. Pydantic AI has [more providers](https://pydantic.dev/docs/ai/models/overview/), and each needs its own package beside those in `requirements.txt`.
+To change the code of an example, or to open its chat in the terminal, [run it without the gallery](run-without-the-gallery.md).

@@ -17,7 +17,9 @@ _EPILOG = """
   [dim]# List the apps of this computer, at http://127.0.0.1:8080[/dim]\n
   $ [bold cyan]ag-ui-kit gallery[/bold cyan]\n\n
   [dim]# Let others in, once AG_UI_KIT_PASSWORD holds a password[/dim]\n
-  $ [bold cyan]ag-ui-kit gallery --host 0.0.0.0[/bold cyan]
+  $ [bold cyan]ag-ui-kit gallery --host 0.0.0.0[/bold cyan]\n\n
+  [dim]# Take the title and the users from a file[/dim]\n
+  $ [bold cyan]ag-ui-kit gallery --config gallery.yaml[/bold cyan]
 """
 
 
@@ -31,6 +33,15 @@ def register(app: typer.Typer) -> None:
 
 
 def _gallery(  # noqa: C901
+    context: typer.Context,
+    config: Annotated[
+        Path | None,
+        typer.Option(
+            help="YAML file with title, idle_minutes and users. An option of this "
+            "command or its variable comes first.",
+            envvar="AG_UI_KIT_GALLERY_CONFIG",
+        ),
+    ] = None,
     data: Annotated[
         Path,
         typer.Option(
@@ -117,10 +128,11 @@ def _gallery(  # noqa: C901
 ) -> None:
     """Serve a page that lists apps, and runs the ones that users open.
 
-    An app is a folder with an agent, a chat, a requirements.txt and an
-    app.yaml. Users upload it as a zip file, and it runs on this computer
-    with packages of its own. Give a login only to people who may run
-    programs here. Needs the gallery extra.
+    An app is a folder with an app.yaml. It holds an agent and a chat, or
+    only the address of an agent that already runs. Users upload it as a
+    zip file, and it runs on this computer with packages of its own. Give
+    a login only to people who may run programs here. Needs the gallery
+    extra.
     """
     try:
         from nicegui import app as page_server
@@ -130,20 +142,29 @@ def _gallery(  # noqa: C901
         from ag_ui_kit.gallery.library import Library
         from ag_ui_kit.gallery.page import add_pages, serve
         from ag_ui_kit.gallery.routes import API, APPS
+        from ag_ui_kit.gallery.settings import GallerySettings, read_settings
         from ag_ui_kit.gallery.spec import is_address
         from ag_ui_kit.web import login, proxy_login
         from ag_ui_kit.web.app import is_this_computer
     except (ImportError, MissingExtraError):
         refuse(str(MissingExtraError("ag-ui-kit gallery", "gallery")))
     try:
+        settings = GallerySettings() if config is None else read_settings(config)
+        if _is_default(context, "title"):
+            title = settings.title
+        if _is_default(context, "idle"):
+            idle = settings.idle_minutes
         passwords = read_passwords(user, users)
+        if not passwords and user_header is None:
+            passwords = settings.passwords
         if user_header is not None:
             check_user_header(user_header, passwords)
         is_open = not is_this_computer(host)
         if is_open and not (passwords or user_header or allow_no_login):
             raise ValueError(
                 f"other computers can reach {host}, and there is no login. Set the "
-                f"variable {PASSWORD}, --users or --user-header. With --allow-no-login, or "
+                f"variable {PASSWORD}, --users, --user-header, or users in the file of "
+                "--config. With --allow-no-login, or "
                 "AG_UI_KIT_ALLOW_NO_LOGIN=true, everybody who reaches the port can run "
                 "programs on this computer"
             )
@@ -196,3 +217,9 @@ def _gallery(  # noqa: C901
             with_forms=(API, APPS),
         )
     serve(title=title, host=host, port=port)
+
+
+def _is_default(context: typer.Context, name: str) -> bool:
+    """Tell whether nobody has set an option, on the command line or in its variable."""
+    source = context.get_parameter_source(name)
+    return source is None or source.name == "DEFAULT"

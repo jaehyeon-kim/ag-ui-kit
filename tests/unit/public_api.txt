@@ -721,6 +721,7 @@ ag-ui-kit export --conversation: option, optional
 ag-ui-kit export --format: option, optional
 ag-ui-kit export --output: option, optional
 ag-ui-kit gallery
+ag-ui-kit gallery --config: option, optional
 ag-ui-kit gallery --data: option, optional
 ag-ui-kit gallery --examples: option, optional
 ag-ui-kit gallery --agent: option, optional

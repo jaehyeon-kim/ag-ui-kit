@@ -1,6 +1,6 @@
 # Delivery Dispatch
 
-Delivery Dispatch is the page of a person who plans the day of five parcel vans in one city. A map shows the vans and their routes, and an assistant beside it answers questions, moves stops to another van and books another time for a customer. The example shows:
+Delivery Dispatch is the page of a person who plans the day of five parcel vans in Sydney. A map shows the vans and their routes, and an assistant beside it answers questions, moves stops to another van and books another time for a customer. The example shows:
 
 - [simulated days](#simulated-days) of five vans, which fill a PostgreSQL database
 - [cards with a map, charts and media](#cards), from the results of the agent's tools
@@ -24,118 +24,33 @@ The voice message and the photos of a driver, then a chart that compares the dri
 
 ## Requirements
 
-- **Docker** runs the desflow server and PostgreSQL.
-- **A language model** that can call tools runs on this computer or in the cloud. `LLM_MODEL` names its provider and the model:
+- **Docker** runs the gallery, the desflow server and PostgreSQL.
+- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) has the installation.
+- **[Ollama](https://ollama.com/)** on this computer runs the language model `qwen3.5:4b`, which needs no key. On Linux it has to [listen for containers](index.md#run-an-example).
 
-| Provider | `LLM_MODEL` | What it needs |
-|---|---|---|
-| [Ollama](https://ollama.com/), on this computer | `ollama:qwen3.5:4b`, the default | `ollama pull qwen3.5:4b`, and no key |
-| Anthropic | `anthropic:claude-sonnet-5-6` | the key in `ANTHROPIC_API_KEY` |
-| OpenAI | `openai:gpt-5.6-sol` | the key in `OPENAI_API_KEY` |
-| Google | `google:gemini-3.8-flash` | the key in `GOOGLE_API_KEY` |
-
-[Use a Language Model](index.md#use-a-language-model) shows how to set the key, and names more providers.
+[Use Another Model](index.md#use-another-model) runs the example with a model of Anthropic, OpenAI or Google.
 
 ---
 
-## Runnable Example
-
-The files are in [`examples/delivery_dispatch`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/delivery_dispatch). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the vans to that server, runs it there, and waits until the routes are in PostgreSQL:
-
-=== "uv"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    uv venv
-    source .venv/bin/activate
-    uv pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get delivery-dispatch
-    cd delivery-dispatch
-    uv pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Load the routes
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-=== "pip"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    python -m venv .venv
-    source .venv/bin/activate
-    pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get delivery-dispatch
-    cd delivery-dispatch
-    pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Load the routes
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-On Windows, `.venv\Scripts\activate` takes the place of `source .venv/bin/activate`. The page of the desflow server at `http://127.0.0.1:8090` shows the run, with the login `user` and `password`.
-
-Then open one of the chats in a second terminal. The web page is at `http://127.0.0.1:8080`:
+## Start the Example
 
 ```bash
-source .venv/bin/activate
-cd delivery-dispatch
-python web.py       # in the browser
-python terminal.py  # in the terminal
+ollama pull qwen3.5:4b
+odctl up ag-ui-kit desflow-lite
 ```
 
-Send "Which deliveries are late?". The table and the sums come from the database:
+Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Delivery Dispatch. It has the status Starting until its data is loaded, which takes a few seconds. Send "Which deliveries are late?". The [Walkthrough](#walkthrough) has the answer, and more to try.
 
-```text
-┃ Which deliveries are late?
+- **First data again:** `odctl recreate ag-ui-kit` takes back every change, and moves the data to the present day.
+- **End:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
 
-✓ Look for late deliveries
-
-    Late deliveries
-    5 stuck on van 3, 4 late on van 4, 3 late on van 2
-
-    Customer             Van   Late by
-    ──────────────────────────────────
-    Blue Kettle Diner      3   no van
-    Emil Novotny           3   no van
-    Wild Oak Framing       3   no van
-    Grace Tillman          3   no van
-    Silver Lane Hotel      3   no van
-    Paula Greer            4   31 min
-    Victor Hale            2   23 min
-    Little Owl Nursery     4   22 min
-    Evergreen Pharmacy     4   20 min
-    Paper Moon Toys        2   17 min
-    Oscar Bloom            4   12 min
-    Rosa Miller            2   7 min
-
-  5 stuck on van 3, 4 late on van 4, 3 late on van 2.
-```
-
-`DISPATCH_DB` names another PostgreSQL, such as `postgresql://user:password@127.0.0.1:5432/odctl`. `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` name another desflow server and its login, for `load.py`. `odctl down --all` stops the services and removes their containers, with the data in them.
+[Run Without the Gallery](run-without-the-gallery.md){ #runnable-example .moved } downloads the files, to change the code or to open the chat in the terminal. [Full Files](#full-files) shows each of them.
 
 ---
 
 ## Walkthrough
 
-Open `http://127.0.0.1:8080`. On the page it is 10:52. The traffic is slow, and van 3 has broken down with five open stops.
+Open Delivery Dispatch in the gallery. On the page it is 10:52. The traffic is slow, and van 3 has broken down with five open stops.
 
 These steps repeat the first picture:
 
@@ -143,13 +58,13 @@ These steps repeat the first picture:
 2. Click "Move the stops". The chat asks before a route changes.
 3. Click "Yes, please". The map draws the new routes, and nobody is without a van any more.
 
-`python database.py` takes back every change, so the steps can be tried again.
+`odctl recreate ag-ui-kit` takes back every change, so the steps can be tried again.
 
 **Drivers:** "What did the driver say about the bakery stop?" brings a voice message with its words and photos, and "How are the drivers doing?" compares the five drivers. Both are in the second picture above.
 
 **Late deliveries:** "Which deliveries are late?" lists them with their vans. A click on a row of the page's table asks about that delivery:
 
-![The page of the dispatcher with the map of the five vans, and beside it a table of twelve late deliveries, five of them without a van](../assets/images/delivery-dispatch-late.png)
+![The page of the dispatcher with the map of the five vans, and beside it a table of ten late deliveries, five of them without a van](../assets/images/delivery-dispatch-late.png)
 
 **One van:** "Where is van 3?" shows its breakdown, a map of the open stops and the events of its day. "Find other vans" leads to the plan of step 1:
 
@@ -1109,14 +1024,14 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 ??? example "dispatch.yaml"
 
     ```yaml title="examples/delivery_dispatch/dispatch.yaml"
-    # Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries of
+    # Four days of a parcel service in Sydney, which desflow writes to PostgreSQL: the deliveries of
     # three days, and the routes of the fourth until late in the morning. The traffic gets slow, and
     # van 3 breaks down. All people and streets are invented. load.py runs it, and gives it the
     # day on which it starts.
     simulation:
       sim_id: Dispatch
       factor: 0  # as fast as the computer allows
-      random_seed: 7
+      random_seed: 420
 
     resources:
       # Each van has one driver, who does one stop after the other
@@ -1209,114 +1124,114 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         keys:
           # Van 1
           101: {van: 1, customer: Ada Whitlow, street: 61 Larkwing Court,
-            lat: 39.7615, lon: -104.9713, drive: 7, due: "08:45"}
+            lat: -33.9479, lon: 151.1404, drive: 6, due: "08:45"}
           102: {van: 1, customer: Union Print Shop, street: 25 Cinder Path,
-            lat: 39.7666, lon: -104.9903, drive: 5, due: "09:00"}
+            lat: -33.953, lon: 151.1228, drive: 5, due: "09:00"}
           103: {van: 1, customer: Marta Quill, street: 25 Quillfeather Street,
-            lat: 39.7622, lon: -105.0095, drive: 5, due: "09:30"}
+            lat: -33.948, lon: 151.1066, drive: 5, due: "09:30"}
           104: {van: 1, customer: Seven Seas Books, street: 70 Cinder Path,
-            lat: 39.748, lon: -105.0132, drive: 5, due: "09:45"}
+            lat: -33.9344, lon: 151.1016, drive: 5, due: "09:45"}
           105: {van: 1, customer: Jonah Pell, street: 78 Old Kiln Road,
-            lat: 39.7313, lon: -105.0197, drive: 6, due: "10:00"}
+            lat: -33.9177, lon: 151.0955, drive: 6, due: "10:00"}
           106: {van: 1, customer: Old Mill Cafe, street: 80 Foxtail Lane,
-            lat: 39.7194, lon: -105.0054, drive: 5, due: "10:30"}
+            lat: -33.9035, lon: 151.1085, drive: 6, due: "10:30"}
           107: {van: 1, customer: City Clinic, street: 69 Quillfeather Street,
-            lat: 39.7249, lon: -104.9922, drive: 4, due: "10:45",
+            lat: -33.9113, lon: 151.121, drive: 4, due: "10:45",
             note: Use the loading dock behind the building, video: loading-dock.mp4}
           108: {van: 1, customer: Nina Farrow, street: 32 Bramblegate,
-            lat: 39.7249, lon: -104.9778, drive: 4, due: "11:00"}
+            lat: -33.9113, lon: 151.1344, drive: 4, due: "11:00"}
           109: {van: 1, customer: Harbor Tea House, street: 58 Bramblegate,
-            lat: 39.732, lon: -104.9631, drive: 4, due: "11:15"}
+            lat: -33.9184, lon: 151.148, drive: 4, due: "11:15"}
           110: {van: 1, customer: Carl Dunmore, street: 83 Hazelmoor Avenue,
-            lat: 39.7517, lon: -104.9619, drive: 7, due: "11:45"}
+            lat: -33.9381, lon: 151.1491, drive: 7, due: "11:45"}
           # Van 2
           201: {van: 2, customer: Peter Vance, street: 60 Foxtail Lane,
-            lat: 39.7333, lon: -104.947, drive: 15, due: "08:45"}
+            lat: -33.9197, lon: 151.1629, drive: 15, due: "08:45"}
           202: {van: 2, customer: Green Door Yoga, street: 12 Millwheel Street,
-            lat: 39.7307, lon: -104.9675, drive: 5, due: "09:15"}
+            lat: -33.9171, lon: 151.1439, drive: 5, due: "09:15"}
           203: {van: 2, customer: Olga Brandt, street: 67 Hazelmoor Avenue,
-            lat: 39.7143, lon: -104.9759, drive: 6, due: "09:30"}
+            lat: -33.9007, lon: 151.1361, drive: 6, due: "09:30"}
           204: {van: 2, customer: Hilltop School, street: 15 Old Kiln Road,
-            lat: 39.7002, lon: -104.9719, drive: 5, due: "10:00",
+            lat: -33.8866, lon: 151.1398, drive: 5, due: "10:00",
             note: Ring at the side gate}
           205: {van: 2, customer: Tom Ashby, street: 10 Tinker Lane,
-            lat: 39.6908, lon: -104.9571, drive: 5, due: "10:15"}
+            lat: -33.8772, lon: 151.1535, drive: 5, due: "10:15"}
           206: {van: 2, customer: Lena Marsh, street: 28 Thistledown Avenue,
-            lat: 39.6915, lon: -104.9364, drive: 5, due: "10:30"}
+            lat: -33.8779, lon: 151.1727, drive: 5, due: "10:30"}
           207: {van: 2, customer: Bright Smile Dental, street: 92 Old Kiln Road,
-            lat: 39.6937, lon: -104.9184, drive: 5, due: "11:00"}
+            lat: -33.8801, lon: 151.1894, drive: 5, due: "11:00"}
           208: {van: 2, customer: Rosa Miller, street: 27 Cinder Path,
-            lat: 39.7035, lon: -104.9109, drive: 4, due: "11:15",
+            lat: -33.8899, lon: 151.1963, drive: 4, due: "11:15",
             note: Third floor and no lift}
           209: {van: 2, customer: Paper Moon Toys, street: 41 Juniper Steps,
-            lat: 39.7186, lon: -104.9179, drive: 5, due: "11:30"}
+            lat: -33.905, lon: 151.1899, drive: 5, due: "11:30"}
           210: {van: 2, customer: Victor Hale, street: 17 Marlow Bend,
-            lat: 39.7261, lon: -104.9251, drive: 3, due: "11:45"}
+            lat: -33.9122, lon: 151.1812, drive: 3, due: "11:45"}
           # Van 3
           301: {van: 3, customer: Irene Castell, street: 9 Larkwing Court,
-            lat: 39.771, lon: -105.0163, drive: 16, due: "08:45"}
+            lat: -33.9574, lon: 151.0987, drive: 14, due: "08:45"}
           302: {van: 3, customer: Fern and Pot, street: 73 Copperfield Row,
-            lat: 39.7845, lon: -105.0234, drive: 5, due: "09:15"}
+            lat: -33.9709, lon: 151.0921, drive: 5, due: "09:15"}
           303: {van: 3, customer: Hugo Lindqvist, street: 95 Cinder Path,
-            lat: 39.7891, lon: -105.035, drive: 3, due: "09:30"}
+            lat: -33.9762, lon: 151.0828, drive: 3, due: "09:30"}
           304: {van: 3, customer: North Gate Garage, street: 16 Old Kiln Road,
-            lat: 39.794, lon: -105.0508, drive: 4, due: "09:45"}
+            lat: -33.976, lon: 151.0725, drive: 3, due: "09:45"}
           305: {van: 3, customer: Sara Oduya, street: 36 Amberley Row,
-            lat: 39.7798, lon: -105.0623, drive: 6, due: "10:15"}
+            lat: -33.9657, lon: 151.0561, drive: 6, due: "10:15"}
           306: {van: 3, customer: Blue Kettle Diner, street: 40 Thistledown Avenue,
-            lat: 39.7626, lon: -105.0743, drive: 7, due: "10:30"}
+            lat: -33.9485, lon: 151.0474, drive: 6, due: "10:30"}
           307: {van: 3, customer: Emil Novotny, street: 79 Foxtail Lane,
-            lat: 39.7588, lon: -105.0606, drive: 4, due: "10:45"}
+            lat: -33.9448, lon: 151.0556, drive: 3, due: "10:45"}
           308: {van: 3, customer: Wild Oak Framing, street: 20 Copperfield Row,
-            lat: 39.7527, lon: -105.0436, drive: 5, due: "11:15"}
+            lat: -33.9391, lon: 151.0734, drive: 5, due: "11:15"}
           309: {van: 3, customer: Grace Tillman, street: 80 Juniper Steps,
-            lat: 39.7544, lon: -105.0308, drive: 3, due: "11:30"}
+            lat: -33.941, lon: 151.086, drive: 4, due: "11:30"}
           310: {van: 3, customer: Silver Lane Hotel, street: 11 Quillfeather Street,
-            lat: 39.7615, lon: -105.0136, drive: 5, due: "11:45"}
+            lat: -33.9481, lon: 151.0994, drive: 4, due: "11:45"}
           # Van 4
           401: {van: 4, customer: Dora Finch, street: 3 Bramblegate,
-            lat: 39.7628, lon: -104.9166, drive: 11, due: "08:45"}
+            lat: -33.9465, lon: 151.196, drive: 14, due: "08:45"}
           402: {van: 4, customer: Second Spin Records, street: 18 Bramblegate,
-            lat: 39.7468, lon: -104.9225, drive: 6, due: "09:15"}
+            lat: -33.928, lon: 151.1935, drive: 6, due: "09:15"}
           403: {van: 4, customer: Corner Bakery, street: 51 Marlow Bend,
-            lat: 39.732, lon: -104.9141, drive: 5, due: "09:30",
+            lat: -33.9184, lon: 151.1934, drive: 3, due: "09:30",
             left_at: Neighbour, message: bakery.mp3,
             words: "The bakery was closed, so I left the parcel at the hair salon next door. They are open until six."}
           404: {van: 4, customer: Amir Haddad, street: 31 Amberley Row,
-            lat: 39.7273, lon: -104.8951, drive: 5, due: "09:45"}
+            lat: -33.9137, lon: 151.211, drive: 5, due: "09:45"}
           405: {van: 4, customer: Eastside Vet, street: 22 Millwheel Street,
-            lat: 39.724, lon: -104.8755, drive: 5, due: "10:15"}
+            lat: -33.9135, lon: 151.2365, drive: 7, due: "10:15"}
           406: {van: 4, customer: Julia Renner, street: 89 Old Kiln Road,
-            lat: 39.7364, lon: -104.8624, drive: 5, due: "10:30"}
+            lat: -33.9228, lon: 151.2413, drive: 3, due: "10:30"}
           407: {van: 4, customer: Evergreen Pharmacy, street: 55 Tinker Lane,
-            lat: 39.753, lon: -104.8584, drive: 6, due: "10:45"}
+            lat: -33.9394, lon: 151.245, drive: 6, due: "10:45"}
           408: {van: 4, customer: Oscar Bloom, street: 34 Copperfield Row,
-            lat: 39.7578, lon: -104.8712, drive: 4, due: "11:15"}
+            lat: -33.9442, lon: 151.2331, drive: 4, due: "11:15"}
           409: {van: 4, customer: Little Owl Nursery, street: 55 Amberley Row,
-            lat: 39.7698, lon: -104.8856, drive: 5, due: "11:30"}
+            lat: -33.952, lon: 151.227, drive: 3, due: "11:30"}
           410: {van: 4, customer: Paula Greer, street: 68 Marlow Bend,
-            lat: 39.7683, lon: -104.9052, drive: 5, due: "11:45"}
+            lat: -33.9542, lon: 151.202, drive: 7, due: "11:45"}
           # Van 5
           501: {van: 5, customer: Milo Santos, street: 18 Copperfield Row,
-            lat: 39.7247, lon: -105.0081, drive: 22, due: "09:00"}
+            lat: -33.9111, lon: 151.1063, drive: 21, due: "09:00"}
           502: {van: 5, customer: Copper Pan Kitchen, street: 80 Bramblegate,
-            lat: 39.7235, lon: -105.0263, drive: 5, due: "09:15"}
+            lat: -33.9099, lon: 151.0894, drive: 5, due: "09:15"}
           503: {van: 5, customer: Ruth Ellery, street: 28 Millwheel Street,
-            lat: 39.7149, lon: -105.0383, drive: 4, due: "09:45"}
+            lat: -33.901, lon: 151.0801, drive: 4, due: "09:45"}
           504: {van: 5, customer: South Park Library, street: 59 Copperfield Row,
-            lat: 39.7063, lon: -105.0494, drive: 4, due: "10:00"}
+            lat: -33.8927, lon: 151.0655, drive: 5, due: "10:00"}
           505: {van: 5, customer: Ben Okoro, street: 49 Saddler Street,
-            lat: 39.6937, lon: -105.0494, drive: 4, due: "10:15"}
+            lat: -33.8794, lon: 151.0698, drive: 5, due: "10:15"}
           506: {van: 5, customer: Lucky Clover Florist, street: 48 Marlow Bend,
-            lat: 39.6822, lon: -105.0379, drive: 5, due: "10:30"}
+            lat: -33.8686, lon: 151.0787, drive: 4, due: "10:30"}
           507: {van: 5, customer: Ella Voss, street: 86 Millwheel Street,
-            lat: 39.6686, lon: -105.0188, drive: 7, due: "11:00"}
+            lat: -33.856, lon: 151.1035, drive: 8, due: "11:00"}
           508: {van: 5, customer: Anvil Bike Works, street: 19 Bramblegate,
-            lat: 39.6797, lon: -105.0037, drive: 5, due: "11:15"}
+            lat: -33.868, lon: 151.105, drive: 4, due: "11:15"}
           509: {van: 5, customer: Theo Marchetti, street: 47 Millwheel Street,
-            lat: 39.6912, lon: -105.0045, drive: 4, due: "11:30"}
+            lat: -33.8776, lon: 151.1096, drive: 3, due: "11:30"}
           510: {van: 5, customer: Rosewood Hotel, street: 78 Foxtail Lane,
-            lat: 39.7032, lon: -105.0034, drive: 4, due: "12:00"}
+            lat: -33.8896, lon: 151.1106, drive: 4, due: "12:00"}
 
     run: {until: 75 hours}
 
@@ -2028,7 +1943,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     from typing import Any
 
     # The yard of the vans, where each route starts at 08:00
-    YARD = (39.7785, -104.9560)
+    YARD = (-33.9635, 151.1505)
     START = 8 * 60
     # The drives in dispatch.yaml take 3.0 minutes for each straight kilometre between two
     # stops, and 1.8 times as long since 09:15
@@ -2381,7 +2296,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
         name, due = stop["customer"], stop["due"]
         if stop["delivered"]:
             late = stop["minutes_late"]
-            how = f"{late} minutes late" if late else "on time"
+            how = f"{late} minute{'s' * (late != 1)} late" if late else "on time"
             return f"{name} got the parcel today at {stop['delivered']}, {how}."
         if stop["day"]:
             return f"{name} gets the parcel on {name_of_day(stop['day'])} at {due}."
@@ -2566,8 +2481,6 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 
     from pydantic_ai.models import Model, infer_model
 
-    DEFAULT = "ollama:qwen3.5:4b"
-
 
     def language_model() -> Model:
         """
@@ -2578,7 +2491,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
                 `anthropic:claude-sonnet-5-6`.
         """
         os.environ.setdefault("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
-        return infer_model(os.environ.get("LLM_MODEL") or DEFAULT)
+        return infer_model(os.environ["LLM_MODEL"])
     ```
 
 ??? example "cards.py"
@@ -3480,7 +3393,7 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
 
         def __init__(self) -> None:
             """Draw the city from the same server that the cards of the chat use."""
-            self.map = ui.leaflet(center=(39.73, -104.96), zoom=11)
+            self.map = ui.leaflet(center=(-33.916, 151.15), zoom=11)
             self.map.classes("w-full h-1/2 shrink-0 max-lg:h-80")
             self.map.clear_layers()  # NiceGUI adds a server of its own
             credit = f'<a href="{media.map_credit_url}">{media.map_credit}</a>'
@@ -3674,15 +3587,23 @@ The map of the page is `ui.leaflet` of NiceGUI. It has a line in the colour of e
     title: Delivery Dispatch
     description: The routes of five parcel vans on a map, with an assistant
     icon: icon.svg
-    model: ollama:qwen3.5:4b
     agent: agent.py
     web: web.py
     data: load.py
-    variables:
-      - DISPATCH_DB
-      - DESFLOW_URL
-      - DESFLOW_USER
-      - DESFLOW_PASSWORD
+    env:
+      llm_model: ollama:qwen3.5:4b
+      # The key of a cloud model
+      llm_api_key:
+      # The services that odctl starts
+      dispatch_db: postgresql://user:password@postgres:5432/odctl
+      desflow_url: http://desflow:8090
+      desflow_user: user
+      desflow_password: password
+    # The gallery that odctl starts, for `ag-ui-kit apps upload`
+    gallery:
+      url: http://127.0.0.1:8091
+      user: user
+      password: password
     ```
 
 ??? example "icon.svg"
