@@ -78,6 +78,7 @@ These commands need no Python code. [Command Line](https://jaehyeon.me/ag-ui-kit
 | Command                      | What it does                                                                                                                                                           |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ag-ui-kit serve URL`        | a [web chat](https://jaehyeon.me/ag-ui-kit/latest/server/index.md) with a login, also as a [Docker image](https://jaehyeon.me/ag-ui-kit/latest/server/docker/index.md) |
+| `ag-ui-kit gallery`          | a page that [lists applications](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md) and runs them, with a login                                             |
 | `ag-ui-kit run URL`          | a chat [in the terminal](https://jaehyeon.me/ag-ui-kit/latest/cli/run/index.md)                                                                                        |
 | `ag-ui-kit ask URL QUESTION` | one question [from a script](https://jaehyeon.me/ag-ui-kit/latest/cli/ask/index.md)                                                                                    |
 | `ag-ui-kit export FILE`      | the conversations of a store [as Markdown or JSON files](https://jaehyeon.me/ag-ui-kit/latest/cli/export/index.md)                                                     |
@@ -93,7 +94,7 @@ ______________________________________________________________________
 - [Guides](https://jaehyeon.me/ag-ui-kit/latest/guides/index.md): each part with its options and limits
 - [Components](https://jaehyeon.me/ag-ui-kit/latest/components/index.md): the parts of the chat and each widget, with pictures and code
 - [Configuration](https://jaehyeon.me/ag-ui-kit/latest/configuration/index.md): the look, and every option
-- [Server](https://jaehyeon.me/ag-ui-kit/latest/server/index.md): a web chat with a login, from a command, a Docker image or odctl
+- [Server](https://jaehyeon.me/ag-ui-kit/latest/server/index.md): a web chat with a login, from a command, a Docker image or odctl, and a gallery of applications
 - [Examples](https://jaehyeon.me/ag-ui-kit/latest/examples/index.md): three complete applications, for a shop, a warehouse and a delivery service
 - [AI Assistants](https://jaehyeon.me/ag-ui-kit/latest/ai/index.md): the rules and tools of ag-ui-kit for a coding assistant
 - [Command Line](https://jaehyeon.me/ag-ui-kit/latest/cli/index.md) and [Python API](https://jaehyeon.me/ag-ui-kit/latest/reference/api/index.md): every command, class and function
@@ -135,13 +136,14 @@ ______________________________________________________________________
 
 ## Extras
 
-| Install               | What it adds                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `ag-ui-kit`           | the client, the cards, and the commands `ask`, `check`, `examples`, `export`, `validate` and `widgets` |
-| `ag-ui-kit[web]`      | the web channel, on [NiceGUI](https://nicegui.io/), and the command `serve`                            |
-| `ag-ui-kit[terminal]` | the terminal channel, on [Textual](https://textual.textualize.io/), and the command `run`              |
-| `ag-ui-kit[mcp]`      | the command `mcp`, a server for AI coding assistants                                                   |
-| `ag-ui-kit[all]`      | all of these                                                                                           |
+| Install               | What it adds                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ag-ui-kit`           | the client, the cards, and the commands `ask`, `check`, `examples`, `export`, `validate` and `widgets`                                      |
+| `ag-ui-kit[web]`      | the web channel, on [NiceGUI](https://nicegui.io/), and the command `serve`                                                                 |
+| `ag-ui-kit[terminal]` | the terminal channel, on [Textual](https://textual.textualize.io/), and the command `run`                                                   |
+| `ag-ui-kit[gallery]`  | the web channel, and the command `gallery`, a [page that lists and runs apps](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md) |
+| `ag-ui-kit[mcp]`      | the command `mcp`, a server for AI coding assistants                                                                                        |
+| `ag-ui-kit[all]`      | all of these                                                                                                                                |
 
 Two extras hold a package that serves one feature. Check its licence before a program is shipped with it:
 
@@ -294,7 +296,7 @@ ______________________________________________________________________
 
 ## Code on These Pages
 
-Every code block with a title is a file of the repository, under [`docs/snippets`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/docs/snippets), [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/examples) or [`docker`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/docker). A name after a colon is a section of that file. The complete files stand at the end of a page, under Full Files. The commands of the guides start them from a clone of the repository, with `uv run --all-extras`.
+Every code block with a title is a file of the repository, under [`docs/snippets`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/docs/snippets), [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/examples) or [`docker`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/docker). A name after a colon is a section of that file. The complete files stand at the end of a page, under Full Files. The commands of the guides start them from a clone of the repository, with `uv run --all-extras`.
 
 [How It Works](https://jaehyeon.me/ag-ui-kit/latest/how-it-works/index.md) explains what happens between a message and its answer. [Cards and Widgets](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/cards-and-widgets/index.md) shows a tool's result as a table.
 
@@ -383,19 +385,17 @@ ______________________________________________________________________
 
 ## Install odctl
 
-Docker has to run. Install odctl once, and create its workspace, the folder `.odctl`, in the folder of the project:
+Docker has to run. Install odctl once:
 
 ```bash
 uv tool install odctl
-odctl init
 ```
 
 ```bash
 pip install odctl
-odctl init
 ```
 
-The `requirements.txt` of each example installs odctl too. Run every `odctl` command in the folder that holds `.odctl`.
+The `requirements.txt` of each example installs odctl too. Only a changed setting needs files of odctl in the project, and [Use with odctl](https://jaehyeon.me/ag-ui-kit/latest/server/use-with-odctl/#set-the-model) shows how to get them.
 
 ______________________________________________________________________
 
@@ -953,7 +953,7 @@ Text, tool results, reasoning, front-end tools, shared state and approvals work 
 - **Reasoning:** it appears when the model sends it.
 - **Sub-agents:** [Several Agents](https://jaehyeon.me/ag-ui-kit/latest/guides/agents/several-agents/#show-the-work-of-sub-agents) lists their settings.
 
-[`tests/docs/frameworks`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/tests/docs/frameworks) in the repository holds an agent of each framework with every feature of the table.
+[`tests/docs/frameworks`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/tests/docs/frameworks) in the repository holds an agent of each framework with every feature of the table.
 
 ### Tokens, Failed Tools and Forwarded Values
 
@@ -6979,7 +6979,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-`docs/snippets/attachments/example.py` holds the chat with a scripted agent, and [`parcel.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/attachments/parcel.png) is a picture to send:
+`docs/snippets/attachments/example.py` holds the chat with a scripted agent, and [`parcel.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/attachments/parcel.png) is a picture to send:
 
 ```bash
 uv run --all-extras python docs/snippets/attachments/example.py web
@@ -7526,7 +7526,7 @@ A program can also draw a component of its own, in place of a card: [an element 
 
 The parts of a chat stand around the cards: the window, the message box, and the entries of an answer, such as a tool call. The options of `web.run` and `terminal.run` turn them on. For the parts inside a card, see [Widgets](https://jaehyeon.me/ag-ui-kit/latest/components/widgets/index.md).
 
-Each example defines an `agent` and its `options`, for `web.run(agent, **options)` or `terminal.run(agent, **options)`. The files in [`docs/snippets/chat-components`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/docs/snippets/chat-components) take the channel to open:
+Each example defines an `agent` and its `options`, for `web.run(agent, **options)` or `terminal.run(agent, **options)`. The files in [`docs/snippets/chat-components`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/docs/snippets/chat-components) take the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/chat-components/approval.py web
@@ -8065,7 +8065,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/text_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/text_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/text_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/text_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/text_widget.py web
@@ -8155,7 +8155,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/markdown_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/markdown_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/markdown_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/markdown_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/markdown_widget.py web
@@ -8216,7 +8216,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/header_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/header_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/header_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/header_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/header_widget.py web
@@ -8278,7 +8278,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/section_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/section_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/section_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/section_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/section_widget.py web
@@ -8368,7 +8368,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/fields_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/fields_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/fields_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/fields_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/fields_widget.py web
@@ -8442,7 +8442,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/alert_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/alert_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/alert_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/alert_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/alert_widget.py web
@@ -8524,7 +8524,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/badges_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/badges_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/badges_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/badges_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/badges_widget.py web
@@ -8611,7 +8611,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/code_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/code_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/code_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/code_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/code_widget.py web
@@ -8780,7 +8780,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/bar_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/bar_chart_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/bar_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/bar_chart_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/bar_chart_widget.py web
@@ -8919,7 +8919,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/line_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/line_chart_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/line_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/line_chart_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/line_chart_widget.py web
@@ -9006,7 +9006,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/pie_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/pie_chart_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/pie_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/pie_chart_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/pie_chart_widget.py web
@@ -9158,7 +9158,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/scatter_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/scatter_chart_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/scatter_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/scatter_chart_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/scatter_chart_widget.py web
@@ -9273,7 +9273,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/radar_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/radar_chart_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/radar_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/radar_chart_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/radar_chart_widget.py web
@@ -9384,7 +9384,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/gauge_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/gauge_chart_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/gauge_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/gauge_chart_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/gauge_chart_widget.py web
@@ -9479,7 +9479,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/heatmap_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/heatmap_chart_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/heatmap_chart_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/heatmap_chart_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/heatmap_chart_widget.py web
@@ -9576,7 +9576,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/chart_data.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/chart_data.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/chart_data.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/chart_data.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/chart_data.py web
@@ -9757,7 +9757,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/table_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/table_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/table_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/table_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/table_widget.py web
@@ -9890,7 +9890,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/metrics_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/metrics_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/metrics_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/metrics_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/metrics_widget.py web
@@ -9976,7 +9976,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/progress_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/progress_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/progress_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/progress_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/progress_widget.py web
@@ -10070,7 +10070,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/tasks_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/tasks_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/tasks_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/tasks_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/tasks_widget.py web
@@ -10168,7 +10168,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/timeline_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/timeline_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/timeline_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/timeline_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/timeline_widget.py web
@@ -10278,7 +10278,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/tree_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/tree_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/tree_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/tree_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/tree_widget.py web
@@ -10429,7 +10429,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/diagram_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/diagram_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/diagram_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/diagram_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/diagram_widget.py web
@@ -10506,7 +10506,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/divider_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/divider_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/divider_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/divider_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/divider_widget.py web
@@ -10598,7 +10598,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/columns_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/columns_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/columns_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/columns_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/columns_widget.py web
@@ -10738,7 +10738,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/carousel_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/carousel_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/carousel_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/carousel_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/carousel_widget.py web
@@ -10848,7 +10848,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/tabs_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/tabs_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/tabs_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/tabs_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/tabs_widget.py web
@@ -10923,7 +10923,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/collapsible_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/collapsible_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/collapsible_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/collapsible_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/collapsible_widget.py web
@@ -11066,7 +11066,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/actions_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/actions_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/actions_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/actions_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/actions_widget.py web
@@ -11138,7 +11138,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/button_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/button_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/button_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/button_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/button_widget.py web
@@ -11307,7 +11307,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/select_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/select_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/select_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/select_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/select_widget.py web
@@ -11405,7 +11405,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/input_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/input_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/input_widget.py web
@@ -11497,7 +11497,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/number_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/number_input_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/number_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/number_input_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/number_input_widget.py web
@@ -11616,7 +11616,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/date_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/date_input_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/date_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/date_input_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/date_input_widget.py web
@@ -11705,7 +11705,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/time_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/time_input_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/time_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/time_input_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/time_input_widget.py web
@@ -11786,7 +11786,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/password_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/password_input_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/password_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/password_input_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/password_input_widget.py web
@@ -11872,7 +11872,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/tags_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/tags_input_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/tags_input_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/tags_input_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/tags_input_widget.py web
@@ -11973,7 +11973,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/checkbox_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/checkbox_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/checkbox_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/checkbox_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/checkbox_widget.py web
@@ -12078,7 +12078,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/slider_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/slider_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/slider_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/slider_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/slider_widget.py web
@@ -12159,7 +12159,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/rating_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/rating_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/rating_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/rating_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/rating_widget.py web
@@ -12261,7 +12261,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/form_fields.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/form_fields.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/form_fields.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/form_fields.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/form_fields.py web
@@ -12359,7 +12359,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/image_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/image_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/image_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/image_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/image_widget.py web
@@ -12458,7 +12458,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/gallery_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/gallery_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/gallery_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/gallery_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/gallery_widget.py web
@@ -12513,7 +12513,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/video_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/video_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/video_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/video_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/video_widget.py web
@@ -12568,7 +12568,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/audio_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/audio_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/audio_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/audio_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/audio_widget.py web
@@ -12677,7 +12677,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/links_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/links_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/links_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/links_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/links_widget.py web
@@ -12791,7 +12791,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-[`docs/snippets/widgets/map_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.5.0/docs/snippets/widgets/map_widget.py) holds every example of this page and takes the channel to open:
+[`docs/snippets/widgets/map_widget.py`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/v0.6.0/docs/snippets/widgets/map_widget.py) holds every example of this page and takes the channel to open:
 
 ```bash
 uv run --all-extras python docs/snippets/widgets/map_widget.py web
@@ -13256,6 +13256,7 @@ ______________________________________________________________________
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | a chat for an agent that is already served, for one person or a team                                                                                                            | the server                                                                                                                    |
 | the login, the conversations and HTTPS without a program                                                                                                                        | the server                                                                                                                    |
+| several applications with their agents, behind one login                                                                                                                        | the [gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md)                                                   |
 | [cards](https://jaehyeon.me/ag-ui-kit/latest/guides/results-and-interfaces/cards-and-widgets/index.md) for the results of tools, front-end tools, or a page with other elements | [`web.run` or `web.chat`](https://jaehyeon.me/ag-ui-kit/latest/guides/chat-features/web-channel/index.md) in a Python program |
 
 The server shows the results of tools as text, and approvals with their arguments. The agent may start later than the server. Until then, a message gets the error "cannot reach the agent", with the button **Try again**.
@@ -13283,14 +13284,15 @@ ______________________________________________________________________
 | Page                                                                                          | What it covers                                                                    |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | [Docker](https://jaehyeon.me/ag-ui-kit/latest/server/docker/index.md)                         | the image, a Compose file with an example agent, and the address of another agent |
+| [Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md)                       | a page that lists applications and runs them, with the three examples             |
 | [Use with odctl](https://jaehyeon.me/ag-ui-kit/latest/server/use-with-odctl/index.md)         | the chat as a profile of odctl, beside databases and other services               |
 | [Login and HTTPS](https://jaehyeon.me/ag-ui-kit/latest/server/login-and-https/index.md)       | one user, a file of users, a proxy with HTTPS, and an existing login              |
 | [Backup and Upgrade](https://jaehyeon.me/ag-ui-kit/latest/server/backup-and-upgrade/index.md) | how to keep, export and remove conversations, a new version, and the health check |
-| [Settings](https://jaehyeon.me/ag-ui-kit/latest/server/settings/index.md)                     | every variable of the server                                                      |
+| [Settings](https://jaehyeon.me/ag-ui-kit/latest/server/settings/index.md)                     | every variable of the server and of the gallery                                   |
 
 # Docker
 
-The image `ghcr.io/jaehyeon-kim/ag-ui-kit` runs [`ag-ui-kit serve`](https://jaehyeon.me/ag-ui-kit/latest/server/index.md), the web chat for an AG-UI agent. Environment variables configure it. It runs on amd64 and arm64. The files of this page need Docker with Compose.
+The image `ghcr.io/jaehyeon-kim/ag-ui-kit` runs [`ag-ui-kit serve`](https://jaehyeon.me/ag-ui-kit/latest/server/index.md), the web chat for an AG-UI agent. With the command `ag-ui-kit gallery`, it runs the [gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md) with the three examples. Environment variables configure it. It runs on amd64 and arm64. The files of this page need Docker with Compose.
 
 ______________________________________________________________________
 
@@ -13301,7 +13303,7 @@ Save this file as `compose.yaml` in an empty folder. It starts two containers of
 ```yaml
 services:
   chat:
-    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.5.0
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
     environment:
       AG_UI_KIT_AGENT: ${AG_UI_KIT_AGENT:-http://shop-assistant:8000/}
       AG_UI_KIT_TITLE: ${AG_UI_KIT_TITLE:-Shop Assistant}
@@ -13316,7 +13318,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   shop-assistant:
-    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.5.0
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
     command: shop-assistant
     environment:
       LLM_MODEL: ${LLM_MODEL:-}
@@ -13410,7 +13412,7 @@ compose.yaml
 ```yaml
 services:
   chat:
-    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.5.0
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
     environment:
       AG_UI_KIT_AGENT: ${AG_UI_KIT_AGENT:-http://shop-assistant:8000/}
       AG_UI_KIT_TITLE: ${AG_UI_KIT_TITLE:-Shop Assistant}
@@ -13425,7 +13427,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   shop-assistant:
-    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.5.0
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
     command: shop-assistant
     environment:
       LLM_MODEL: ${LLM_MODEL:-}
@@ -13451,6 +13453,419 @@ services:
         X-Client: ag-ui-kit
 ```
 
+# Gallery
+
+`ag-ui-kit gallery` is a web page that lists applications, and opens each of them with one click. An application, or app, is a folder with an agent and its web chat. The gallery installs the packages of an app, starts its programs when a user opens it, and stops them when nobody uses it. The [Docker image](https://jaehyeon.me/ag-ui-kit/latest/server/docker/index.md) holds the gallery and the three [examples](https://jaehyeon.me/ag-ui-kit/latest/examples/index.md).
+
+| Task                                        | Use                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------- |
+| several apps at one address, with one login | the gallery                                                               |
+| the three examples without an installation  | the gallery in the Docker image                                           |
+| one chat for an agent that already runs     | [`ag-ui-kit serve`](https://jaehyeon.me/ag-ui-kit/latest/server/index.md) |
+
+______________________________________________________________________
+
+## Start the Gallery
+
+Save this file as `compose.yaml` in an empty folder:
+
+```yaml
+services:
+  gallery:
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
+    command: ag-ui-kit gallery
+    environment:
+      AG_UI_KIT_PASSWORD: ${AG_UI_KIT_PASSWORD:?is not set}
+      # The key of a model in the cloud, for the apps that name one
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - gallery:/data
+    # Gives the container the address of this computer on Linux too
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  gallery:
+```
+
+Then set a password, and start the container:
+
+```bash
+export AG_UI_KIT_PASSWORD='the password'
+docker compose up --detach --wait
+```
+
+Open `http://127.0.0.1:8080`, and log in as `user` with this password. [Login and HTTPS](https://jaehyeon.me/ag-ui-kit/latest/server/login-and-https/index.md) describes several users and a login proxy, which work in the same way here.
+
+Without Docker, the extra `gallery` adds the command. This gallery starts without the examples, and keeps the apps in the folder `gallery`:
+
+```bash
+uv pip install "ag-ui-kit[gallery]"
+ag-ui-kit gallery
+```
+
+**Give a login only to people who may run programs on this computer.** An app is code that runs in the container, or on the computer without Docker. The apps have separate packages and programs, but one app can read the files of another. On an address that other computers reach, the gallery does not start without a login.
+
+______________________________________________________________________
+
+## Data of the Examples
+
+The examples read PostgreSQL, and a [desflow](https://jaehyeon.me/desflow/) server fills it. [odctl](https://jaehyeon.me/odctl/) starts both. Save this file as `services.yaml` beside `compose.yaml`. It puts the gallery into the network of odctl:
+
+```yaml
+services:
+  gallery:
+    environment:
+      DESFLOW_URL: http://desflow:8090
+      SUPPORT_DESK_DB: postgresql://user:password@postgres:5432/odctl
+      WAREHOUSE_DB: postgresql://user:password@postgres:5432/odctl
+      DISPATCH_DB: postgresql://user:password@postgres:5432/odctl
+
+networks:
+  default:
+    name: odctl
+    external: true
+```
+
+Start the services first, and then the gallery with both files:
+
+```bash
+odctl up desflow-lite
+docker compose --file compose.yaml --file services.yaml up --detach --wait
+```
+
+- **Loading:** the gallery loads the data of the three examples when it starts, which takes a few seconds. Until then, an example has the status Starting.
+- **A missing service:** the entry of the example says which service does not answer. The gallery tries again every five seconds. Custom apps do not wait for it.
+- **Restart:** each start of the gallery loads the first data again, with dates that end today or yesterday. Changes that a user made in an example are gone.
+- **Model:** each example uses `ollama:qwen3.5:4b`. [Ollama](https://ollama.com/) runs on the host, after `ollama pull qwen3.5:4b`, and needs no key.
+
+______________________________________________________________________
+
+## App Format
+
+An app is a folder with an `app.yaml`, its programs and a `requirements.txt`. This one is in the folder `invoices`:
+
+```yaml
+title: Invoices
+description: Answers questions about unpaid invoices
+icon: 🧾
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+```
+
+| Field         | Default                       | What it is                                                               |
+| ------------- | ----------------------------- | ------------------------------------------------------------------------ |
+| `title`       | none, it is needed            | the name in the list, at most 100 characters                             |
+| `description` | none                          | a sentence below the title, at most 300 characters                       |
+| `icon`        | the first letter of the title | a picture in the folder, an emoji, or up to three letters                |
+| `model`       | none                          | the language model with its provider                                     |
+| `agent`       | `agent.py`                    | the program of the agent, or the address of an agent that already runs   |
+| `web`         | `web.py`                      | the program of the chat                                                  |
+| `data`        | none                          | a program that loads the data. The gallery runs it for the examples only |
+| `variables`   | none                          | names of more variables of the gallery that the app may read             |
+
+The gallery starts both programs on free ports, and tells them in variables:
+
+| Variable                                             | What it holds                                          | Who reads it                                      |
+| ---------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------- |
+| `AGENT_PORT`                                         | the port of the agent                                  | `agent.py`                                        |
+| `AGENT_URL`                                          | the address of the agent                               | `web.py`                                          |
+| `WEB_PORT`                                           | the port of the chat                                   | `web.py`                                          |
+| `LLM_MODEL`                                          | `model` of `app.yaml`                                  | `agent.py`                                        |
+| `OLLAMA_BASE_URL`                                    | the address of Ollama, for a model of Ollama           | the client of the model                           |
+| the key of the provider, such as `ANTHROPIC_API_KEY` | its value in the gallery, for a model of this provider | the client of the model                           |
+| `AG_UI_KIT_GALLERY`                                  | `true`                                                 | a program that behaves differently in the gallery |
+| `NICEGUI_STORAGE_PATH`                               | a folder of the app for the storage of NiceGUI         | NiceGUI                                           |
+
+The agent takes its model and its port from there. With the defaults, the same file also runs without the gallery:
+
+```python
+agent = Agent(
+    os.environ.get("LLM_MODEL", "ollama:qwen3.5:4b"),
+    instructions="You help the staff of a shop with its unpaid invoices.",
+)
+```
+
+```python
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("AGENT_PORT", "8000")))
+```
+
+The chat takes its port and the address of the agent:
+
+```python
+"""The chat with the agent of agent.py."""
+
+import os
+from urllib.parse import unquote
+
+from nicegui import ui
+
+from ag_ui_kit import ConversationStore, web
+
+
+def user():
+    """Return the name of the user who has logged in to the gallery."""
+    headers = ui.context.client.request.headers
+    return unquote(headers.get("X-Forwarded-User", "local"))
+
+
+web.run(
+    os.environ.get("AGENT_URL", "http://127.0.0.1:8000"),
+    title="Invoices",
+    suggestions=["Which invoices are late?"],
+    conversations=ConversationStore("conversations.db"),
+    user=user,
+    port=int(os.environ.get("WEB_PORT", "8080")),
+    show=False,
+)
+```
+
+`requirements.txt` names the packages of both programs:
+
+```text
+ag-ui-kit[web]>=0.6.0
+pydantic-ai-slim[ag-ui,openai]>=2.84.0
+uvicorn>=0.38.0
+```
+
+- **User:** the header `X-Forwarded-User` holds the name of the user who has logged in to the gallery. The gallery removes a header of this name that a visitor sends.
+- **Files:** a program runs in the folder of its app and may write there, such as `conversations.db`.
+- **Paths:** the app is served under `/apps/`, its name and a slash. NiceGUI adds this path to its own addresses. A program that writes an address itself adds the header `X-Forwarded-Prefix` before it.
+
+[`ag-ui-kit apps check`](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/#ag-ui-kit-apps-check) finds a wrong field or a missing file without starting the app:
+
+```bash
+ag-ui-kit apps check invoices
+```
+
+______________________________________________________________________
+
+## Models and Keys
+
+Each app names its own model in `app.yaml`. No setting of the gallery changes it. The provider before the colon decides which key the app gets:
+
+| `model`                       | What it needs                   |
+| ----------------------------- | ------------------------------- |
+| `ollama:qwen3.5:4b`           | the model in Ollama, and no key |
+| `anthropic:claude-sonnet-5-6` | `ANTHROPIC_API_KEY`             |
+| `openai:gpt-5.6-sol`          | `OPENAI_API_KEY`                |
+| `google:gemini-3.8-flash`     | `GOOGLE_API_KEY`                |
+
+Set the key in the shell that starts the gallery. All apps of one provider share it:
+
+```bash
+export ANTHROPIC_API_KEY='the key'
+docker compose up --detach --wait
+```
+
+- **Missing key:** the app does not start, and its entry names the variable to set.
+- **Other keys:** an app sees only the key of its own provider and the names in `variables`. The log of the gallery hides the values of keys and passwords.
+- **Address of Ollama:** in the image, it is Ollama on the host. `LLM_BASE_URL` sets another one. On Linux, Ollama has to [listen on more than `127.0.0.1`](https://jaehyeon.me/ag-ui-kit/latest/server/docker/#start-the-chat).
+- **Another model:** change `model` in the folder, upload it again, and delete the first upload. An example works in the same way: [`ag-ui-kit examples get`](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/index.md) downloads its folder, and the upload stands beside the example of the image.
+
+______________________________________________________________________
+
+## Upload and Delete
+
+**Upload** on the page takes a zip file of the folder. A command does the same from a shell. It leaves out files such as `.env`, `.git` and `.venv`:
+
+```bash
+export AG_UI_KIT_PASSWORD='the password'
+ag-ui-kit apps upload invoices
+ag-ui-kit apps list
+ag-ui-kit apps delete invoices
+```
+
+- **Name:** the gallery makes it from the title, in small letters with hyphens. A second upload of the same title gets the next number, such as `invoices-2`, and both stay.
+- **Packages:** uv installs `requirements.txt` into an environment of the app, from PyPI. A folder `wheels` in the zip file takes the place of PyPI, for a gallery without internet. The wheels have to fit Linux and the processor of the container.
+- **Delete:** removes the code, the packages and the conversations of the app. Tables that it made in a database stay.
+- **Limits:** a zip file has at most 200 MB, 1 GB when it is unpacked, and 10,000 files.
+- **Upgrade:** the volume keeps the apps when the container is replaced. After a change of the Python version, the gallery installs their packages again.
+
+______________________________________________________________________
+
+## Agent That Already Runs
+
+An agent that runs elsewhere needs no upload. `AG_UI_KIT_AGENT` names its address as the gallery reaches it, such as `http://host.docker.internal:8000/` for a program on the host. Save this file as `agent.yaml` beside `compose.yaml`, and add it to the command that starts the gallery with `--file agent.yaml`:
+
+```yaml
+services:
+  gallery:
+    environment:
+      AG_UI_KIT_AGENT: http://host.docker.internal:8000/
+      AG_UI_KIT_TITLE: Order Assistant
+```
+
+The agent is then under Custom Apps, with the chat of [`ag-ui-kit serve`](https://jaehyeon.me/ag-ui-kit/latest/server/index.md). [Settings](https://jaehyeon.me/ag-ui-kit/latest/server/settings/#chat) lists the variables for its colours, its headers and its conversations. It stays in the list as long as the variable names it. For more than one such agent, or for a chat with cards, upload an app whose `agent` is an address.
+
+______________________________________________________________________
+
+## Status of an App
+
+| Status     | What it means                                            |
+| ---------- | -------------------------------------------------------- |
+| Installing | uv installs the packages                                 |
+| Ready      | the app starts when a user opens it                      |
+| Starting   | the programs start, or the data of an example is loading |
+| Running    | the app answers                                          |
+| Failed     | the entry gives the reason and the last lines of the log |
+
+- **Stop:** after 15 minutes without an open page and without a run of the agent, the app stops. `AG_UI_KIT_GALLERY_IDLE` sets the minutes. The gallery does not see the runs of an agent at another address, so an app with one stops after an hour without a page.
+- **Crash:** an app that ends by itself starts again, three times at most.
+- **Memory:** a running example takes about 250 MB, and the gallery about 120 MB.
+
+______________________________________________________________________
+
+## Full Files
+
+The files of the folder `invoices`, and the two Compose files:
+
+compose.yaml
+
+```yaml
+services:
+  gallery:
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
+    command: ag-ui-kit gallery
+    environment:
+      AG_UI_KIT_PASSWORD: ${AG_UI_KIT_PASSWORD:?is not set}
+      # The key of a model in the cloud, for the apps that name one
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - gallery:/data
+    # Gives the container the address of this computer on Linux too
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  gallery:
+```
+
+services.yaml
+
+```yaml
+services:
+  gallery:
+    environment:
+      DESFLOW_URL: http://desflow:8090
+      SUPPORT_DESK_DB: postgresql://user:password@postgres:5432/odctl
+      WAREHOUSE_DB: postgresql://user:password@postgres:5432/odctl
+      DISPATCH_DB: postgresql://user:password@postgres:5432/odctl
+
+networks:
+  default:
+    name: odctl
+    external: true
+```
+
+app.yaml
+
+```yaml
+title: Invoices
+description: Answers questions about unpaid invoices
+icon: 🧾
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+```
+
+agent.py
+
+```python
+"""An agent that knows the unpaid invoices of a shop."""
+
+import os
+
+import uvicorn
+from pydantic_ai import Agent
+from pydantic_ai.ui.ag_ui import AGUIAdapter
+from starlette.applications import Starlette
+from starlette.routing import Route
+
+agent = Agent(
+    os.environ.get("LLM_MODEL", "ollama:qwen3.5:4b"),
+    instructions="You help the staff of a shop with its unpaid invoices.",
+)
+
+
+@agent.tool_plain
+def unpaid_invoices() -> list[dict[str, str | int]]:
+    """List the unpaid invoices, with the amount in dollars and the days they are late."""
+    return [
+        {"invoice": 2041, "customer": "North Cafe", "amount": 180, "days_late": 12},
+        {"invoice": 2044, "customer": "Hill Hotel", "amount": 640, "days_late": 3},
+    ]
+
+
+async def run(request):
+    """Answer one AG-UI run."""
+    return await AGUIAdapter.dispatch_request(request, agent=agent)
+
+
+app = Starlette(routes=[Route("/", run, methods=["POST"])])
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("AGENT_PORT", "8000")))
+```
+
+web.py
+
+```python
+"""The chat with the agent of agent.py."""
+
+import os
+from urllib.parse import unquote
+
+from nicegui import ui
+
+from ag_ui_kit import ConversationStore, web
+
+
+def user():
+    """Return the name of the user who has logged in to the gallery."""
+    headers = ui.context.client.request.headers
+    return unquote(headers.get("X-Forwarded-User", "local"))
+
+
+web.run(
+    os.environ.get("AGENT_URL", "http://127.0.0.1:8000"),
+    title="Invoices",
+    suggestions=["Which invoices are late?"],
+    conversations=ConversationStore("conversations.db"),
+    user=user,
+    port=int(os.environ.get("WEB_PORT", "8080")),
+    show=False,
+)
+```
+
+requirements.txt
+
+```text
+ag-ui-kit[web]>=0.6.0
+pydantic-ai-slim[ag-ui,openai]>=2.84.0
+uvicorn>=0.38.0
+```
+
+agent.yaml
+
+```yaml
+services:
+  gallery:
+    environment:
+      AG_UI_KIT_AGENT: http://host.docker.internal:8000/
+      AG_UI_KIT_TITLE: Order Assistant
+```
+
 # Use with odctl
 
 [odctl](https://jaehyeon.me/odctl/) starts groups of services with Docker Compose. Its profile `ag-ui-kit` runs the web chat with a login, and an example agent that answers questions about the orders of a shop. [Services and Chat Server](https://jaehyeon.me/ag-ui-kit/latest/get-started/services-and-chat-server/#install-odctl) installs odctl.
@@ -13459,7 +13874,7 @@ ______________________________________________________________________
 
 ## Start the Chat
 
-Run this in the folder that holds `.odctl`:
+One command starts it:
 
 ```bash
 odctl up ag-ui-kit
@@ -13476,9 +13891,10 @@ ______________________________________________________________________
 
 ## Set the Model
 
-The example agent has no model at first, and answers which setting is missing. `LLM_MODEL` in `.odctl/.env` names the model. With [Ollama](https://ollama.com/) on the host, after `ollama pull qwen3.5:4b`:
+The example agent has no model at first, and answers which setting is missing. `odctl init` copies the files of odctl to the folder `.odctl`, where `LLM_MODEL` in the file `.env` names the model. Run `odctl init` once, and every later command in the same folder. With [Ollama](https://ollama.com/) on the host, after `ollama pull qwen3.5:4b`:
 
 ```bash
+odctl init
 sed -i.bak 's|^LLM_MODEL=.*|LLM_MODEL="qwen3.5:4b"|' .odctl/.env
 odctl recreate ag-ui-kit
 ```
@@ -13803,7 +14219,7 @@ The chat server takes environment variables. Each option of [`ag-ui-kit serve`](
 
 ______________________________________________________________________
 
-## Variables
+## Chat
 
 | Variable                   | What it sets                                                                                                             | In the image             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
@@ -13832,6 +14248,22 @@ ______________________________________________________________________
 **Colours and logo:** [`web.Colors`](https://jaehyeon.me/ag-ui-kit/latest/reference/api/web/#ag_ui_kit.web.Colors) lists the roles of the colours. A logo from a file needs a volume that puts it into the container.
 
 **Licences:** the image holds the package latex2mathml, which draws formulas, with its MIT licence in `/usr/share/doc/ag-ui-kit/LICENSES.md`. It does not hold textual-image, because it has no terminal chat.
+
+______________________________________________________________________
+
+## Gallery
+
+[`ag-ui-kit gallery`](https://jaehyeon.me/ag-ui-kit/latest/cli/gallery/index.md) has these variables of its own:
+
+| Variable                     | What it sets                                                                                          | In the image                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `AG_UI_KIT_GALLERY_DATA`     | folder for the uploaded apps, their packages and their conversations                                  | `/data/gallery`                  |
+| `AG_UI_KIT_GALLERY_EXAMPLES` | folder with apps that users cannot delete                                                             | `/opt/examples`                  |
+| `AG_UI_KIT_GALLERY_TITLE`    | title of the page with the list                                                                       | `Gallery`                        |
+| `AG_UI_KIT_GALLERY_IDLE`     | minutes without a page and without a run after which an app stops                                     | `15`                             |
+| `AG_UI_KIT_GALLERY_URL`      | address of the gallery for [`ag-ui-kit apps`](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/index.md) | none, so `http://127.0.0.1:8080` |
+
+`AG_UI_KIT_HOST`, `AG_UI_KIT_PORT` and the variables of the login work as for the chat. `AG_UI_KIT_AGENT` puts [one more agent](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/#agent-that-already-runs) into the list, and the other variables of the chat, such as `AG_UI_KIT_TITLE`, apply to it. The gallery also reads the [key of each provider](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/#models-and-keys), and `LLM_BASE_URL` for another address of Ollama.
 # Examples
 
 # Examples
@@ -13850,17 +14282,19 @@ ______________________________________________________________________
 
 ## Files of an Example
 
-Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/examples). These files are in all of them:
+Each example is a folder in [`examples`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/examples). These files are in all of them:
 
-| File                    | What it holds                                         |
-| ----------------------- | ----------------------------------------------------- |
-| `agent.py`              | the agent and its endpoint at `http://127.0.0.1:8000` |
-| `model.py`              | the language model that `LLM_MODEL` names             |
-| `cards.py`              | the card functions for its results and its state      |
-| `database.py`           | the queries to PostgreSQL                             |
-| `web.py`, `terminal.py` | the page and the terminal chat, with these cards      |
-| a `.yaml` file          | the simulation that fills the database                |
-| `requirements.txt`      | the packages of the example                           |
+| File                    | What it holds                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `agent.py`              | the agent and its endpoint at `http://127.0.0.1:8000`                                            |
+| `model.py`              | the language model that `LLM_MODEL` names                                                        |
+| `cards.py`              | the card functions for its results and its state                                                 |
+| `database.py`           | the queries to PostgreSQL                                                                        |
+| `load.py`               | the start of the simulation, with dates that end today or yesterday                              |
+| `web.py`, `terminal.py` | the page and the terminal chat, with these cards                                                 |
+| a `.yaml` file          | the simulation that fills the database                                                           |
+| `requirements.txt`      | the packages of the example                                                                      |
+| `app.yaml`, `icon.svg`  | the title, the programs, the variables and the icon of the example, for the gallery of ag-ui-kit |
 
 ______________________________________________________________________
 
@@ -13880,12 +14314,10 @@ cd support-desk
 uv pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
-# 4. Upload the simulation to the server, and run it
-desflow remote sim push shop.yaml --name support-desk
-desflow remote run start support-desk --wait
+# 4. Load the data of the example
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -13904,12 +14336,10 @@ cd support-desk
 pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
-# 4. Upload the simulation to the server, and run it
-desflow remote sim push shop.yaml --name support-desk
-desflow remote run start support-desk --wait
+# 4. Load the data of the example
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -13927,8 +14357,9 @@ python web.py       # in the browser
 python terminal.py  # in the terminal
 ```
 
-- **Another example:** only the names in steps 2 and 4 differ. `ag-ui-kit examples get` prints the commands of the example that it downloads.
-- **Two examples:** all of them use the ports 8000 and 8080, so stop one before the other starts. They can share the desflow server and PostgreSQL.
+- **Another example:** only the name in step 2 differs. `ag-ui-kit examples get` prints the commands of the example that it downloads.
+- **First data again:** `python load.py` takes back what an example has changed, and moves its data to the present day.
+- **Two examples:** all of them use the ports 8000 and 8080. For the second one, set `AGENT_PORT=8001`, `WEB_PORT=8081` and `AGENT_URL=http://127.0.0.1:8001` in both terminals. They can share the desflow server and PostgreSQL.
 - **End:** `odctl down --all` stops the services and removes their containers, with the data in them.
 
 ______________________________________________________________________
@@ -13988,7 +14419,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-The files are in [`examples/support_desk`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/examples/support_desk). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `desflow remote` uploads the model of the shop to that server and runs it there:
+The files are in [`examples/support_desk`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/examples/support_desk). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the shop to that server, runs it there, and waits until the orders are in PostgreSQL:
 
 ```bash
 # 1. Install ag-ui-kit in a virtual environment
@@ -14002,12 +14433,10 @@ cd support-desk
 uv pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
-# 4. Upload the shop to the server, and run it
-desflow remote sim push shop.yaml --name support-desk
-desflow remote run start support-desk --wait
+# 4. Load the orders
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -14026,12 +14455,10 @@ cd support-desk
 pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
-# 4. Upload the shop to the server, and run it
-desflow remote sim push shop.yaml --name support-desk
-desflow remote run start support-desk --wait
+# 4. Load the orders
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -14067,7 +14494,7 @@ Send "Where is my order?". The table comes from the database, and a model choose
   the wait.
 ```
 
-`odctl down --all` stops the services and removes their containers, with the data in them.
+The dates depend on the day on which `load.py` has run. `odctl down --all` stops the services and removes their containers, with the data in them.
 
 ______________________________________________________________________
 
@@ -14091,7 +14518,7 @@ These steps repeat the first picture:
 
 **Limits to try:** ask for the order of somebody else, such as "Where is order 1003?", or for a refund of $500. The agent finds only the customer's own orders, and no message changes an amount.
 
-To try the steps again with the first orders, run `odctl down --all` and then the steps from 3 of the example.
+To try the steps again with the first orders, run `python load.py`. It takes back every change, and moves the orders to the days before today.
 
 ______________________________________________________________________
 
@@ -14117,7 +14544,7 @@ arrivals:
     key: {gen: sequence, start: 1001}
 ```
 
-It writes the orders and their steps to PostgreSQL, in the tables `orders` and `steps` of the schema `support_desk`. The Support Desk adds tables for what a customer changes. A new run of the simulation leaves these as they are:
+It writes the orders and their steps to PostgreSQL, in the tables `orders` and `steps` of the schema `support_desk`. The Support Desk adds tables for what a customer changes:
 
 ```python
 _TABLES = """
@@ -14151,6 +14578,55 @@ CREATE TABLE IF NOT EXISTS support_desk.usage (
 ```
 
 The agent, the page and the terminal call `database.prepare()` when they start. It makes the missing tables, and says what to start when PostgreSQL does not answer or holds no orders.
+
+The model names no date. `load.py` chooses the start, so the days of the simulation end today:
+
+```python
+def start_of(now: datetime) -> datetime:
+    """
+    Choose the start of the simulation, whose last orders come nine days later.
+
+    Args:
+        now (datetime): The present.
+
+    Returns:
+        datetime: 08:00 on the ninth day before today.
+    """
+    return now.replace(hour=8, minute=0, second=0, microsecond=0) - timedelta(days=9)
+```
+
+`load` empties the tables of the Support Desk, and runs the model with that start through the REST API of the desflow server. The run replaces the orders of an earlier one:
+
+```python
+def load(now: datetime) -> None:
+    """
+    Upload the model to the desflow server, run it, and wait until the orders are written.
+
+    Args:
+        now (datetime): The present.
+
+    Raises:
+        SystemExit: PostgreSQL or the server does not answer, or the run failed.
+    """
+    database.forget_changes()
+    with httpx.Client(base_url=f"{URL}/api/v1", auth=LOGIN, timeout=30) as api:
+        files = [("files", (MODEL.name, MODEL.read_bytes()))]
+        _ask(api, "PUT", f"/sims/{NAME}", files=files)
+        sim = _wait(api, f"/sims/{NAME}", "parse_status", {"pending"})
+        if sim["parse_status"] != "ok":
+            raise SystemExit(f"The server cannot read {MODEL.name}: {sim}")
+        order = {"simulation": NAME, "logical_start_time": start_of(now).isoformat()}
+        run = _ask(api, "POST", "/runs", json=order)
+        path = f"/runs/{run['run_id']}"
+        try:
+            run = _wait(api, path, "status", _ACTIVE)
+        except SystemExit:
+            # It would write its rows between those of the next run
+            api.post(f"{path}/stop")
+            raise
+        if run["status"] != "finished":
+            raise SystemExit(f"The run {run['status']}: {run['error']}")
+```
 
 ______________________________________________________________________
 
@@ -14204,7 +14680,8 @@ app = Starlette(routes=[Route("/", run, methods=["POST"])])
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 ```
 
 A run without the header gets the status 401. The agent listens on `127.0.0.1`, so only programs on the same computer reach it. An agent on a network needs a signed token in place of the plain address.
@@ -14736,10 +15213,15 @@ ______________________________________________________________________
 The page is a NiceGUI page of the shop. `web.chat` adds the chat in its corner with `layout="popup"`:
 
 ```python
+def who_is_here() -> str | None:
+    """Return the name of the login. The gallery has asked for one, so nobody is asked again."""
+    return USER if IN_GALLERY else app.storage.user.get("name")
+
+
 @ui.page("/")
 def page() -> RedirectResponse | None:
     """Show a customer their orders, and open the support chat from the corner."""
-    user = app.storage.user.get("name")
+    user = who_is_here()
     if user not in CUSTOMERS:
         return RedirectResponse("/login")
 
@@ -14757,9 +15239,10 @@ def page() -> RedirectResponse | None:
         ui.space()
         credit = ui.label().classes("text-sm font-medium")
         web.draw_mode_button()
-        button = ui.button("Log out", on_click=leave, color=None)
-        button.props("flat dense no-caps")
-        button.classes("text-blue-600 dark:text-blue-400")
+        if not IN_GALLERY:
+            button = ui.button("Log out", on_click=leave, color=None)
+            button.props("flat dense no-caps")
+            button.classes("text-blue-600 dark:text-blue-400")
 
     # Beside the open chat on a wide screen, and in the middle of a wider one
     with ui.column().classes("w-full max-w-xl min-[1400px]:mx-auto p-6 gap-4"):
@@ -14772,7 +15255,7 @@ def page() -> RedirectResponse | None:
     async def refresh() -> None:
         """Show the orders, and then what the support has changed."""
         nonlocal shown
-        if app.storage.user.get("name") != user:
+        if who_is_here() != user:
             # The customer has logged out in another tab
             ui.navigate.to("/login")
             return
@@ -14799,7 +15282,7 @@ def page() -> RedirectResponse | None:
 
 The page reads the orders every second, so a change in the chat appears in the list. A log out in one tab ends the others too. `web.draw_mode_button` draws the button for light and dark. The page follows the system of the customer until they press it, and the browser keeps their choice for both pages.
 
-Without a login the page leads to `/login`:
+Without a login the page leads to `/login`. With the variable `AG_UI_KIT_GALLERY` it asks for none, because the gallery of ag-ui-kit has asked already. The customer is then that of `SUPPORT_DESK_USER`, and the button for the log out is left out:
 
 ```python
 @ui.page("/login")
@@ -14837,7 +15320,7 @@ def login() -> None:
         button.classes("w-full h-12 rounded-lg text-base")
 ```
 
-The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SUPPORT_DESK_PASSWORD` change them, and `SUPPORT_DESK_CUSTOMER` takes the email address of another customer. `STORAGE_SECRET` keeps a login over a restart of the page. `SUPPORT_DESK_DB` takes the address of another PostgreSQL, for the agent and the chats.
+The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SUPPORT_DESK_PASSWORD` change them, and `SUPPORT_DESK_CUSTOMER` takes the email address of another customer. `STORAGE_SECRET` keeps a login over a restart of the page. `SUPPORT_DESK_DB` takes the address of another PostgreSQL, for `load.py`, the agent and the chats. `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` name another desflow server and its login, for `load.py`.
 
 ______________________________________________________________________
 
@@ -14849,12 +15332,12 @@ shop.yaml
 
 ```yaml
 # Nine and a half days of a shop, which desflow writes to PostgreSQL: its orders, and the steps of
-# each order. One packer has more to do than there is time for, so orders wait.
+# each order. One packer has more to do than there is time for, so orders wait. load.py runs it,
+# and gives it the day on which it starts.
 simulation:
   sim_id: Shop
   factor: 0  # as fast as the computer allows
   random_seed: 7
-  logical_start_time: 2026-12-01T08:00:00
 
 resources:
   packers: {current_cap: 1, max_cap: 5}
@@ -14950,6 +15433,7 @@ desflow writes the tables `orders` and `steps`. The other tables belong to the S
 """
 
 import os
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -15047,18 +15531,39 @@ def prepare() -> None:
         ) from error
 
 
+def _lock(db: Any) -> None:
+    """Let one program at a time make the tables, until its work is written."""
+    db.execute("SELECT pg_advisory_xact_lock(1001)")
+
+
 def _make_tables() -> None:
     with _opened() as db:
-        # The agent and the page can start at the same moment, and one of them waits
-        db.execute("SELECT pg_advisory_xact_lock(1001)")
+        # The agent and the page can start at the same moment, and one waits here
+        _lock(db)
         query = "SELECT to_regclass('support_desk.orders') AS orders"
         if _one(db, query)["orders"] is None:
-            raise SystemExit(
-                "There are no orders yet. Upload and run shop.yaml with desflow first."
-            )
-        for table in _TABLES.split(";\n"):
-            if table.strip():
-                db.execute(table)
+            raise SystemExit("There are no orders yet. Load them first: python load.py")
+        db.execute(_TABLES)
+
+
+def forget_changes() -> None:
+    """
+    Empty the tables of the Support Desk, such as the refunds.
+
+    Raises:
+        SystemExit: PostgreSQL does not answer.
+    """
+    try:
+        with _opened() as db:
+            _lock(db)
+            db.execute("CREATE SCHEMA IF NOT EXISTS support_desk")
+            db.execute(_TABLES)
+            for name in re.findall(r"EXISTS (\S+)", _TABLES):
+                db.execute(f"DELETE FROM {name}")
+    except psycopg.OperationalError as error:
+        raise SystemExit(
+            f"PostgreSQL does not answer. Start it: odctl up desflow-lite\n{error}"
+        ) from error
 
 
 def _read(row: dict[str, Any]) -> dict[str, Any]:
@@ -15482,6 +15987,113 @@ def count_tokens(user: str, tokens: int) -> None:
         )
 ```
 
+load.py
+
+```python
+"""Loads the orders of the shop, as if today were the last day of the simulation.
+
+It takes back what the Support Desk has changed, so a second start gives the first orders again.
+desflow and PostgreSQL have to run: python load.py
+"""
+
+import os
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+import database
+
+# The desflow server that `odctl up desflow-lite` starts
+URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090").rstrip("/")
+LOGIN = (
+    os.environ.get("DESFLOW_USER", "user"),
+    os.environ.get("DESFLOW_PASSWORD", "password"),
+)
+MODEL = Path(__file__).with_name("shop.yaml")
+NAME = "support-desk"
+"""The name of the simulation on the server."""
+LONGEST = 60
+"""The seconds after which the server has failed. The run takes about two."""
+
+_ACTIVE = {"queued", "starting", "running", "stopping"}
+
+
+def start_of(now: datetime) -> datetime:
+    """
+    Choose the start of the simulation, whose last orders come nine days later.
+
+    Args:
+        now (datetime): The present.
+
+    Returns:
+        datetime: 08:00 on the ninth day before today.
+    """
+    return now.replace(hour=8, minute=0, second=0, microsecond=0) - timedelta(days=9)
+
+
+def _ask(api: httpx.Client, method: str, path: str, **body: Any) -> Any:
+    answer = api.request(method, path, **body)
+    if answer.is_error:
+        raise SystemExit(f"The desflow server refuses {method} {path}: {answer.text}")
+    return answer.json()
+
+
+def _wait(api: httpx.Client, path: str, field: str, going_on: set[str]) -> Any:
+    """Ask again until the field has another value than those of work that goes on."""
+    end = time.monotonic() + LONGEST
+    while (found := _ask(api, "GET", path))[field] in going_on:
+        if time.monotonic() > end:
+            raise SystemExit(
+                f"The desflow server did not end within {LONGEST} seconds."
+            )
+        time.sleep(0.2)
+    return found
+
+
+def load(now: datetime) -> None:
+    """
+    Upload the model to the desflow server, run it, and wait until the orders are written.
+
+    Args:
+        now (datetime): The present.
+
+    Raises:
+        SystemExit: PostgreSQL or the server does not answer, or the run failed.
+    """
+    database.forget_changes()
+    with httpx.Client(base_url=f"{URL}/api/v1", auth=LOGIN, timeout=30) as api:
+        files = [("files", (MODEL.name, MODEL.read_bytes()))]
+        _ask(api, "PUT", f"/sims/{NAME}", files=files)
+        sim = _wait(api, f"/sims/{NAME}", "parse_status", {"pending"})
+        if sim["parse_status"] != "ok":
+            raise SystemExit(f"The server cannot read {MODEL.name}: {sim}")
+        order = {"simulation": NAME, "logical_start_time": start_of(now).isoformat()}
+        run = _ask(api, "POST", "/runs", json=order)
+        path = f"/runs/{run['run_id']}"
+        try:
+            run = _wait(api, path, "status", _ACTIVE)
+        except SystemExit:
+            # It would write its rows between those of the next run
+            api.post(f"{path}/stop")
+            raise
+        if run["status"] != "finished":
+            raise SystemExit(f"The run {run['status']}: {run['error']}")
+
+
+if __name__ == "__main__":
+    try:
+        load(datetime.now())
+    except httpx.HTTPError as error:
+        raise SystemExit(
+            f"The desflow server does not answer at {URL}. "
+            f"Start it: odctl up desflow-lite\n{error}"
+        ) from error
+    print("The orders are loaded.")
+```
+
 agent.py
 
 ```python
@@ -15491,6 +16103,7 @@ Run it with: python agent.py
 """
 
 import json
+import os
 import re
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
@@ -15807,7 +16420,8 @@ app = Starlette(routes=[Route("/", run, methods=["POST"])])
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 ```
 
 model.py
@@ -16321,7 +16935,7 @@ from ag_ui_kit.client.items import MessageItem
 from cards import cards
 from refund_form import a2ui
 
-AGENT = "http://127.0.0.1:8000"
+AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000")
 USER = os.environ.get("SUPPORT_DESK_USER", "user")
 # The customer behind each login. A shop reads this from its database
 CUSTOMERS = {USER: os.environ.get("SUPPORT_DESK_CUSTOMER", "ana@example.com")}
@@ -16490,6 +17104,8 @@ from chat import AGENT, CUSTOMERS, USER, options_for
 
 SHOP = "Main Street Shop"
 PASSWORD = os.environ.get("SUPPORT_DESK_PASSWORD", "password")
+# The gallery of ag-ui-kit has a login for all its applications
+IN_GALLERY = bool(os.environ.get("AG_UI_KIT_GALLERY"))
 # Quasar has a `bg-white` of its own, which would stay white in the dark mode
 _CARD = "rounded-xl border border-slate-200 bg-[white] dark:bg-zinc-900 dark:border-zinc-700"
 _QUIET = "text-slate-500 dark:text-zinc-400"
@@ -16544,10 +17160,15 @@ def login() -> None:
         button.classes("w-full h-12 rounded-lg text-base")
 
 
+def who_is_here() -> str | None:
+    """Return the name of the login. The gallery has asked for one, so nobody is asked again."""
+    return USER if IN_GALLERY else app.storage.user.get("name")
+
+
 @ui.page("/")
 def page() -> RedirectResponse | None:
     """Show a customer their orders, and open the support chat from the corner."""
-    user = app.storage.user.get("name")
+    user = who_is_here()
     if user not in CUSTOMERS:
         return RedirectResponse("/login")
 
@@ -16565,9 +17186,10 @@ def page() -> RedirectResponse | None:
         ui.space()
         credit = ui.label().classes("text-sm font-medium")
         web.draw_mode_button()
-        button = ui.button("Log out", on_click=leave, color=None)
-        button.props("flat dense no-caps")
-        button.classes("text-blue-600 dark:text-blue-400")
+        if not IN_GALLERY:
+            button = ui.button("Log out", on_click=leave, color=None)
+            button.props("flat dense no-caps")
+            button.classes("text-blue-600 dark:text-blue-400")
 
     # Beside the open chat on a wide screen, and in the middle of a wider one
     with ui.column().classes("w-full max-w-xl min-[1400px]:mx-auto p-6 gap-4"):
@@ -16580,7 +17202,7 @@ def page() -> RedirectResponse | None:
     async def refresh() -> None:
         """Show the orders, and then what the support has changed."""
         nonlocal shown
-        if app.storage.user.get("name") != user:
+        if who_is_here() != user:
             # The customer has logged out in another tab
             ui.navigate.to("/login")
             return
@@ -16648,7 +17270,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     database.prepare()
     ui.run(
         host="127.0.0.1",
-        port=8080,
+        port=int(os.environ.get("WEB_PORT", "8080")),
         title=SHOP,
         favicon=web.favicon(),
         reload=False,
@@ -16658,16 +17280,47 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
+app.yaml
+
+```yaml
+title: Support Desk
+description: The support chat of an online shop, beside the orders of a customer
+icon: icon.svg
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+data: load.py
+variables:
+  - SUPPORT_DESK_DB
+  - SUPPORT_DESK_USER
+  - SUPPORT_DESK_CUSTOMER
+  - DESFLOW_URL
+  - DESFLOW_USER
+  - DESFLOW_PASSWORD
+```
+
+icon.svg
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#2563eb"/>
+  <path d="M18 14h28a6 6 0 0 1 6 6v17a6 6 0 0 1-6 6H31L20 53V43h-2a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#fff"/>
+  <circle cx="22" cy="28.5" r="3" fill="#2563eb"/>
+  <circle cx="32" cy="28.5" r="3" fill="#2563eb"/>
+  <circle cx="42" cy="28.5" r="3" fill="#2563eb"/>
+</svg>
+```
+
 requirements.txt
 
 ```text
-ag-ui-kit[web,terminal]>=0.5.0
+ag-ui-kit[web,terminal]>=0.6.0
 # With the clients of the cloud models
 pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0
 uvicorn>=0.38.0
 psycopg[binary]>=3.2
-# Uploads and runs the simulation that fills the database
-desflow>=1.12.0,<2
+# Loads the orders through the desflow server
+httpx>=0.27
 # Starts the desflow server and PostgreSQL
 odctl>=1.16.0,<2
 ```
@@ -16720,7 +17373,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-The files are in [`examples/warehouse_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/examples/warehouse_operations). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `desflow remote` uploads the model of the warehouse to that server once:
+The files are in [`examples/warehouse_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/examples/warehouse_operations). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the warehouse to that server, and removes the days that were simulated before:
 
 ```bash
 # 1. Install ag-ui-kit in a virtual environment
@@ -16734,11 +17387,10 @@ cd warehouse-operations
 uv pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
 # 4. Upload the warehouse to the server
-desflow remote sim push warehouse.yaml --name warehouse
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -16757,11 +17409,10 @@ cd warehouse-operations
 pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
 # 4. Upload the warehouse to the server
-desflow remote sim push warehouse.yaml --name warehouse
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -16945,8 +17596,10 @@ async def run_day(
         ServerError: The server or PostgreSQL does not answer, or the run failed
             or took too long.
     """
+    opening = datetime.combine(datetime.now(), time(database.OPENS_AT))
     order = {
         "simulation": NAME,
+        "logical_start_time": opening.isoformat(),
         "params": {
             "Warehouse.resources.packers.current_cap": packers,
             "Warehouse.variables.orders_per_hour": orders_per_hour,
@@ -17792,7 +18445,6 @@ simulation:
   sim_id: Warehouse
   factor: 0  # as fast as the computer allows
   random_seed: 7
-  logical_start_time: 2026-12-14T08:00:00
 
 variables: {orders_per_hour: 30}  # the mean of the day
 
@@ -17878,6 +18530,8 @@ import asyncio
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from datetime import datetime, time
+from pathlib import Path
 from typing import Any, Literal
 
 import anyio
@@ -17888,11 +18542,12 @@ from pydantic import BaseModel
 import database
 
 # The desflow server that `odctl up desflow-lite` starts
-URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090")
+URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090").rstrip("/")
 LOGIN = (
     os.environ.get("DESFLOW_USER", "user"),
     os.environ.get("DESFLOW_PASSWORD", "password"),
 )
+MODEL = Path(__file__).with_name("warehouse.yaml")
 NAME = "warehouse"
 """The name of the simulation on the server."""
 PACKERS = 2
@@ -17994,8 +18649,7 @@ async def _ask(api: httpx.AsyncClient, method: str, path: str, **body: Any) -> A
         raise ServerError("The desflow server refuses the login.")
     if answer.status_code == 404:
         raise ServerError(
-            "The desflow server has no such simulation. Upload it: "
-            f"desflow remote sim push warehouse.yaml --name {NAME}"
+            "The desflow server has no such simulation. Upload it: python load.py"
         )
     if answer.is_error:
         print(f"The desflow server refuses {method} {path}: {answer.text}")
@@ -18060,8 +18714,10 @@ async def run_day(
         ServerError: The server or PostgreSQL does not answer, or the run failed
             or took too long.
     """
+    opening = datetime.combine(datetime.now(), time(database.OPENS_AT))
     order = {
         "simulation": NAME,
+        "logical_start_time": opening.isoformat(),
         "params": {
             "Warehouse.resources.packers.current_cap": packers,
             "Warehouse.variables.orders_per_hour": orders_per_hour,
@@ -18118,6 +18774,29 @@ def _read_day(
         parts=database.parts(run_id),
         sizes=database.sizes(run_id),
     )
+
+
+async def upload() -> None:
+    """
+    Give the model to the server, in place of an earlier one.
+
+    Raises:
+        ServerError: The server does not answer, or it cannot read the model.
+    """
+    path = f"/sims/{NAME}"
+    files = [("files", (MODEL.name, MODEL.read_bytes()))]
+    try:
+        async with _server() as api, asyncio.timeout(LONGEST_RUN):
+            await _ask(api, "PUT", path, files=files)
+            while (sim := await _ask(api, "GET", path))["parse_status"] == "pending":
+                await asyncio.sleep(0.2)
+    except TimeoutError as error:
+        raise ServerError(
+            f"The desflow server did not read {MODEL.name} within {LONGEST_RUN} seconds."
+        ) from error
+    if sim["parse_status"] != "ok":
+        print(f"The desflow server cannot read {MODEL.name}: {sim}")
+        raise ServerError(f"The desflow server cannot read {MODEL.name}.")
 
 
 async def read_model() -> Model:
@@ -18254,6 +18933,21 @@ def prepare() -> None:
         ) from error
 
 
+def forget_days() -> None:
+    """
+    Remove every simulated day.
+
+    Raises:
+        SystemExit: PostgreSQL does not answer.
+    """
+    prepare()
+    with _opened() as db:
+        query = "SELECT to_regclass('warehouse.steps') AS steps"
+        row = db.execute(query).fetchone()
+        if row and row["steps"]:
+            db.execute("DELETE FROM warehouse.steps")
+
+
 def clock(seconds: float) -> str:
     """
     Name a time of the simulated day, which can end after midnight.
@@ -18372,10 +19066,11 @@ agent.py
 """Warehouse Operations: a coordinator that delegates to a simulation agent.
 
 It needs the desflow server and PostgreSQL: odctl up desflow-lite
-Upload the simulation once: desflow remote sim push warehouse.yaml --name warehouse
+Upload the simulation once: python load.py
 Run it with: python agent.py
 """
 
+import os
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -19019,7 +19714,8 @@ app = Starlette(routes=[Route("/", run, methods=["POST"])])
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 ```
 
 model.py
@@ -19051,6 +19747,7 @@ cards.py
 ```python
 """The cards of Warehouse Operations, which the web page and the terminal both use."""
 
+import os
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -19102,6 +19799,9 @@ from ag_ui_kit import (
 )
 from simulation import BUSY, ORDERS, OVERLOADED, PACKERS, URL, load_of, packers_of
 
+AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000").rstrip("/")
+# The browser of the gallery may not reach the desflow server at its address
+IN_GALLERY = bool(os.environ.get("AG_UI_KIT_GALLERY"))
 cards = ComponentRegistry()
 labels = Labels(
     tools={
@@ -19456,12 +20156,15 @@ def _about(day: dict[str, Any]) -> list[Any]:
         "Orders an hour": day["orders_per_hour"],
         "Run": day["run_id"],
     }
+    about = Fields.from_mapping(settings)
+    if IN_GALLERY:
+        return [about]
     link = Link(
         title="Open the run on the desflow server",
         url=f"{URL}/runs/{day['run_id']}",
         text="Its charts, its log and its records",
     )
-    return [Fields.from_mapping(settings), Links(items=[link])]
+    return [about, Links(items=[link])]
 
 
 def busy_hours(found: dict[str, Any]) -> Card | None:
@@ -19659,6 +20362,7 @@ Start the agent first, then: python web.py
 """
 
 import copy
+import os
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -19667,9 +20371,8 @@ from nicegui import ui
 import database
 import simulation
 from ag_ui_kit import Alert, Card, ChatBusyError, ChatSession, Header, web
-from cards import VIEWS, actions, cards, form, ideas, labels, message_of
+from cards import AGENT, VIEWS, actions, cards, form, ideas, labels, message_of
 
-AGENT = "http://127.0.0.1:8000"
 _QUIET = "text-slate-500 dark:text-zinc-400"
 
 
@@ -19843,7 +20546,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     database.prepare()
     ui.run(
         host="127.0.0.1",
-        port=8080,
+        port=int(os.environ.get("WEB_PORT", "8080")),
         title="Warehouse Operations",
         favicon=web.favicon(),
         reload=False,
@@ -19851,18 +20554,78 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
+app.yaml
+
+```yaml
+title: Warehouse Operations
+description: Simulated days that show how many people a warehouse needs
+icon: icon.svg
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+data: load.py
+variables:
+  - WAREHOUSE_DB
+  - DESFLOW_URL
+  - DESFLOW_USER
+  - DESFLOW_PASSWORD
+```
+
+icon.svg
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#2563eb"/>
+  <path d="M32 11 54 24v28H10V24z" fill="#fff"/>
+  <path d="M18 29h28v23H18z" fill="#2563eb"/>
+  <path d="M27 32h10v8H27zM21 43h10v9H21zM33 43h10v9H33z" fill="#fff"/>
+</svg>
+```
+
+load.py
+
+```python
+"""Uploads the model of the warehouse, and removes the days that were simulated before.
+
+desflow and PostgreSQL have to run: python load.py
+"""
+
+import asyncio
+
+import database
+import simulation
+
+
+def main() -> None:
+    """
+    Prepare the services for the first question.
+
+    Raises:
+        SystemExit: PostgreSQL or the desflow server does not answer, or the server cannot
+            read the model.
+    """
+    database.forget_days()
+    try:
+        asyncio.run(simulation.upload())
+    except simulation.ServerError as error:
+        raise SystemExit(str(error)) from error
+    print("The warehouse is ready.")
+
+
+if __name__ == "__main__":
+    main()
+```
+
 requirements.txt
 
 ```text
-ag-ui-kit[web,terminal]>=0.5.0
+ag-ui-kit[web,terminal]>=0.6.0
 # With the clients of the cloud models
 pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0
 uvicorn>=0.38.0
-# Starts the runs on the desflow server
+# Uploads the simulation to the desflow server, and starts its runs
 httpx>=0.27
 psycopg[binary]>=3.2
-# Uploads the simulation
-desflow>=1.12.0,<2
 # Starts the desflow server and PostgreSQL
 odctl>=1.16.0,<2
 ```
@@ -19876,14 +20639,14 @@ Start the agent first, then: python terminal.py
 """
 
 from ag_ui_kit import terminal
-from cards import actions, cards, labels, show_answers
+from cards import AGENT, actions, cards, labels, show_answers
 
 # The web page shows the days beside the chat, and the terminal inside it
 show_answers()
 
 if __name__ == "__main__":
     terminal.run(
-        "http://127.0.0.1:8000",
+        AGENT,
         title="Warehouse Operations",
         cards=cards,
         actions=actions,
@@ -19924,7 +20687,7 @@ ______________________________________________________________________
 
 ## Runnable Example
 
-The files are in [`examples/delivery_dispatch`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/examples/delivery_dispatch). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `desflow remote` uploads the model of the vans to that server and runs it there:
+The files are in [`examples/delivery_dispatch`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/examples/delivery_dispatch). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the vans to that server, runs it there, and waits until the routes are in PostgreSQL:
 
 ```bash
 # 1. Install ag-ui-kit in a virtual environment
@@ -19938,12 +20701,10 @@ cd delivery-dispatch
 uv pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
-# 4. Upload the vans to the server, and run their days
-desflow remote sim push dispatch.yaml --name delivery-dispatch
-desflow remote run start delivery-dispatch --wait
+# 4. Load the routes
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -19962,12 +20723,10 @@ cd delivery-dispatch
 pip install -r requirements.txt
 
 # 3. Start the desflow server and PostgreSQL
-odctl init
 odctl up desflow-lite
 
-# 4. Upload the vans to the server, and run their days
-desflow remote sim push dispatch.yaml --name delivery-dispatch
-desflow remote run start delivery-dispatch --wait
+# 4. Load the routes
+python load.py
 
 # 5. Choose the language model, and start the agent
 export LLM_MODEL=ollama:qwen3.5:4b
@@ -20013,13 +20772,13 @@ Send "Which deliveries are late?". The table and the sums come from the database
   5 stuck on van 3, 4 late on van 4, 3 late on van 2.
 ```
 
-`DISPATCH_DB` names another PostgreSQL, such as `postgresql://user:password@127.0.0.1:5432/odctl`. `python database.py` takes back every change of the dispatcher. `odctl down --all` stops the services and removes their containers, with the data in them.
+`DISPATCH_DB` names another PostgreSQL, such as `postgresql://user:password@127.0.0.1:5432/odctl`. `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` name another desflow server and its login, for `load.py`. `odctl down --all` stops the services and removes their containers, with the data in them.
 
 ______________________________________________________________________
 
 ## Walkthrough
 
-Open `http://127.0.0.1:8080`. It is Thursday, 10:52. The traffic is slow, and van 3 has broken down with five open stops.
+Open `http://127.0.0.1:8080`. On the page it is 10:52. The traffic is slow, and van 3 has broken down with five open stops.
 
 These steps repeat the first picture:
 
@@ -20029,7 +20788,7 @@ These steps repeat the first picture:
 
 `python database.py` takes back every change, so the steps can be tried again.
 
-**Drivers:** "What did the driver say about the bakery stop?" brings a voice message with its words and photos, and "How are the drivers doing this week?" compares the five drivers. Both are in the second picture above.
+**Drivers:** "What did the driver say about the bakery stop?" brings a voice message with its words and photos, and "How are the drivers doing?" compares the five drivers. Both are in the second picture above.
 
 **Late deliveries:** "Which deliveries are late?" lists them with their vans. A click on a row of the page's table asks about that delivery:
 
@@ -20045,7 +20804,7 @@ ______________________________________________________________________
 
 ## Simulated Days
 
-A [desflow](https://jaehyeon.me/desflow/) model simulates the deliveries since Monday and the routes of Thursday. Two things go wrong on Thursday: a drive takes longer from 09:15, and van 3 breaks down at 10:12.
+A [desflow](https://jaehyeon.me/desflow/) model simulates the deliveries of three days and the routes of the fourth. Two things go wrong on the fourth day: a drive takes longer from 09:15, and van 3 breaks down at 10:12.
 
 ```yaml
 resources:
@@ -20060,7 +20819,7 @@ services:
   handing_over: {dist: gamma, shape: 9, scale: 100}
 
 scenario:
-  # From 09:15 on Thursday, a drive takes longer
+  # From 09:15 on the fourth day, a drive takes longer
   - {at: 73.25 hours, path: Dispatch.variables.traffic, value: 1.8}
 
 tasks:
@@ -20091,9 +20850,27 @@ tasks:
     payload: null
 ```
 
-The model writes four tables in the schema `dispatch`: `stops`, `deliveries`, `breakdowns` and `past_deliveries`. The newest delivery is the present, so the example shows the same Thursday whenever it runs. All people and streets are invented.
+The model writes four tables in the schema `dispatch`: `stops`, `deliveries`, `breakdowns` and `past_deliveries`. All people and streets are invented.
 
-The dispatcher's changes go into a table of their own. A new run of the simulation leaves it as it is:
+The newest delivery is the present, so the clock of the page stands at 10:52. The model names no date. `load.py` chooses the start, so the page shows today from 10:52, and yesterday before that. `python load.py` moves the routes to a newer day, and takes back every change:
+
+```python
+def start_of(now: datetime) -> datetime:
+    """
+    Choose the start of the simulation, three days before the day on the page.
+
+    Args:
+        now (datetime): The present.
+
+    Returns:
+        datetime: 08:00, three days before the newest day that has reached 10:52.
+    """
+    # The routes stand still at 10:52, and that is never in the future
+    day = now.date() - timedelta(days=now.time() < clock_time(10, 52))
+    return datetime.combine(day - timedelta(days=3), clock_time(8))
+```
+
+The dispatcher's changes go into a table of their own, which `load.py` and `python database.py` empty:
 
 ```python
 _CHANGES = """
@@ -20157,7 +20934,7 @@ agent = Agent(
         "film of the way\n"
         "- another day or time for a customer: move_form\n"
         "- a message that starts with Book: move_delivery\n"
-        "- how the drivers do this week: compare_drivers\n"
+        "- how the drivers do: compare_drivers\n"
         "- whether we fall behind, as a chart: show_delays\n"
         "A place such as the school or the clinic is a customer, and one word finds it, so "
         "never ask which customer is meant. The interface asks for the approval, so never "
@@ -20313,7 +21090,7 @@ def _written(messages: Sequence[ModelMessage]) -> list[str]:
     ]
 ```
 
-The endpoint also serves the photos, the voice message and the film, because a card shows them by their address. `once` ends an answer at a mark that Ollama sometimes leaves in it, because the model then writes the same answer a second time. It also cuts a tool call that the model writes as text, and `call_the_tool` makes the model try again. `MOST_REQUESTS` stops a model that calls tools without an end, and `plainly` keeps the text of an error out of the chat:
+The endpoint also serves the photos, the voice message and the film, which the [cards](#cards) in the terminal take from it. `once` ends an answer at a mark that Ollama sometimes leaves in it, because the model then writes the same answer a second time. It also cuts a tool call that the model writes as text, and `call_the_tool` makes the model try again. `MOST_REQUESTS` stops a model that calls tools without an end, and `plainly` keeps the text of an error out of the chat:
 
 ````python
 MEDIA = Path(__file__).parent / "media"
@@ -20375,14 +21152,15 @@ async def run(request: Request) -> Response:
 app = Starlette(
     routes=[
         Route("/", run, methods=["POST"]),
-        # The photos, the voice messages and the films that the cards show
+        # The photos, the voice messages and the films, for the terminal
         Mount("/media", StaticFiles(directory=MEDIA)),
     ]
 )
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 ````
 
 ______________________________________________________________________
@@ -20509,14 +21287,14 @@ def delivery(stop: Any) -> Card | None:
     if stop["note"]:
         parts.append(Section(title="Note for the driver", text=stop["note"]))
     if stop["message"]:
-        url = f"{AGENT}/media/{stop['message']}"
+        url = f"{_media()}/{stop['message']}"
         parts.append(Audio(url=url, title="Voice message of the driver"))
     if stop["words"]:
         parts.append(Text(text=f"“{stop['words']}”"))
     if stop["delivered"]:
         parts.append(Gallery(images=_photos(stop)))
     if stop["video"]:
-        url = f"{AGENT}/media/{stop['video']}"
+        url = f"{_media()}/{stop['video']}"
         parts.append(Video(url=url, title=f"How to unload at {stop['customer']}"))
     if not stop["delivered"]:
         value = f"{stop['customer']} needs another time."
@@ -20541,16 +21319,34 @@ def _photos(stop: dict[str, Any]) -> list[Picture]:
     file = place.lower().replace(" ", "-")
     return [
         Picture(
-            url=f"{AGENT}/media/{file}.png",
+            url=f"{_media()}/{file}.png",
             alt=f"The parcel at the {place.lower()}",
             caption=place,
         ),
         Picture(
-            url=f"{AGENT}/media/label.png",
+            url=f"{_media()}/label.png",
             alt="The label of the parcel, scanned",
             caption="Label",
         ),
     ]
+```
+
+A card names a file by its address, which has to work where the card is shown. The terminal takes the files from the agent. A browser may reach the page and not the agent, so the page serves the same files itself, and `use_media` gives its address to the cards:
+
+```python
+# A browser may reach this page and not the agent, so the page serves the files too
+app.add_static_files("/media", Path(__file__).parent / "media")
+
+
+def media_of_page() -> str:
+    """Write the address of the files as the browser of this page sees it."""
+    request = ui.context.client.request
+    # A proxy that gives the page a path names it in this header
+    path = request.headers.get("X-Forwarded-Prefix", "")
+    return f"{request.url.scheme}://{request.url.netloc}{path}/media"
+
+
+use_media(media_of_page)
 ```
 
 The map needs a server for its tiles, which the option `media` names. The example uses the one of OpenStreetMap, whose [rules](https://operations.osmfoundation.org/policies/tiles/) forbid heavy use. A page with many visitors names another server:
@@ -20558,7 +21354,7 @@ The map needs a server for its tiles, which the option `media` names. The exampl
 ```python
 media = Media(
     # The agent serves the photos, which a terminal then draws too
-    picture_hosts=["127.0.0.1"],
+    picture_hosts=[urlsplit(AGENT).hostname or ""],
     map_tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     map_credit="© OpenStreetMap contributors",
     map_credit_url="https://www.openstreetmap.org/copyright",
@@ -20946,14 +21742,14 @@ ______________________________________________________________________
 dispatch.yaml
 
 ```yaml
-# Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries since
-# Monday, and the routes of today, a Thursday, until late in the morning. The traffic gets slow, and
-# van 3 breaks down. All people and streets are invented.
+# Four days of a parcel service in Denver, which desflow writes to PostgreSQL: the deliveries of
+# three days, and the routes of the fourth until late in the morning. The traffic gets slow, and
+# van 3 breaks down. All people and streets are invented. load.py runs it, and gives it the
+# day on which it starts.
 simulation:
   sim_id: Dispatch
   factor: 0  # as fast as the computer allows
   random_seed: 7
-  logical_start_time: 2026-11-30T08:00:00
 
 resources:
   # Each van has one driver, who does one stop after the other
@@ -20967,7 +21763,7 @@ services:
   handing_over: {dist: gamma, shape: 9, scale: 100}
 
 scenario:
-  # From 09:15 on Thursday, a drive takes longer
+  # From 09:15 on the fourth day, a drive takes longer
   - {at: 73.25 hours, path: Dispatch.variables.traffic, value: 1.8}
 
 tasks:
@@ -20996,7 +21792,7 @@ tasks:
     priority: 0
     service_time: 8 hours
     payload: null
-  # The deliveries from Monday to Wednesday, between 08:00 and 17:00
+  # The deliveries of the first three days, between 08:00 and 17:00
   on_duty:
     payload: null
     next: {when: [{condition: t < 259200 and t % 86400 < 32400, task: past_delivery}]}
@@ -21014,7 +21810,7 @@ tasks:
     attributes: [van, driver]
 
 arrivals:
-  since_monday:
+  first_three_days:
     # Each driver delivers a parcel every 22 minutes on average
     gap: {gen: sample, dist: exponential, mean: 22 min}
     spawn: on_duty
@@ -21026,13 +21822,13 @@ arrivals:
       van-4: {van: 4, driver: Chloe Bennett, late: -10, first_try: 91, photo: 99, five_stars: 80}
       van-5: {van: 5, driver: Sam Okafor, late: 5, first_try: 76, photo: 82, five_stars: 55}
   breakdown:
-    first_at: 74.2 hours  # Thursday at 10:12
+    first_at: 74.2 hours  # the fourth day at 10:12
     gap: 0
     max_events: 1
     spawn: report_breakdown
     attributes: {van: 3, reason: The engine warning light is on and the van does not start.}
   stops:
-    first_at: 72 hours  # Thursday at 08:00
+    first_at: 72 hours  # the fourth day at 08:00
     gap: 0
     max_events: 1
     spawn: plan
@@ -21219,6 +22015,116 @@ egress:
           primary_key: number
 ```
 
+load.py
+
+```python
+"""Loads the routes of the vans, for today from 10:52 and for yesterday before that.
+
+It takes back every change of the dispatcher, so a second start gives the first routes again.
+desflow and PostgreSQL have to run: python load.py
+"""
+
+import os
+import time
+from datetime import datetime, timedelta
+from datetime import time as clock_time
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+import database
+
+# The desflow server that `odctl up desflow-lite` starts
+URL = os.environ.get("DESFLOW_URL", "http://127.0.0.1:8090").rstrip("/")
+LOGIN = (
+    os.environ.get("DESFLOW_USER", "user"),
+    os.environ.get("DESFLOW_PASSWORD", "password"),
+)
+MODEL = Path(__file__).with_name("dispatch.yaml")
+NAME = "delivery-dispatch"
+"""The name of the simulation on the server."""
+LONGEST = 60
+"""The seconds after which the server has failed. The run takes about two."""
+
+_ACTIVE = {"queued", "starting", "running", "stopping"}
+
+
+def start_of(now: datetime) -> datetime:
+    """
+    Choose the start of the simulation, three days before the day on the page.
+
+    Args:
+        now (datetime): The present.
+
+    Returns:
+        datetime: 08:00, three days before the newest day that has reached 10:52.
+    """
+    # The routes stand still at 10:52, and that is never in the future
+    day = now.date() - timedelta(days=now.time() < clock_time(10, 52))
+    return datetime.combine(day - timedelta(days=3), clock_time(8))
+
+
+def _ask(api: httpx.Client, method: str, path: str, **body: Any) -> Any:
+    answer = api.request(method, path, **body)
+    if answer.is_error:
+        raise SystemExit(f"The desflow server refuses {method} {path}: {answer.text}")
+    return answer.json()
+
+
+def _wait(api: httpx.Client, path: str, field: str, going_on: set[str]) -> Any:
+    """Ask again until the field has another value than those of work that goes on."""
+    end = time.monotonic() + LONGEST
+    while (found := _ask(api, "GET", path))[field] in going_on:
+        if time.monotonic() > end:
+            raise SystemExit(
+                f"The desflow server did not end within {LONGEST} seconds."
+            )
+        time.sleep(0.2)
+    return found
+
+
+def load(now: datetime) -> None:
+    """
+    Upload the model to the desflow server, run it, and wait until the routes are written.
+
+    Args:
+        now (datetime): The present.
+
+    Raises:
+        SystemExit: PostgreSQL or the server does not answer, or the run failed.
+    """
+    database.forget_changes()
+    with httpx.Client(base_url=f"{URL}/api/v1", auth=LOGIN, timeout=30) as api:
+        files = [("files", (MODEL.name, MODEL.read_bytes()))]
+        _ask(api, "PUT", f"/sims/{NAME}", files=files)
+        sim = _wait(api, f"/sims/{NAME}", "parse_status", {"pending"})
+        if sim["parse_status"] != "ok":
+            raise SystemExit(f"The server cannot read {MODEL.name}: {sim}")
+        order = {"simulation": NAME, "logical_start_time": start_of(now).isoformat()}
+        run = _ask(api, "POST", "/runs", json=order)
+        path = f"/runs/{run['run_id']}"
+        try:
+            run = _wait(api, path, "status", _ACTIVE)
+        except SystemExit:
+            # It would write its rows between those of the next run
+            api.post(f"{path}/stop")
+            raise
+        if run["status"] != "finished":
+            raise SystemExit(f"The run {run['status']}: {run['error']}")
+
+
+if __name__ == "__main__":
+    try:
+        load(datetime.now())
+    except httpx.HTTPError as error:
+        raise SystemExit(
+            f"The desflow server does not answer at {URL}. "
+            f"Start it: odctl up desflow-lite\n{error}"
+        ) from error
+    print("The routes are loaded.")
+```
+
 database.py
 
 ```python
@@ -21303,7 +22209,13 @@ def _lock(db: Any) -> None:
 
 
 def forget_changes() -> None:
-    """Take back every change of the dispatcher."""
+    """
+    Take back every change of the dispatcher.
+
+    Raises:
+        SystemExit: PostgreSQL does not answer.
+    """
+    prepare()
     with _opened() as db:
         db.execute("DELETE FROM dispatch.changes")
 
@@ -21353,7 +22265,7 @@ def _rows(db: Any, query: str) -> list[dict[str, Any]]:
         if "dispatch.changes" in str(error):
             text = "The table of the changes is missing. Start the agent again."
             raise NoRoutes(text) from error
-        raise NoRoutes("There are no routes. Run the simulation first.") from error
+        raise NoRoutes("There are no routes. Load them: python load.py") from error
     return rows
 
 
@@ -21678,9 +22590,9 @@ def _move_problem(
     return ""
 
 
-def drivers_of_the_week() -> list[dict[str, Any]]:
+def drivers_of_three_days() -> list[dict[str, Any]]:
     """
-    Compare the drivers since Monday, without today.
+    Compare the drivers in the three days before today.
 
     Returns:
         list[dict[str, Any]]: One record for each driver, with shares in percent.
@@ -21735,7 +22647,6 @@ def delays_of_the_day() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    prepare()
     forget_changes()
     print("Every change is taken back.")
 ```
@@ -21900,6 +22811,7 @@ agent.py
 Run it with: python agent.py
 """
 
+import os
 import re
 from collections import Counter
 from collections.abc import AsyncIterator, Sequence
@@ -22001,7 +22913,7 @@ agent = Agent(
         "film of the way\n"
         "- another day or time for a customer: move_form\n"
         "- a message that starts with Book: move_delivery\n"
-        "- how the drivers do this week: compare_drivers\n"
+        "- how the drivers do: compare_drivers\n"
         "- whether we fall behind, as a chart: show_delays\n"
         "A place such as the school or the clinic is a customer, and one word finds it, so "
         "never ask which customer is meant. The interface asks for the approval, so never "
@@ -22187,8 +23099,8 @@ def move_delivery(
 
 @agent.tool_plain
 def compare_drivers() -> dict[str, Any]:
-    """Compare the drivers since Monday. Stars go up to 5, and the shares are in percent."""
-    rows = _or_retry(database.drivers_of_the_week)
+    """Compare the drivers in the last three days. Stars go up to 5, shares are in percent."""
+    rows = _or_retry(database.drivers_of_three_days)
     best, worst = (pick(rows, key=lambda row: row["on_time"]) for pick in (max, min))
     say = (
         f"{best['driver']} is on time most often, with {best['on_time']}%. "
@@ -22267,14 +23179,15 @@ async def run(request: Request) -> Response:
 app = Starlette(
     routes=[
         Route("/", run, methods=["POST"]),
-        # The photos, the voice messages and the films that the cards show
+        # The photos, the voice messages and the films, for the terminal
         Mount("/media", StaticFiles(directory=MEDIA)),
     ]
 )
 
 if __name__ == "__main__":
     database.prepare()
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.environ.get("AGENT_PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 ````
 
 model.py
@@ -22306,6 +23219,8 @@ cards.py
 ```python
 """The cards of Delivery Dispatch, which the web page and the terminal both use."""
 
+import os
+from collections.abc import Callable
 from typing import Any
 
 import psycopg
@@ -22344,8 +23259,26 @@ from ag_ui_kit import (
 )
 from routes import name_of_day
 
-AGENT = "http://127.0.0.1:8000"
+AGENT = os.environ.get("AGENT_URL", "http://127.0.0.1:8000").rstrip("/")
 cards = ComponentRegistry()
+
+
+def _media_of_agent() -> str:
+    return f"{AGENT}/media"
+
+
+_media: Callable[[], str] = _media_of_agent
+
+
+def use_media(address: Callable[[], str]) -> None:
+    """
+    Take the photos, the sounds and the films from another address than that of the agent.
+
+    Args:
+        address (Callable[[], str]): Returns the address for the chat that draws a card.
+    """
+    global _media
+    _media = address
 
 
 @cards.tool("late_deliveries")
@@ -22494,14 +23427,14 @@ def delivery(stop: Any) -> Card | None:
     if stop["note"]:
         parts.append(Section(title="Note for the driver", text=stop["note"]))
     if stop["message"]:
-        url = f"{AGENT}/media/{stop['message']}"
+        url = f"{_media()}/{stop['message']}"
         parts.append(Audio(url=url, title="Voice message of the driver"))
     if stop["words"]:
         parts.append(Text(text=f"“{stop['words']}”"))
     if stop["delivered"]:
         parts.append(Gallery(images=_photos(stop)))
     if stop["video"]:
-        url = f"{AGENT}/media/{stop['video']}"
+        url = f"{_media()}/{stop['video']}"
         parts.append(Video(url=url, title=f"How to unload at {stop['customer']}"))
     if not stop["delivered"]:
         value = f"{stop['customer']} needs another time."
@@ -22526,12 +23459,12 @@ def _photos(stop: dict[str, Any]) -> list[Picture]:
     file = place.lower().replace(" ", "-")
     return [
         Picture(
-            url=f"{AGENT}/media/{file}.png",
+            url=f"{_media()}/{file}.png",
             alt=f"The parcel at the {place.lower()}",
             caption=place,
         ),
         Picture(
-            url=f"{AGENT}/media/label.png",
+            url=f"{_media()}/label.png",
             alt="The label of the parcel, scanned",
             caption="Label",
         ),
@@ -22797,7 +23730,7 @@ def drivers(result: Any) -> Card | None:
     }
     return Card(
         widgets=[
-            Header(text="Drivers this week", subtitle="Since Monday, without today"),
+            Header(text="Drivers", subtitle="The three days before today"),
             RadarChart.from_records(
                 records,
                 labels="axis",
@@ -22846,66 +23779,6 @@ def delays(day: Any) -> Card | None:
     )
 ```
 
-chat.py
-
-```python
-"""What the web page and the terminal of Delivery Dispatch have in common."""
-
-from typing import Any
-
-from ag_ui_kit import ChatSession, Labels, Media
-from cards import actions, cards
-
-media = Media(
-    # The agent serves the photos, which a terminal then draws too
-    picture_hosts=["127.0.0.1"],
-    map_tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    map_credit="© OpenStreetMap contributors",
-    map_credit_url="https://www.openstreetmap.org/copyright",
-)
-
-
-def suggest(session: ChatSession) -> list[str]:
-    """
-    Offer the most frequent questions until the dispatcher has written.
-
-    Args:
-        session (ChatSession): The chat.
-
-    Returns:
-        list[str]: The messages to offer.
-    """
-    if session.messages:
-        return []
-    return ["Which deliveries are late?", "Where is van 3?", "Are we falling behind?"]
-
-
-options: dict[str, Any] = {
-    "title": "Assistant",
-    "cards": cards,
-    "actions": actions,
-    "media": media,
-    "suggestions": suggest,
-    "labels": Labels(
-        welcome="What do you need?",
-        approve="Yes, please",
-        deny="No, leave it",
-        approved="You confirmed this",
-        tools={
-            "late_deliveries": "Look for late deliveries",
-            "show_van": "Look up the van",
-            "show_delivery": "Look up the delivery",
-            "find_vans": "Compare the routes",
-            "move_stops": "Move the stops",
-            "move_form": "Open the form",
-            "move_delivery": "Book the new time",
-            "compare_drivers": "Add up the week",
-            "show_delays": "Add up the delays",
-        },
-    ),
-}
-```
-
 web.py
 
 ```python
@@ -22914,16 +23787,18 @@ web.py
 Start the agent first, then: python web.py
 """
 
+import os
 from collections.abc import Callable
 from html import escape
+from pathlib import Path
 from typing import Any
 
 import psycopg
-from nicegui import run, ui
+from nicegui import app, run, ui
 
 import database
 from ag_ui_kit import ChatBusyError, web
-from cards import AGENT
+from cards import AGENT, use_media
 from chat import media, options
 from routes import name_of_day
 
@@ -22959,6 +23834,21 @@ def colour_of(van: int) -> str:
         str: The colour.
     """
     return _VANS[(van - 1) % len(_VANS)]
+
+
+# A browser may reach this page and not the agent, so the page serves the files too
+app.add_static_files("/media", Path(__file__).parent / "media")
+
+
+def media_of_page() -> str:
+    """Write the address of the files as the browser of this page sees it."""
+    request = ui.context.client.request
+    # A proxy that gives the page a path names it in this header
+    path = request.headers.get("X-Forwarded-Prefix", "")
+    return f"{request.url.scheme}://{request.url.netloc}{path}/media"
+
+
+use_media(media_of_page)
 
 
 @ui.page("/")
@@ -23342,7 +24232,7 @@ if __name__ in {"__main__", "__mp_main__"}:
     database.prepare()
     ui.run(
         host="127.0.0.1",
-        port=8080,
+        port=int(os.environ.get("WEB_PORT", "8080")),
         title=NAME,
         favicon=web.favicon(),
         reload=False,
@@ -23350,16 +24240,107 @@ if __name__ in {"__main__", "__mp_main__"}:
     )
 ```
 
+chat.py
+
+```python
+"""What the web page and the terminal of Delivery Dispatch have in common."""
+
+from typing import Any
+from urllib.parse import urlsplit
+
+from ag_ui_kit import ChatSession, Labels, Media
+from cards import AGENT, actions, cards
+
+media = Media(
+    # The agent serves the photos, which a terminal then draws too
+    picture_hosts=[urlsplit(AGENT).hostname or ""],
+    map_tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    map_credit="© OpenStreetMap contributors",
+    map_credit_url="https://www.openstreetmap.org/copyright",
+)
+
+
+def suggest(session: ChatSession) -> list[str]:
+    """
+    Offer the most frequent questions until the dispatcher has written.
+
+    Args:
+        session (ChatSession): The chat.
+
+    Returns:
+        list[str]: The messages to offer.
+    """
+    if session.messages:
+        return []
+    return ["Which deliveries are late?", "Where is van 3?", "Are we falling behind?"]
+
+
+options: dict[str, Any] = {
+    "title": "Assistant",
+    "cards": cards,
+    "actions": actions,
+    "media": media,
+    "suggestions": suggest,
+    "labels": Labels(
+        welcome="What do you need?",
+        approve="Yes, please",
+        deny="No, leave it",
+        approved="You confirmed this",
+        tools={
+            "late_deliveries": "Look for late deliveries",
+            "show_van": "Look up the van",
+            "show_delivery": "Look up the delivery",
+            "find_vans": "Compare the routes",
+            "move_stops": "Move the stops",
+            "move_form": "Open the form",
+            "move_delivery": "Book the new time",
+            "compare_drivers": "Add up three days",
+            "show_delays": "Add up the delays",
+        },
+    ),
+}
+```
+
+app.yaml
+
+```yaml
+title: Delivery Dispatch
+description: The routes of five parcel vans on a map, with an assistant
+icon: icon.svg
+model: ollama:qwen3.5:4b
+agent: agent.py
+web: web.py
+data: load.py
+variables:
+  - DISPATCH_DB
+  - DESFLOW_URL
+  - DESFLOW_USER
+  - DESFLOW_PASSWORD
+```
+
+icon.svg
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#2563eb"/>
+  <path d="M11 18h26a2 2 0 0 1 2 2v25H9V20a2 2 0 0 1 2-2z" fill="#fff"/>
+  <path d="M41 26h7a2 2 0 0 1 1.7.9L55 35v10H41z" fill="#fff"/>
+  <path d="M44.5 29.5h3L51 35h-6.5z" fill="#2563eb"/>
+  <circle cx="20" cy="45" r="6" fill="#fff" stroke="#2563eb" stroke-width="3"/>
+  <circle cx="46" cy="45" r="6" fill="#fff" stroke="#2563eb" stroke-width="3"/>
+</svg>
+```
+
 requirements.txt
 
 ```text
-ag-ui-kit[web,terminal]>=0.5.0
+ag-ui-kit[web,terminal]>=0.6.0
 # With the clients of the cloud models
 pydantic-ai-slim[ag-ui,openai,anthropic,google]>=2.84.0
 uvicorn>=0.38.0
 psycopg[binary]>=3.2
-# Uploads and runs the simulation that fills the database
-desflow>=1.12.0,<2
+# Loads the routes through the desflow server
+httpx>=0.27
 # Starts the desflow server and PostgreSQL
 odctl>=1.16.0,<2
 ```
@@ -23527,7 +24508,7 @@ ______________________________________________________________________
 
 ## Files
 
-The folder is [`skills/ag-ui-kit`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.5.0/skills/ag-ui-kit) in the repository:
+The folder is [`skills/ag-ui-kit`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/v0.6.0/skills/ag-ui-kit) in the repository:
 
 | File                        | What it holds                                                                                             |
 | --------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -23663,20 +24644,23 @@ ______________________________________________________________________
 
 Each command has a page with an example and all of its options:
 
-| Command                                                                            | What it does                                                                                                                                                                                                  | Extra      |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **Chat**                                                                           |                                                                                                                                                                                                               |            |
-| [`ag-ui-kit run`](https://jaehyeon.me/ag-ui-kit/latest/cli/run/index.md)           | opens a chat in the terminal                                                                                                                                                                                  | `terminal` |
-| [`ag-ui-kit serve`](https://jaehyeon.me/ag-ui-kit/latest/cli/serve/index.md)       | serves a chat as a web page                                                                                                                                                                                   | `web`      |
-| [`ag-ui-kit ask`](https://jaehyeon.me/ag-ui-kit/latest/cli/ask/index.md)           | sends one question and prints the answer                                                                                                                                                                      | none       |
-| [`ag-ui-kit export`](https://jaehyeon.me/ag-ui-kit/latest/cli/export/index.md)     | writes the conversations of a store as files                                                                                                                                                                  | none       |
-| **Build and Check**                                                                |                                                                                                                                                                                                               |            |
-| [`ag-ui-kit widgets`](https://jaehyeon.me/ag-ui-kit/latest/cli/widgets/index.md)   | lists the widgets, or shows one with its fields                                                                                                                                                               | none       |
-| [`ag-ui-kit validate`](https://jaehyeon.me/ag-ui-kit/latest/cli/validate/index.md) | checks a card in a JSON file                                                                                                                                                                                  | none       |
-| [`ag-ui-kit check`](https://jaehyeon.me/ag-ui-kit/latest/cli/check/index.md)       | checks a saved answer of an agent against the rules of AG-UI                                                                                                                                                  | none       |
-| [`ag-ui-kit examples`](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/index.md) | [`list`](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/#ag-ui-kit-examples-list) shows the examples, and [`get`](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/#ag-ui-kit-examples-get) downloads one | none       |
-| **Assistants**                                                                     |                                                                                                                                                                                                               |            |
-| [`ag-ui-kit mcp`](https://jaehyeon.me/ag-ui-kit/latest/cli/mcp/index.md)           | serves four of these commands as tools to an AI assistant                                                                                                                                                     | `mcp`      |
+| Command                                                                            | What it does                                                                                                                                                                                                                                                                                                                                                                                                   | Extra                                                |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| **Chat**                                                                           |                                                                                                                                                                                                                                                                                                                                                                                                                |                                                      |
+| [`ag-ui-kit run`](https://jaehyeon.me/ag-ui-kit/latest/cli/run/index.md)           | opens a chat in the terminal                                                                                                                                                                                                                                                                                                                                                                                   | `terminal`                                           |
+| [`ag-ui-kit serve`](https://jaehyeon.me/ag-ui-kit/latest/cli/serve/index.md)       | serves a chat as a web page                                                                                                                                                                                                                                                                                                                                                                                    | `web`                                                |
+| [`ag-ui-kit ask`](https://jaehyeon.me/ag-ui-kit/latest/cli/ask/index.md)           | sends one question and prints the answer                                                                                                                                                                                                                                                                                                                                                                       | none                                                 |
+| [`ag-ui-kit export`](https://jaehyeon.me/ag-ui-kit/latest/cli/export/index.md)     | writes the conversations of a store as files                                                                                                                                                                                                                                                                                                                                                                   | none                                                 |
+| **Gallery**                                                                        |                                                                                                                                                                                                                                                                                                                                                                                                                |                                                      |
+| [`ag-ui-kit gallery`](https://jaehyeon.me/ag-ui-kit/latest/cli/gallery/index.md)   | serves a page that lists apps, and runs the ones that users open                                                                                                                                                                                                                                                                                                                                               | `gallery`                                            |
+| [`ag-ui-kit apps`](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/index.md)         | [`check`](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/#ag-ui-kit-apps-check) finds mistakes in an app, [`list`](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/#ag-ui-kit-apps-list) shows the apps of a gallery, [`upload`](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/#ag-ui-kit-apps-upload) adds one, and [`delete`](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/#ag-ui-kit-apps-delete) removes one | `gallery` for `check` and for the upload of a folder |
+| **Build and Check**                                                                |                                                                                                                                                                                                                                                                                                                                                                                                                |                                                      |
+| [`ag-ui-kit widgets`](https://jaehyeon.me/ag-ui-kit/latest/cli/widgets/index.md)   | lists the widgets, or shows one with its fields                                                                                                                                                                                                                                                                                                                                                                | none                                                 |
+| [`ag-ui-kit validate`](https://jaehyeon.me/ag-ui-kit/latest/cli/validate/index.md) | checks a card in a JSON file                                                                                                                                                                                                                                                                                                                                                                                   | none                                                 |
+| [`ag-ui-kit check`](https://jaehyeon.me/ag-ui-kit/latest/cli/check/index.md)       | checks a saved answer of an agent against the rules of AG-UI                                                                                                                                                                                                                                                                                                                                                   | none                                                 |
+| [`ag-ui-kit examples`](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/index.md) | [`list`](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/#ag-ui-kit-examples-list) shows the examples, and [`get`](https://jaehyeon.me/ag-ui-kit/latest/cli/examples/#ag-ui-kit-examples-get) downloads one                                                                                                                                                                                                  | none                                                 |
+| **Assistants**                                                                     |                                                                                                                                                                                                                                                                                                                                                                                                                |                                                      |
+| [`ag-ui-kit mcp`](https://jaehyeon.me/ag-ui-kit/latest/cli/mcp/index.md)           | serves four of these commands as tools to an AI assistant                                                                                                                                                                                                                                                                                                                                                      | `mcp`                                                |
 
 ______________________________________________________________________
 
@@ -23699,6 +24683,12 @@ Usage: ag-ui-kit [OPTIONS] COMMAND [ARGS]...
 │ serve     Serve a chat with the AG-UI agent at URL as a web page.        │
 │ ask       Ask the AG-UI agent at URL one question and print its answer.  │
 │ export    Write the conversations in FILE as one file each.              │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Gallery ────────────────────────────────────────────────────────────────╮
+│ gallery   Serve a page that lists apps, and runs the ones that users     │
+│           open.                                                          │
+│ apps      Check an app, and list, upload or delete the apps of a         │
+│           gallery.                                                       │
 ╰──────────────────────────────────────────────────────────────────────────╯
 ╭─ Build and Check ────────────────────────────────────────────────────────╮
 │ widgets   List the widgets of a card, or show NAME with its fields and   │
@@ -24102,6 +25092,288 @@ Usage: ag-ui-kit export [OPTIONS] {file}
    # Write those of one user as JSON into another folder
 
    $ ag-ui-kit export chats.db --user ann --format json --output saved
+```
+
+# ag-ui-kit gallery
+
+`ag-ui-kit gallery` serves a page that lists apps, and runs the ones that users open. It needs the extra `gallery`:
+
+```bash
+ag-ui-kit gallery --title "Apps of the Shop"
+```
+
+The page is at `http://127.0.0.1:8080`, and Ctrl+C ends the gallery with every app that it started. [Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md) describes the format of an app, the models and the uploads. [Settings](https://jaehyeon.me/ag-ui-kit/latest/server/settings/index.md) lists the variables that take the place of the options.
+
+______________________________________________________________________
+
+## Help
+
+```text
+Usage: ag-ui-kit gallery [OPTIONS]
+
+ Serve a page that lists apps, and runs the ones that users open.
+
+ An app is a folder with an agent, a chat, a requirements.txt and an
+ app.yaml. Users upload it as a zip file, and it runs on this computer
+ with packages of its own. Give a login only to people who may run
+ programs here. Needs the gallery extra.
+
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --data                  <path>                   Folder for the uploaded │
+│                                                  apps, their packages    │
+│                                                  and their state.        │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_DATA] │
+│                                                  [default: gallery]      │
+│ --examples              <path>                   Folder with an app in   │
+│                                                  each folder, whose      │
+│                                                  packages this Python    │
+│                                                  has. Users cannot       │
+│                                                  delete them.            │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_EXAM… │
+│ --agent                 <str>                    Address of an agent     │
+│                                                  that already runs. It   │
+│                                                  is in the list with the │
+│                                                  chat of ag-ui-kit       │
+│                                                  serve, whose variables  │
+│                                                  set its look and its    │
+│                                                  headers.                │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_AGENT]        │
+│ --idle                  <float range> [x>=0.1]   Minutes without a page  │
+│                                                  and without a run after │
+│                                                  which an app stops.     │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_IDLE] │
+│                                                  [default: 15]           │
+│ --title                 <str>                    Title of the page with  │
+│                                                  the list.               │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_GALLERY_TITL… │
+│                                                  [default: Gallery]      │
+│ --host                  <str>                    Address to listen on.   │
+│                                                  0.0.0.0 lets other      │
+│                                                  computers in.           │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_HOST]         │
+│                                                  [default: 127.0.0.1]    │
+│ --port                  <int range>              Port to listen on.      │
+│                         [1<=x<=65535]            [env var:               │
+│                                                  AG_UI_KIT_PORT]         │
+│                                                  [default: 8080]         │
+│ --user                  <str>                    Name for the login      │
+│                                                  whose password          │
+│                                                  AG_UI_KIT_PASSWORD      │
+│                                                  holds. Without it,      │
+│                                                  user.                   │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USER]         │
+│ --users                 <path>                   File with a line        │
+│                                                  name:password for each  │
+│                                                  user, in place of one   │
+│                                                  login.                  │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USERS]        │
+│ --user-header           <str>                    Header in which a login │
+│                                                  proxy names the user,   │
+│                                                  such as                 │
+│                                                  X-Forwarded-User. Only  │
+│                                                  the addresses in the    │
+│                                                  variable                │
+│                                                  FORWARDED_ALLOW_IPS     │
+│                                                  then reach the gallery. │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_USER_HEADER]  │
+│ --allow-no-login        <bool>                   Listen for other        │
+│                                                  computers without a     │
+│                                                  login. Everybody who    │
+│                                                  reaches the port can    │
+│                                                  then run programs on    │
+│                                                  this computer.          │
+│                                                  [env var:               │
+│                                                  AG_UI_KIT_ALLOW_NO_LOG… │
+│ --help                  <bool>                   Show this message and   │
+│                                                  exit.                   │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # List the apps of this computer, at http://127.0.0.1:8080
+
+   $ ag-ui-kit gallery
+
+
+   # Let others in, once AG_UI_KIT_PASSWORD holds a password
+
+   $ ag-ui-kit gallery --host 0.0.0.0
+```
+
+# ag-ui-kit apps
+
+`ag-ui-kit apps` checks the folder of an app, and lists, uploads and deletes the apps of a running [gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md):
+
+```bash
+ag-ui-kit apps check invoices
+ag-ui-kit apps upload invoices
+ag-ui-kit apps list
+ag-ui-kit apps delete invoices
+```
+
+The gallery is at `http://127.0.0.1:8080` until `--url` or `AG_UI_KIT_GALLERY_URL` names another address. The login comes from `AG_UI_KIT_USER`, which is `user` by default, and `AG_UI_KIT_PASSWORD`. Only `check` and the upload of a folder need the extra `gallery`.
+
+A command exits with 1 when the packages of an upload cannot be installed, and with 2 when the app is wrong or the gallery refuses.
+
+______________________________________________________________________
+
+## ag-ui-kit apps check
+
+```text
+Usage: ag-ui-kit apps check [OPTIONS] {folder}
+
+ Check the app.yaml of a FOLDER and the files that it names.
+
+ Nothing is installed or started. Needs the gallery extra.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────╮
+│ *    folder      <path>  The folder with the app.yaml. [required]        │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # Look for mistakes in the app.yaml of the folder my-app
+
+   $ ag-ui-kit apps check my-app
+```
+
+______________________________________________________________________
+
+## ag-ui-kit apps list
+
+```text
+Usage: ag-ui-kit apps list [OPTIONS]
+
+ List the apps of a gallery, the examples first and then the newest upload.
+
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --url         <str>   Address of the gallery. A login comes from the     │
+│                       variables AG_UI_KIT_USER and AG_UI_KIT_PASSWORD.   │
+│                       [env var: AG_UI_KIT_GALLERY_URL]                   │
+│                       [default: http://127.0.0.1:8080]                   │
+│ --json        <bool>  Print the result as a JSON document.               │
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # List the apps of a gallery on another computer
+
+   $ ag-ui-kit apps list --url https://gallery.example.com
+```
+
+______________________________________________________________________
+
+## ag-ui-kit apps upload
+
+```text
+Usage: ag-ui-kit apps upload [OPTIONS] {app}
+
+ Upload an APP to a gallery, which installs its packages.
+
+ A folder is checked first, which needs the gallery extra. Files such
+ as .env, .git and .venv are left out. A second upload of an app gets
+ a name of its own, and the first one stays.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────╮
+│ *    app      <path>  The folder of the app, or a zip file of it.        │
+│                       [required]                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --url                  <str>   Address of the gallery. A login comes     │
+│                                from the variables AG_UI_KIT_USER and     │
+│                                AG_UI_KIT_PASSWORD.                       │
+│                                [env var: AG_UI_KIT_GALLERY_URL]          │
+│                                [default: http://127.0.0.1:8080]          │
+│ --wait    --no-wait    <bool>  Wait until the packages are installed.    │
+│                                [default: wait]                           │
+│ --help                 <bool>  Show this message and exit.               │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # Upload a folder, and wait until its packages are installed
+
+   $ ag-ui-kit apps upload my-app
+
+
+   # Upload a zip file, and do not wait
+
+   $ ag-ui-kit apps upload my-app.zip --no-wait
+```
+
+______________________________________________________________________
+
+## ag-ui-kit apps delete
+
+```text
+Usage: ag-ui-kit apps delete [OPTIONS] {name}
+
+ Delete the app NAME with its code, packages and conversations.
+
+ Tables that the app made in a database stay.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────╮
+│ *    name      <str>  The app, as `ag-ui-kit apps list` names it.        │
+│                       [required]                                         │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --url         <str>   Address of the gallery. A login comes from the     │
+│                       variables AG_UI_KIT_USER and AG_UI_KIT_PASSWORD.   │
+│                       [env var: AG_UI_KIT_GALLERY_URL]                   │
+│                       [default: http://127.0.0.1:8080]                   │
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # Delete the second upload of an app, by the name that the list shows
+
+   $ ag-ui-kit apps delete my-app-2
+```
+
+______________________________________________________________________
+
+## Help
+
+```text
+Usage: ag-ui-kit apps [OPTIONS] COMMAND [ARGS]...
+
+ Check an app, and list, upload or delete the apps of a gallery.
+
+╭─ Options ────────────────────────────────────────────────────────────────╮
+│ --help        <bool>  Show this message and exit.                        │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────╮
+│ check   Check the app.yaml of a FOLDER and the files that it names.      │
+│ list    List the apps of a gallery, the examples first and then the      │
+│         newest upload.                                                   │
+│ upload  Upload an APP to a gallery, which installs its packages.         │
+│ delete  Delete the app NAME with its code, packages and conversations.   │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ Examples:
+
+   # List the apps of the gallery on this computer
+
+   $ ag-ui-kit apps list
+
+
+   # Upload the app in the folder my-app
+
+   $ ag-ui-kit apps upload my-app
 ```
 
 # ag-ui-kit widgets
@@ -33129,6 +34401,15 @@ ______________________________________________________________________
 # Changelog
 
 Each release has one section, with the newest first.
+
+## Version 0.6.0
+
+- **Gallery:** `ag-ui-kit gallery` serves a page that lists applications, and opens each of them with one click. It installs their packages, starts and stops their programs, and has one login for all. See [Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md).
+- **Upload an application:** a folder with an `app.yaml` becomes an application of the gallery, by a zip file on the page or with `ag-ui-kit apps upload`. Each one has its own packages and its own model. See [App Format](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/#app-format).
+- **Agent that already runs:** `AG_UI_KIT_AGENT` puts one into the gallery without an upload, with the chat of `ag-ui-kit serve`. See [Agent That Already Runs](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/#agent-that-already-runs).
+- **Examples in the Docker image:** the image holds the three examples, and `ag-ui-kit gallery` in it lists them. See [Data of the Examples](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/#data-of-the-examples).
+- **Recent dates in the examples:** `python load.py` loads the data of an example in place of the commands of desflow, with dates that end today or yesterday. See [Run an Example](https://jaehyeon.me/ag-ui-kit/latest/examples/#run-an-example).
+- **Fixed on the web:** the logo and the pictures of the speakers load behind a proxy that gives the chat a path.
 
 ## Version 0.5.0
 

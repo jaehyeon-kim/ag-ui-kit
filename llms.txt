@@ -105,6 +105,7 @@
 
 - [Server](https://jaehyeon.me/ag-ui-kit/latest/server/index.md)
 - [Docker](https://jaehyeon.me/ag-ui-kit/latest/server/docker/index.md)
+- [Gallery](https://jaehyeon.me/ag-ui-kit/latest/server/gallery/index.md)
 - [Use with odctl](https://jaehyeon.me/ag-ui-kit/latest/server/use-with-odctl/index.md)
 - [Login and HTTPS](https://jaehyeon.me/ag-ui-kit/latest/server/login-and-https/index.md)
 - [Backup and Upgrade](https://jaehyeon.me/ag-ui-kit/latest/server/backup-and-upgrade/index.md)
@@ -131,6 +132,8 @@
 - [ag-ui-kit serve](https://jaehyeon.me/ag-ui-kit/latest/cli/serve/index.md)
 - [ag-ui-kit ask](https://jaehyeon.me/ag-ui-kit/latest/cli/ask/index.md)
 - [ag-ui-kit export](https://jaehyeon.me/ag-ui-kit/latest/cli/export/index.md)
+- [ag-ui-kit gallery](https://jaehyeon.me/ag-ui-kit/latest/cli/gallery/index.md)
+- [ag-ui-kit apps](https://jaehyeon.me/ag-ui-kit/latest/cli/apps/index.md)
 - [ag-ui-kit widgets](https://jaehyeon.me/ag-ui-kit/latest/cli/widgets/index.md)
 - [ag-ui-kit validate](https://jaehyeon.me/ag-ui-kit/latest/cli/validate/index.md)
 - [ag-ui-kit check](https://jaehyeon.me/ag-ui-kit/latest/cli/check/index.md)
