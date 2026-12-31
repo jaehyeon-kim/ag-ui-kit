@@ -5,7 +5,7 @@ import os
 import tempfile
 import time
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from urllib.parse import quote
 
 import httpx
@@ -14,6 +14,9 @@ import typer
 from ag_ui_kit.cli._common import JsonOption, check_address, refuse, show
 from ag_ui_kit.cli._login import PASSWORD
 from ag_ui_kit.client.errors import AgUiKitError, MissingExtraError
+
+if TYPE_CHECKING:
+    from ag_ui_kit.gallery.spec import AppSpec
 
 _ADDRESS = "http://127.0.0.1:8080"
 _LOOK_SECONDS = 1.0
@@ -81,7 +84,8 @@ def _check(
 
     Nothing is installed or started. Needs the gallery extra.
     """
-    show(_check_folder(folder))
+    spec = _check_folder(folder)
+    show(f"{spec.title}: {folder} is an app for the gallery")
 
 
 @_app.command("list", epilog=_LIST_EPILOG)
@@ -109,19 +113,33 @@ def _upload(
     app: Annotated[
         Path, typer.Argument(help="The folder of the app, or a zip file of it.")
     ],
-    url: UrlOption = _ADDRESS,
+    url: Annotated[
+        str | None,
+        typer.Option(
+            help="Address of the gallery. Without it, that in the field gallery of the "
+            "app.yaml, and then http://127.0.0.1:8080. The login comes from the "
+            "variables AG_UI_KIT_USER and AG_UI_KIT_PASSWORD, or from the same field.",
+            envvar="AG_UI_KIT_GALLERY_URL",
+        ),
+    ] = None,
     wait: Annotated[
         bool, typer.Option(help="Wait until the packages are installed.")
     ] = True,
 ) -> None:
     """Upload an APP to a gallery, which installs its packages.
 
-    A folder is checked first, which needs the gallery extra. Files such
-    as .env, .git and .venv are left out. A second upload of an app gets
-    a name of its own, and the first one stays.
+    A folder is checked first, which needs the gallery extra. Its field
+    gallery can hold the url, the user and the password of the gallery,
+    and is not uploaded. Files such as .env, .git and .venv are left out.
+    A second upload of an app gets a name of its own, and the first one
+    stays.
     """
+    user = password = None
     if app.is_dir():
-        _check_folder(app)
+        if (place := _check_folder(app).gallery) is not None:
+            url, user = url or place.url, place.user
+            if place.password is not None:
+                password = place.password.get_secret_value()
         from ag_ui_kit.gallery.archive import pack
 
         with tempfile.TemporaryFile() as target:
@@ -133,7 +151,9 @@ def _upload(
             content = app.read_bytes()
         except OSError as error:
             refuse(f"{app} cannot be read: {error.strerror}")
-    made = _ask("POST", url, content=content).json()
+    url = url or _ADDRESS
+    login = _login(user, password)
+    made = _ask("POST", url, login=login, content=content).json()
     name = made["name"]
     if wait:
         shown = ""
@@ -142,7 +162,7 @@ def _upload(
                 shown = made["reason"]
                 show(shown, to_error=True)
             time.sleep(_LOOK_SECONDS)
-            made = _ask("GET", url, name).json()
+            made = _ask("GET", url, name, login=login).json()
         if made["status"] == "failed":
             show("\n".join([made["reason"], *made["log"]]))
             raise typer.Exit(code=1)
@@ -164,24 +184,37 @@ def _delete(
     show(f"deleted {name}")
 
 
-def _check_folder(folder: Path) -> str:
-    """Check a folder, and return a line on it."""
+def _check_folder(folder: Path) -> "AppSpec":
+    """Check a folder, and return its app.yaml."""
     try:
         from ag_ui_kit.gallery.spec import read_app
     except ImportError:
         refuse(str(MissingExtraError("ag-ui-kit apps", "gallery")))
     try:
-        spec = read_app(folder)
+        return read_app(folder)
     except AgUiKitError as error:
         refuse(str(error))
-    return f"{spec.title}: {folder} is an app for the gallery"
 
 
-def _ask(method: str, url: str, name: str = "", **options: Any) -> httpx.Response:
+def _login(
+    user: str | None = None, password: str | None = None
+) -> tuple[str, str] | None:
+    """Return the login of the variables, or else that of an app.yaml."""
+    password = os.environ.get(PASSWORD) or password
+    user = os.environ.get("AG_UI_KIT_USER") or user or "user"
+    return (user, password) if password else None
+
+
+def _ask(
+    method: str,
+    url: str,
+    name: str = "",
+    *,
+    login: tuple[str, str] | None = None,
+    **options: Any,
+) -> httpx.Response:
     """Call the gallery, and end the command when it refuses."""
     check_address(url)
-    password = os.environ.get(PASSWORD)
-    user = os.environ.get("AG_UI_KIT_USER") or "user"
     place = f"{url.rstrip('/')}/api/apps"
     if name:
         place += "/" + quote(name, safe="")
@@ -189,7 +222,7 @@ def _ask(method: str, url: str, name: str = "", **options: Any) -> httpx.Respons
         answer = httpx.request(
             method,
             place,
-            auth=(user, password) if password else None,
+            auth=login or _login(),
             timeout=httpx.Timeout(10, read=300, write=300),
             **options,
         )
@@ -201,7 +234,8 @@ def _ask(method: str, url: str, name: str = "", **options: Any) -> httpx.Respons
     if answer.status_code == httpx.codes.UNAUTHORIZED:
         refuse(
             f"the gallery needs a login. Set {PASSWORD}, and AG_UI_KIT_USER for "
-            "another name than user"
+            "another name than user. For an upload, app.yaml can hold both, as password "
+            "and user in the field gallery"
         )
     if not answer.is_success:
         try:

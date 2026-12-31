@@ -1,5 +1,7 @@
 """Settings that more than one module of ag-ui-kit uses, each with the reason for its value."""
 
+import re
+
 PROTOCOL_VERSION = "1.0"
 """The AG-UI version the client declares on every run. ag-ui-protocol 1.0.0 implements it."""
 
@@ -22,6 +24,23 @@ CONNECT_TIMEOUT = 10.0
 READ_TIMEOUT = 600.0
 """Seconds an agent may stay silent within a run. A tool that starts a container or runs a
 simulation takes minutes, and an agent that sends no comment lines is silent all that time."""
+
+HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+"""The name of a header, which is a token (RFC 9110, section 5.1)."""
+
+HEADER_VALUE = re.compile(r"[\x21-\x7e](?:[\t\x20-\x7e]*[\x21-\x7e])?")
+"""The value of a header, which has no control character (RFC 9110, section 5.5)."""
+
+OWN_HEADERS = frozenset(
+    {
+        "accept",
+        "connection",
+        "content-length",
+        "content-type",
+        "transfer-encoding",
+    }
+)
+"""Headers that a run sets itself. Another value would break it."""
 
 MAX_TOOL_ROUNDS = 20
 """Runs in a row that front-end tools may start for one message of the user, so an agent that

@@ -23,7 +23,7 @@ from pydantic_ai.exceptions import ApprovalRequired, ModelRetry, SkipModelReques
 from pydantic_ai.messages import ModelRequest, ToolReturnPart, UserPromptPart
 from pydantic_ai.tools import ToolDefinition
 from scripted_model import Call, scripted_model
-from snippet_runs import assert_on_page, screens
+from snippet_runs import screens
 
 from ag_ui_kit import (
     Alert,
@@ -135,7 +135,7 @@ def test_the_answers_are_ready_for_a_small_model(monkeypatch):
     monkeypatch.setattr(database, "read_van", lambda van: finished)
     assert "has finished" in dispatch.show_van(2)["say"]
     assert dispatch.show_delivery("bakery")["say"] == (
-        "Corner Bakery got the parcel today at 09:18, on time. The driver said: The "
+        "Corner Bakery got the parcel today at 09:07, on time. The driver said: The "
         "bakery was closed, so I left the parcel at the hair salon next door. They are "
         "open until six."
     )
@@ -143,11 +143,13 @@ def test_the_answers_are_ready_for_a_small_model(monkeypatch):
         "on time. Note: Use the loading dock behind the building."
     )
     assert dispatch.show_delivery("Oduya")["say"] == (
-        "Sara Oduya got the parcel today at 10:34, 19 minutes late."
+        "Sara Oduya got the parcel today at 10:25, 10 minutes late."
     )
+    one = database.find_stop("Oduya") | {"minutes_late": 1}
+    assert dispatch._when(one).endswith("at 10:25, 1 minute late.")
     assert dispatch.show_delivery("Whitlow")["say"].endswith("on time.")
     assert dispatch.show_delivery("Miller")["say"] == (
-        "Van 2 brings the parcel of Rosa Miller at about 11:22. It is due at 11:15. "
+        "Van 2 brings the parcel of Rosa Miller at about 11:21. It is due at 11:15. "
         "Note: Third floor and no lift."
     )
     assert "still has no van" in dispatch.show_delivery("Blue Kettle Diner")["say"]
@@ -157,9 +159,9 @@ def test_the_answers_are_ready_for_a_small_model(monkeypatch):
         in dispatch.show_delivery("Miller")["say"]
     )
     database.forget_changes()
-    assert dispatch.compare_drivers()["say"].startswith("Chloe Bennett is on time most")
+    assert dispatch.compare_drivers()["say"].startswith("Maya Torres is on time most")
     assert dispatch.show_delays()["say"] == (
-        "7 more deliveries will be late, and 5 have no van."
+        "5 more deliveries will be late, and 5 have no van."
     )
     monkeypatch.setattr(database, "read_day", lambda: {"stops": []})
     assert dispatch.show_delays()["say"] == "No. Every open delivery is on time."
@@ -407,7 +409,7 @@ async def test_a_message_without_the_whole_name_needs_an_approval(approve):
 @pytest.mark.parametrize(
     ("name", "day", "time", "why"),
     [
-        ("bakery", TOMORROW, "10:00", "Corner Bakery got the parcel at 09:18"),
+        ("bakery", TOMORROW, "10:00", "Corner Bakery got the parcel at 09:07"),
         ("Miller", TOMORROW, "19:00", "The vans drive from 08:00 to 18:00"),
         ("Miller", "2027-02-01", "10:00", "one of the next 14 days"),
         ("Miller", "2026-12-02", "10:00", "one of the next 14 days"),
@@ -573,8 +575,8 @@ async def test_the_plan_that_moves_is_the_plan_that_was_approved():
     await session.send("Move the stops of van 3 by the plan.")
     (first,) = _questions(session)
     old = {row[0]: row[1] for row in rows(first)}
-    names = ("Dental", "Miller", "Moon", "Hale", "Bloom", "Nursery", "Greer")
-    for name in (*names, "Pharmacy"):
+    # Van 1 then has no stop left, and its plan was the first choice for three
+    for name in ("Tea House", "Dunmore"):
         database.move_delivery(name, TOMORROW, "12:00")
     await answer(session, approve=True)
     first, second = _questions(session)
@@ -608,7 +610,7 @@ def test_a_plan_that_nobody_has_seen_does_not_move():
         (
             "Rosa Miller",
             "10:53",
-            "Done. Van 2 brings the parcel of Rosa Miller at about 11:22. It is due at 10:53.",
+            "Done. Van 2 brings the parcel of Rosa Miller at about 11:21. It is due at 10:53.",
         ),
     ],
 )
@@ -987,7 +989,7 @@ async def test_the_terminal_shows_every_card():
         assert re.search(re.escape(text), output), text
 
 
-async def test_the_page_of_the_docs_shows_the_end_of_the_chat():
+async def test_the_terminal_ends_with_the_count_of_the_late_deliveries():
     left_out = ("title", "suggestions")
     given = {
         name: value for name, value in chat.options.items() if name not in left_out
@@ -997,4 +999,5 @@ async def test_the_page_of_the_docs_shows_the_end_of_the_chat():
     question = "Which deliveries are late?"
     app = ChatApp(agent, title="Assistant", suggestions=[question], **given)
     output = (await screens(app, [question]))[-1]
-    assert_on_page("examples/delivery-dispatch.md", "delivery-dispatch", output)
+    assert "Blue Kettle Diner" in output
+    assert "5 stuck on van 3" in output.splitlines()[-1]

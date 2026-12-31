@@ -3,6 +3,7 @@ the titled code blocks of the pages."""
 
 import importlib
 import importlib.util
+import os
 import re
 import sys
 import textwrap
@@ -15,6 +16,9 @@ from types import ModuleType, SimpleNamespace
 import scripted_model
 
 REPO = Path(__file__).resolve().parents[2]
+
+# The agents of the examples take their model from it. No test calls the model
+os.environ["LLM_MODEL"] = "ollama:qwen3.5:4b"
 
 FENCE = re.compile(r"^```(\w+)([^\n]*)\n(.*?)^```", re.DOTALL | re.MULTILINE)
 TITLE = re.compile(r'title="([^"]+)"')

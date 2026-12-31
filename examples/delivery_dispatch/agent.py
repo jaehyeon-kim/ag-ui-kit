@@ -219,7 +219,7 @@ def _when(stop: dict[str, Any]) -> str:
     name, due = stop["customer"], stop["due"]
     if stop["delivered"]:
         late = stop["minutes_late"]
-        how = f"{late} minutes late" if late else "on time"
+        how = f"{late} minute{'s' * (late != 1)} late" if late else "on time"
         return f"{name} got the parcel today at {stop['delivered']}, {how}."
     if stop["day"]:
         return f"{name} gets the parcel on {name_of_day(stop['day'])} at {due}."

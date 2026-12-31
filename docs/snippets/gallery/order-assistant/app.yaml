@@ -1,0 +1,12 @@
+title: Order Assistant
+description: Answers questions about the orders of a shop
+icon: 📦
+agent: http://host.docker.internal:8000/
+colors:
+  primary: "#0f766e"
+headers:
+  Authorization: Bearer my-token
+gallery:
+  url: http://127.0.0.1:8091
+  user: user
+  password: password

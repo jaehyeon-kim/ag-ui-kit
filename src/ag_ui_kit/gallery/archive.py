@@ -11,7 +11,9 @@ import zlib
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import BinaryIO
 
-from ag_ui_kit.gallery.spec import SPEC, AppError
+import yaml
+
+from ag_ui_kit.gallery.spec import SPEC, AppError, parse_yaml
 
 MEGABYTE = 1024 * 1024
 MAX_ZIP = 200 * MEGABYTE
@@ -52,8 +54,55 @@ def pack(folder: Path, target: BinaryIO) -> None:
     ) as made:
         for file in sorted(folder.rglob("*")):
             path = file.relative_to(folder)
-            if file.is_file() and not _LEFT_OUT.intersection(path.parts):
+            if not file.is_file() or _LEFT_OUT.intersection(path.parts):
+                continue
+            if path.as_posix() == SPEC:
+                entry = zipfile.ZipInfo.from_file(file, SPEC, strict_timestamps=False)
+                entry.compress_type = zipfile.ZIP_DEFLATED
+                made.writestr(entry, without_gallery(file.read_text("utf-8-sig")))
+            else:
                 made.write(file, path.as_posix())
+
+
+def without_gallery(text: str) -> str:
+    """Take the field `gallery` out of an `app.yaml`, because it holds a password.
+
+    Args:
+        text: The content of the file, which `read_app` has accepted.
+
+    Returns:
+        The content without it. The comments stay, but for those in the field and those
+            after it at the end of the file, which can hold an old password.
+    """
+    fields = parse_yaml(text)
+    if "gallery" not in fields:
+        return text
+    kept: list[str] = []
+    comments: list[str] = []
+    is_inside = False
+    for line in text.splitlines(keepends=True):
+        if line.startswith("gallery:"):
+            is_inside = True
+        elif not is_inside:
+            kept.append(line)
+        elif line[0] == "#" or not line.strip():
+            comments.append(line)
+        elif line[0].isspace():
+            # The comments before it were inside the section
+            comments = []
+        else:
+            is_inside = False
+            kept += [*comments, line]
+            comments = []
+    short = "".join(kept)
+    del fields["gallery"]
+    try:
+        if parse_yaml(short) == fields:
+            return short
+    except yaml.YAMLError:
+        pass
+    # Written in another way than one line with fields below it
+    return yaml.safe_dump(fields, allow_unicode=True, sort_keys=False)
 
 
 def unpack(file: Path, target: Path) -> None:

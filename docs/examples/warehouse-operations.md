@@ -21,142 +21,33 @@ Warehouse Operations is the page of a manager who plans the staff of a warehouse
 
 ## Requirements
 
-- **Docker** runs the desflow server and PostgreSQL.
-- **A language model** that can call tools runs on this computer or in the cloud. `LLM_MODEL` names its provider and the model:
+- **Docker** runs the gallery, the desflow server and PostgreSQL.
+- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation.
+- **[Ollama](https://ollama.com/)** on this computer runs the language model `qwen3.5:4b`, which needs no key. On Linux it has to [listen for containers](index.md#run-an-example).
 
-| Provider | `LLM_MODEL` | What it needs |
-|---|---|---|
-| [Ollama](https://ollama.com/), on this computer | `ollama:qwen3.5:4b`, the default | `ollama pull qwen3.5:4b`, and no key |
-| Anthropic | `anthropic:claude-sonnet-5-6` | the key in `ANTHROPIC_API_KEY` |
-| OpenAI | `openai:gpt-5.6-sol` | the key in `OPENAI_API_KEY` |
-| Google | `google:gemini-3.8-flash` | the key in `GOOGLE_API_KEY` |
-
-[Use a Language Model](index.md#use-a-language-model) shows how to set the key, and names more providers.
+[Use Another Model](index.md#use-another-model) runs the example with a model of Anthropic, OpenAI or Google.
 
 ---
 
-## Runnable Example
-
-The files are in [`examples/warehouse_operations`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/warehouse_operations). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the warehouse to that server, and removes the days that were simulated before:
-
-=== "uv"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    uv venv
-    source .venv/bin/activate
-    uv pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get warehouse-operations
-    cd warehouse-operations
-    uv pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Upload the warehouse to the server
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-=== "pip"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    python -m venv .venv
-    source .venv/bin/activate
-    pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get warehouse-operations
-    cd warehouse-operations
-    pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Upload the warehouse to the server
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-On Windows, `.venv\Scripts\activate` takes the place of `source .venv/bin/activate`. The page of the desflow server at `http://127.0.0.1:8090` lists each run, with the login `user` and `password`. For services at other addresses, set `WAREHOUSE_DB` to the address of PostgreSQL, `DESFLOW_URL` to that of the server, and `DESFLOW_USER` and `DESFLOW_PASSWORD` to its login.
-
-Then open one of the chats in a second terminal. The web page is at `http://127.0.0.1:8080`:
+## Start the Example
 
 ```bash
-source .venv/bin/activate
-cd warehouse-operations
-python web.py       # in the browser
-python terminal.py  # in the terminal
+ollama pull qwen3.5:4b
+odctl up ag-ui-kit desflow-lite
 ```
 
-Send "Orders wait too long. Would a third packer help?". The figures come from the two runs, and a model chooses its own words for the last lines:
+Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Warehouse Operations. It has the status Starting until its data is loaded, which takes a few seconds. Send "Would a third packer help?". The [Walkthrough](#walkthrough) shows the answer and further messages.
 
-```text
-┃ Orders wait too long. Would a third packer help?
+- **Reset the data:** `odctl recreate ag-ui-kit` discards every change and loads the data again with current dates.
+- **Stop:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
 
-✓ Ask the simulation agent
-
-    3 packers
-    Compared with today: 2 packers, 30 orders an hour
-
-     Pickers: fine   Packers: fine   Loaders: fine
-
-    Wait of an order                  Packers in use
-    2.4 min                           64 %
-    ↓ 10.2 min                        ↓ 29 points
-
-    Orders                            Last order out
-    316                               18:14
-
-    Packers in use
-    64 %  3 packers
-    ██████████████████████████████████████░░░░░░░░░░░░░░░░░░░░░░
-    0                                                        100
-    ⚠ ≥ 75 %
-    ✕ ≥ 90 %
-
-    Wait of an order
-    █ For pickers  ▓ For packers  ▒ For loaders
-    Today     ██████▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 12.63 min
-              █ 1.66 + ▓ 10.84 + ▒ 0.13
-    3 packers ██████▓▒▒                                      2.41 min
-              █ 1.66 + ▓ 0.37 + ▒ 0.38
-
-                             Today   3 packers
-    ──────────────────────────────────────────
-    Orders                   316     316
-    Wait of an order (min)   12.6    2.4
-    Last order out           18:32   18:14
-    Pickers in use (%)       65      67
-    Packers in use (%)       93      64
-    Loaders in use (%)       60      62
-
-    ▶ About this run
-
-✓ Simulation agent: done ▸
-
-  Compared with today, the wait is 10.2 minutes shorter (2.4 instead of
-  12.6 minutes). With 3 packers and 30 orders an hour, an order waits
-  2.4 minutes in all, 0.4 of them for a packer. The packers are busy 64
-  % of the day.
-```
-
-`odctl down --all` stops the services and removes their containers, with the data in them.
+[Run Without the Gallery](run-without-the-gallery.md){ #runnable-example .moved } downloads the files, to change the code or to open the chat in the terminal. [Full Files](#full-files) shows each of them.
 
 ---
 
 ## Walkthrough
 
-Open `http://127.0.0.1:8080`. Today, 2 packers handle 30 orders in a mean hour. The page simulates this day when it opens, and compares the others with it.
+Open Warehouse Operations in the gallery. Today, 2 packers handle 30 orders in a mean hour. The page simulates this day when it opens, and compares the others with it.
 
 These steps repeat the picture:
 
@@ -2403,8 +2294,6 @@ class Views:
 
     from pydantic_ai.models import Model, infer_model
 
-    DEFAULT = "ollama:qwen3.5:4b"
-
 
     def language_model() -> Model:
         """
@@ -2415,7 +2304,7 @@ class Views:
                 `anthropic:claude-sonnet-5-6`.
         """
         os.environ.setdefault("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
-        return infer_model(os.environ.get("LLM_MODEL") or DEFAULT)
+        return infer_model(os.environ["LLM_MODEL"])
     ```
 
 ??? example "cards.py"
@@ -3236,15 +3125,23 @@ class Views:
     title: Warehouse Operations
     description: Simulated days that show how many people a warehouse needs
     icon: icon.svg
-    model: ollama:qwen3.5:4b
     agent: agent.py
     web: web.py
     data: load.py
-    variables:
-      - WAREHOUSE_DB
-      - DESFLOW_URL
-      - DESFLOW_USER
-      - DESFLOW_PASSWORD
+    env:
+      llm_model: ollama:qwen3.5:4b
+      # The key of a cloud model
+      llm_api_key:
+      # The services that odctl starts
+      warehouse_db: postgresql://user:password@postgres:5432/odctl
+      desflow_url: http://desflow:8090
+      desflow_user: user
+      desflow_password: password
+    # The gallery that odctl starts, for `ag-ui-kit apps upload`
+    gallery:
+      url: http://127.0.0.1:8091
+      user: user
+      password: password
     ```
 
 ??? example "icon.svg"

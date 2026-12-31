@@ -344,7 +344,11 @@ class TestCommands:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> Iterator[str]:
-        make_app("Shop", folder=tmp_path / "examples/shop", more="model: ollama:x\n")
+        make_app(
+            "Shop",
+            folder=tmp_path / "examples/shop",
+            more="env: {llm_model: ollama:x}\n",
+        )
         library = Library(tmp_path / "data", tmp_path / "examples")
         keeper = Keeper(library, variables)
 
@@ -396,6 +400,42 @@ class TestCommands:
         assert (wrong.exit_code, "there is no app my-app" in wrong.output) == (2, True)
         wrong = self.run("delete", "shop")
         assert "Shop is an example, which cannot be deleted" in wrong.output
+
+    def test_finds_the_gallery_in_app_yaml(
+        self, address: str, make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("AG_UI_KIT_GALLERY_URL")
+        monkeypatch.delenv("AG_UI_KIT_PASSWORD")
+        login = f"gallery: {{url: '{address}', password: secret}}\n"
+        secrets = "env: {llm_model: my-cloud:x, llm_api_key: key-of-the-app}\n"
+        folder = make_app(more=login + secrets)
+
+        made = self.run("upload", str(folder))
+
+        assert made.exit_code == 0, made.output
+        assert f"uploaded My App as my-app: {address}/open/my-app" in made.output
+        answer = httpx.get(f"{address}{API}", auth=("user", "secret"), trust_env=False)
+        assert "my-cloud:x" in answer.text
+        assert "key-of-the-app" not in answer.text + made.output
+
+    def test_an_option_and_a_variable_come_before_app_yaml(
+        self, address: str, make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        more = "gallery: {url: 'http://127.0.0.1:1', user: ana, password: wrong}\n"
+        folder = str(make_app(more=more))
+
+        # The fixture has set the address and the password, and here also the name
+        monkeypatch.setenv("AG_UI_KIT_USER", "user")
+        assert self.run("upload", folder, "--no-wait").exit_code == 0
+        monkeypatch.delenv("AG_UI_KIT_GALLERY_URL")
+        assert self.run("upload", folder, "--no-wait", "--url", address).exit_code == 0
+        assert "no gallery answers at http://127.0.0.1:1" in (
+            self.run("upload", folder).output
+        )
+        monkeypatch.delenv("AG_UI_KIT_PASSWORD")
+        wrong = self.run("upload", folder, "--url", address)
+        assert "the gallery needs a login" in wrong.output
+        assert "app.yaml can hold both" in wrong.output
 
     def test_refuses_a_bad_upload(
         self, address: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -450,7 +490,7 @@ class TestCommands:
     def test_checks_a_folder(self, make_app: MakeApp) -> None:
         good = self.run("check", str(make_app()))
         assert (good.exit_code, "is an app for the gallery" in good.output) == (0, True)
-        bad = self.run("check", str(make_app("Bad", more="modle: x\n")))
+        bad = self.run("check", str(make_app("Bad", more="titel: x\n")))
         assert (bad.exit_code, "there is no such field" in bad.output) == (2, True)
 
     def test_names_the_address_that_does_not_answer(self) -> None:

@@ -2,8 +2,8 @@
 
 ag-ui-kit runs without other services. Two things can run beside it in Docker:
 
-- **Services of the examples:** the [examples](../examples/index.md) read their data from PostgreSQL, which a [desflow](https://jaehyeon.me/desflow/) server fills with a simulation.
-- **Chat server:** a web chat with a login, for an agent that is already served.
+- **Gallery:** a page with a login that lists apps with their agents, and opens them. It holds the three [examples](../examples/index.md), and takes other apps and agents.
+- **Services of the examples:** the examples read their data from PostgreSQL, which a [desflow](https://jaehyeon.me/desflow/) server fills with a simulation.
 
 [odctl](https://jaehyeon.me/odctl/) starts both. It is a command that starts groups of services with Docker Compose. Each group is a **profile**.
 
@@ -25,29 +25,36 @@ Docker has to run. Install odctl once:
     pip install odctl
     ```
 
-The `requirements.txt` of each example installs odctl too. Only a changed setting needs files of odctl in the project, and [Use with odctl](../server/use-with-odctl.md#set-the-model) shows how to get them.
+`odctl info` has to show version 1.17.0 or later. `uv tool upgrade odctl` or `pip install --upgrade odctl` brings an older one up to date.
 
 ---
 
 ## Start a Profile
 
-| Profile | Start | What it runs | Address on the host |
-|---|---|---|---|
-| `desflow-lite` | `odctl up desflow-lite` | the desflow server and PostgreSQL, for the three examples | desflow at `http://127.0.0.1:8090`, PostgreSQL at port 5432 |
-| `ag-ui-kit` | `odctl up ag-ui-kit` | the chat server and an example agent | the chat at `http://127.0.0.1:8091` |
+One command starts the gallery and the services of its examples:
+
+```bash
+odctl up ag-ui-kit desflow-lite
+```
+
+Open `http://127.0.0.1:8091`, and log in as `user` with the password `password`.
+
+| Profile | What it runs | Address on the host |
+|---|---|---|
+| `ag-ui-kit` | the gallery with the three examples | the gallery at `http://127.0.0.1:8091` |
+| `desflow-lite` | the desflow server and PostgreSQL, which the examples need | desflow at `http://127.0.0.1:8090`, PostgreSQL at port 5432 |
 
 The login of all of them is `user` with the password `password`.
 
-- **For an example,** `odctl up desflow-lite` is one of the steps on its page, such as [Support Desk](../examples/support-desk.md#runnable-example).
-- **For the chat server,** [Use with odctl](../server/use-with-odctl.md) sets the model of the example agent, and connects the chat to another agent.
-
-The chat server also runs [without odctl](../server/docker.md), from a Compose file.
+- **Try an example:** [Examples](../examples/index.md) names the model that they need, and has messages to send.
+- **Add an app or an agent:** [Use with odctl](../server/use-with-odctl.md) shows each step.
+- **One chat for one agent:** the [chat server](../server/index.md) also runs [from a Compose file](../server/docker.md) or as a command.
 
 ---
 
 ## Stop the Services
 
-`odctl down` with the name of a profile removes its containers. The conversations of `ag-ui-kit` stay in a volume, which `--volumes` removes too:
+`odctl down` with the name of a profile removes its containers. The uploaded apps and their conversations stay in a volume, which `--volumes` removes too:
 
 ```bash
 odctl down ag-ui-kit

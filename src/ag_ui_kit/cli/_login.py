@@ -3,7 +3,8 @@
 import os
 from pathlib import Path
 
-from ag_ui_kit.cli._common import HEADER_NAME, read_file
+from ag_ui_kit.cli._common import read_file
+from ag_ui_kit.config import HEADER_NAME
 
 PASSWORD = "AG_UI_KIT_PASSWORD"
 """The variable with the password of the one user."""

@@ -8,7 +8,7 @@ The Support Desk is the support chat of an online shop. A customer logs in, sees
 - [a refund form](#refund-form) of the agent, with Python functions behind it
 - [forms for the shop](#forms-for-the-shop), which run Python functions and not the agent
 - [pictures](#pictures) in both directions
-- [the page of the shop](#page-of-the-shop), with a login, and the same chat in the terminal
+- [the page of the shop](#page-of-the-shop), and the same chat in the terminal
 
 === "Web"
 
@@ -22,108 +22,33 @@ The Support Desk is the support chat of an online shop. A customer logs in, sees
 
 ## Requirements
 
-- **Docker** runs the desflow server and PostgreSQL.
-- **A language model** that can call tools runs on this computer or in the cloud. `LLM_MODEL` names its provider and the model:
+- **Docker** runs the gallery, the desflow server and PostgreSQL.
+- **odctl 1.17.0 or later** starts them. [Install odctl](../get-started/services-and-chat-server.md#install-odctl) describes the installation.
+- **[Ollama](https://ollama.com/)** on this computer runs the language model `qwen3.5:4b`, which needs no key. It also reads the photos of this example. On Linux it has to [listen for containers](index.md#run-an-example).
 
-| Provider | `LLM_MODEL` | What it needs |
-|---|---|---|
-| [Ollama](https://ollama.com/), on this computer | `ollama:qwen3.5:4b`, the default | `ollama pull qwen3.5:4b`, and no key |
-| Anthropic | `anthropic:claude-sonnet-5-6` | the key in `ANTHROPIC_API_KEY` |
-| OpenAI | `openai:gpt-5.6-sol` | the key in `OPENAI_API_KEY` |
-| Google | `google:gemini-3.8-flash` | the key in `GOOGLE_API_KEY` |
-
-[Use a Language Model](index.md#use-a-language-model) shows how to set the key, and names more providers. The photos of this example need a model that also reads pictures, as the models of the table do.
+[Use Another Model](index.md#use-another-model) runs the example with a model of Anthropic, OpenAI or Google.
 
 ---
 
-## Runnable Example
-
-The files are in [`examples/support_desk`](https://github.com/jaehyeon-kim/ag-ui-kit/tree/main/examples/support_desk). [odctl](https://jaehyeon.me/odctl/) starts the desflow server and PostgreSQL. `load.py` uploads the model of the shop to that server, runs it there, and waits until the orders are in PostgreSQL:
-
-=== "uv"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    uv venv
-    source .venv/bin/activate
-    uv pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get support-desk
-    cd support-desk
-    uv pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Load the orders
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-=== "pip"
-
-    ```bash
-    # 1. Install ag-ui-kit in a virtual environment
-    python -m venv .venv
-    source .venv/bin/activate
-    pip install ag-ui-kit
-
-    # 2. Download the example, and install what it needs
-    ag-ui-kit examples get support-desk
-    cd support-desk
-    pip install -r requirements.txt
-
-    # 3. Start the desflow server and PostgreSQL
-    odctl up desflow-lite
-
-    # 4. Load the orders
-    python load.py
-
-    # 5. Choose the language model, and start the agent
-    export LLM_MODEL=ollama:qwen3.5:4b
-    python agent.py
-    ```
-
-On Windows, `.venv\Scripts\activate` takes the place of `source .venv/bin/activate`. The page of the desflow server at `http://127.0.0.1:8090` shows the run, with the login `user` and `password`.
-
-Then open one of the chats in a second terminal. The web page is at `http://127.0.0.1:8080`:
+## Start the Example
 
 ```bash
-source .venv/bin/activate
-cd support-desk
-python web.py       # in the browser
-python terminal.py  # in the terminal
+ollama pull qwen3.5:4b
+odctl up ag-ui-kit desflow-lite
 ```
 
-Send "Where is my order?". The table comes from the database, and a model chooses its own words for the last lines:
+Open `http://127.0.0.1:8091`, log in as `user` with the password `password`, and click Support Desk. It has the status Starting until its data is loaded, which takes a few seconds. Open the chat with the round button in the corner of the page, and send "Where is my order?". The [Walkthrough](#walkthrough) shows the answer and further messages.
 
-```text
-┃ Where is my order?
+- **Reset the data:** `odctl recreate ag-ui-kit` discards every change and loads the data again with current dates.
+- **Stop:** `odctl down --all` stops the gallery, the services and every other profile of odctl, and removes the data in them.
 
-✓ Look up your orders
-
-    On the way to you
-
-    Item          Ordered     Status
-    ──────────────────────────────────────
-    Linen shirt   Wed 9 Dec   being packed
-    Linen shirt   Tue 8 Dec   late
-
-  Your linen shirt has left the shop, but it is late. I am sorry about
-  the wait.
-```
-
-The dates depend on the day on which `load.py` has run. `odctl down --all` stops the services and removes their containers, with the data in them.
+[Run Without the Gallery](run-without-the-gallery.md){ #runnable-example .moved } downloads the files, to change the code or to open the chat in the terminal. [Full Files](#full-files) shows each of them.
 
 ---
 
 ## Walkthrough
 
-Open `http://127.0.0.1:8080` and log in with `user` and `password`. The customer is Ana Souza, who has two linen shirts on the way and two wool scarves that have arrived. The button in the corner of the page opens the chat. The same messages work in the terminal.
+Open Support Desk in the gallery. The customer is Ana Souza, who has two linen shirts on the way and two wool scarves that have arrived. The button in the corner of the page opens the chat. The same messages work in the terminal.
 
 These steps repeat the first picture:
 
@@ -135,7 +60,7 @@ These steps repeat the first picture:
 
 ![Two chats side by side: the rules for returns with two scarves that can go back, and the box for the code of a voucher](../assets/images/support-desk-returns.png)
 
-**A damaged scarf:** the button "+" adds a photo to a message, and a file can also be dropped on the chat. `photos/wool-scarf.png` of the example will do. Send it with "My scarf arrived with a hole in it.". Choose in the form what is wrong and what should happen, agree, and click "Send":
+**A damaged scarf:** the button "+" adds a photo to a message, and a file can also be dropped on the chat. [`wool-scarf.png`](https://github.com/jaehyeon-kim/ag-ui-kit/blob/main/examples/support_desk/photos/wool-scarf.png) of the example is a suitable file. Send it with "My scarf arrived with a hole in it.". Choose in the form what is wrong and what should happen, agree, and click "Send":
 
 ![The customer drops a photo of a scarf into the chat, chooses in the form to keep it, and the order shows that half the price is paid back](../assets/moving/support-desk-refund-web.gif)
 
@@ -149,7 +74,7 @@ These steps repeat the first picture:
 
 **Limits to try:** ask for the order of somebody else, such as "Where is order 1003?", or for a refund of $500. The agent finds only the customer's own orders, and no message changes an amount.
 
-To try the steps again with the first orders, run `python load.py`. It takes back every change, and moves the orders to the days before today.
+To repeat the steps, reset the orders with `odctl recreate ag-ui-kit`.
 
 ---
 
@@ -411,7 +336,7 @@ def who_is_here(ctx: RunContext[str]) -> str:
 
 ### Language Model
 
-`LLM_MODEL` names a provider and a model. It is `ollama:qwen3.5:4b` when the variable is not set. [Use a Language Model](index.md#use-a-language-model) lists the providers and their keys. The model needs tool calls, and has to read pictures for the photos.
+`LLM_MODEL` names a provider and a model, which the gallery takes from `llm_model` in `app.yaml`. [Use Another Model](index.md#use-another-model) lists the providers. The model needs tool calls, and has to read pictures for the photos.
 
 ---
 
@@ -951,7 +876,7 @@ def login() -> None:
         button.classes("w-full h-12 rounded-lg text-base")
 ```
 
-The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SUPPORT_DESK_PASSWORD` change them, and `SUPPORT_DESK_CUSTOMER` takes the email address of another customer. `STORAGE_SECRET` keeps a login over a restart of the page. `SUPPORT_DESK_DB` takes the address of another PostgreSQL, for `load.py`, the agent and the chats. `DESFLOW_URL`, `DESFLOW_USER` and `DESFLOW_PASSWORD` name another desflow server and its login, for `load.py`.
+The gallery has a login of its own, so the page shows this one only [without the gallery](run-without-the-gallery.md). The name and the password are then `user` and `password`. [Names and Settings](run-without-the-gallery.md#names-and-settings) lists the variables that change them.
 
 ---
 
@@ -1623,7 +1548,7 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
     ```python title="examples/support_desk/load.py"
     """Loads the orders of the shop, as if today were the last day of the simulation.
 
-    It takes back what the Support Desk has changed, so a second start gives the first orders again.
+    It discards what the Support Desk has changed, so each start gives the original orders.
     desflow and PostgreSQL have to run: python load.py
     """
 
@@ -2064,8 +1989,6 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
 
     from pydantic_ai.models import Model, infer_model
 
-    DEFAULT = "ollama:qwen3.5:4b"
-
 
     def language_model() -> Model:
         """
@@ -2076,7 +1999,7 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
                 `anthropic:claude-sonnet-5-6`.
         """
         os.environ.setdefault("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
-        return infer_model(os.environ.get("LLM_MODEL") or DEFAULT)
+        return infer_model(os.environ["LLM_MODEL"])
     ```
 
 ??? example "refund_form.py"
@@ -2917,17 +2840,25 @@ The name and the password are `user` and `password`. `SUPPORT_DESK_USER` and `SU
     title: Support Desk
     description: The support chat of an online shop, beside the orders of a customer
     icon: icon.svg
-    model: ollama:qwen3.5:4b
     agent: agent.py
     web: web.py
     data: load.py
-    variables:
-      - SUPPORT_DESK_DB
-      - SUPPORT_DESK_USER
-      - SUPPORT_DESK_CUSTOMER
-      - DESFLOW_URL
-      - DESFLOW_USER
-      - DESFLOW_PASSWORD
+    env:
+      llm_model: ollama:qwen3.5:4b
+      # The key of a cloud model
+      llm_api_key:
+      # The services that odctl starts
+      support_desk_db: postgresql://user:password@postgres:5432/odctl
+      support_desk_user: user
+      support_desk_customer: ana@example.com
+      desflow_url: http://desflow:8090
+      desflow_user: user
+      desflow_password: password
+    # The gallery that odctl starts, for `ag-ui-kit apps upload`
+    gallery:
+      url: http://127.0.0.1:8091
+      user: user
+      password: password
     ```
 
 ??? example "icon.svg"

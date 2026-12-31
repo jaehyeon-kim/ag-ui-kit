@@ -37,7 +37,7 @@ The agent needs `DeferredToolRequests` in its `output_type`, so that a run can e
 
 <!-- code: docker/shop_agent.py:agent -->
 
-The first argument is the user's model, as a name with its provider. A model of Ollama also needs the variable `OLLAMA_BASE_URL`. The tool that waits has `requires_approval=True`:
+The first argument is the user's model from the variable `LLM_MODEL`, as a name with its provider, such as `anthropic:claude-sonnet-5-6`. A model of Ollama also needs the variable `OLLAMA_BASE_URL`. The tool that waits has `requires_approval=True`:
 
 <!-- code: docker/shop_agent.py:cancel-order -->
 

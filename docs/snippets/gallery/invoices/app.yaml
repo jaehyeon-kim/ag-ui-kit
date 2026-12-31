@@ -1,6 +1,13 @@
 title: Invoices
 description: Answers questions about unpaid invoices
 icon: 🧾
-model: ollama:qwen3.5:4b
 agent: agent.py
 web: web.py
+env:
+  llm_model: <provider>:<model>  # such as anthropic:claude-sonnet-5-6
+  llm_api_key:                   # for a model in the cloud
+  currency: Australian dollars   # an entry that agent.py reads
+gallery:
+  url: http://127.0.0.1:8091
+  user: user
+  password: password

@@ -36,9 +36,7 @@ def answer(turn: Turn) -> str | list[Call]:
         form = {"customer": "Miller", "day": _TOMORROW, "time": "14:00"}
         return _once(turn, "move_form", form, "Please check the day and the time.")
     if "drivers" in question:
-        return _once(
-            turn, "compare_drivers", {}, "Chloe Bennett is on time most often."
-        )
+        return _once(turn, "compare_drivers", {}, "Maya Torres is on time most often.")
     if "behind" in question:
         return _once(turn, "show_delays", {}, "Yes, the delays grow since 09:30.")
     if "late" in question:

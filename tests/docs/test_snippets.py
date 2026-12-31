@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -14,6 +15,7 @@ from unittest.mock import MagicMock
 import httpx
 import psycopg
 import pytest
+import yaml
 from docs_helpers import FENCE, REPO, guide, load, pages
 from example_chat import answer, tools
 from nicegui import ui
@@ -44,7 +46,8 @@ from ag_ui_kit import (
 from ag_ui_kit.cli import app
 from ag_ui_kit.client.a2ui import InterfaceError, Interfaces, new_surface
 from ag_ui_kit.client.items import ActivityItem, ToolItem
-from ag_ui_kit.gallery.spec import read_app
+from ag_ui_kit.gallery.settings import read_settings
+from ag_ui_kit.gallery.spec import AppError, read_app
 from ag_ui_kit.mcp_server import build_server
 from ag_ui_kit.terminal import ChatApp
 from ag_ui_kit.terminal.cards.forms import CardBoxes
@@ -451,11 +454,22 @@ async def test_each_user_sends_their_own_token(monkeypatch):
     assert sent == [{"Authorization": "Bearer token-of-ann"}]
 
 
-async def test_the_app_of_the_gallery(monkeypatch):
-    """The gallery takes its folder, and the agent has the model that `app.yaml` names."""
-    spec = read_app(SNIPPETS / "gallery" / "invoices")
+async def test_the_app_of_the_gallery(monkeypatch, tmp_path):
+    """The gallery takes its folder once the reader has written a model, and the agent has
+    this model."""
+    folder = SNIPPETS / "gallery" / "invoices"
+    with pytest.raises(AppError, match="llm_model is a placeholder"):
+        read_app(folder)
+    copied = shutil.copytree(folder, tmp_path / "invoices")
+    file = copied / "app.yaml"
+    text = file.read_text(encoding="utf-8")
+    assert text.count("<provider>:<model>") == 1
+    text = text.replace("<provider>:<model>", "ollama:qwen3.5:4b")
+    file.write_text(text, encoding="utf-8")
+    spec = read_app(copied)
     assert not spec.is_agent_elsewhere
-    monkeypatch.setenv("LLM_MODEL", spec.model)
+    for name, value in spec.env.items():
+        monkeypatch.setenv(name, value.get_secret_value())
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:1/v1")
     module = example("gallery", "invoices/agent")
     assert module.agent.model.model_name == "qwen3.5:4b"
@@ -463,6 +477,42 @@ async def test_the_app_of_the_gallery(monkeypatch):
     with module.agent.override(model=TestModel()):
         await session.send("Which invoices are late?")
     assert tools(session) == [("unpaid_invoices", "done")]
+
+
+def test_the_connected_agent_of_the_gallery():
+    """One file is enough for an agent that already runs."""
+    folder = SNIPPETS / "gallery" / "order-assistant"
+    assert [file.name for file in folder.iterdir()] == ["app.yaml"]
+    spec = read_app(folder)
+    assert spec.is_agent_elsewhere
+    assert not spec.has_own_chat
+
+
+def test_the_change_to_0_7_0(tmp_path):
+    """The Changelog shows a file that is refused now, and one that is taken."""
+    for name in ("agent.py", "web.py", "requirements.txt"):
+        (tmp_path / name).touch()
+    for name in ("before", "after"):
+        file = SNIPPETS / "gallery" / "upgrading" / f"{name}.yaml"
+        shutil.copy(file, tmp_path / "app.yaml")
+        if name == "before":
+            with pytest.raises(AppError, match="llm_model") as refused:
+                read_app(tmp_path)
+            assert "variables: write each variable under env" in str(refused.value)
+    spec = read_app(tmp_path)
+    assert spec.api_key == "the-key"
+    assert set(spec.env) == {"LLM_MODEL", "LLM_API_KEY", "INVOICE_DB"}
+
+
+def test_the_settings_of_the_gallery():
+    """Compose gives the file of the page to the gallery, which takes it."""
+    settings = read_settings(SNIPPETS / "gallery" / "gallery.yaml")
+    assert settings.title == "Apps of the Shop"
+    assert settings.passwords["user"] == "password"
+    compose = yaml.safe_load((SNIPPETS / "gallery" / "compose.yaml").read_text())
+    gallery = compose["services"]["gallery"]
+    assert gallery["command"].endswith("--config /run/gallery.yaml")
+    assert "./gallery.yaml:/run/gallery.yaml:ro" in gallery["volumes"]
 
 
 async def test_getting_started():
@@ -689,9 +739,7 @@ def test_each_output_has_a_run():
     assert counts == {
         "ai/mcp-server.md": 1,
         "cli/ask.md": 1,
-        "examples/delivery-dispatch.md": 1,
-        "examples/support-desk.md": 1,
-        "examples/warehouse-operations.md": 1,
+        "examples/run-without-the-gallery.md": 1,
         "get-started/first-chat.md": 1,
         "guides/agents/approvals.md": 2,
         "guides/results-and-interfaces/cards-and-widgets.md": 3,

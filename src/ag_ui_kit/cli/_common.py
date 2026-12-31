@@ -9,6 +9,7 @@ import typer
 from pydantic import BaseModel
 
 from ag_ui_kit.client.agent import shown_address, wrong_in_address
+from ag_ui_kit.config import HEADER_NAME, HEADER_VALUE, OWN_HEADERS
 
 # Every control character but the tab and the line end. Text of a file or an agent could
 # otherwise move the cursor or change the colours of the terminal
@@ -16,17 +17,6 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _LINE_END = re.compile(r"[\n\x0b\x0c\r\x85\u2028\u2029]+")
 
 _HEADERS = "AG_UI_KIT_HEADERS"
-# RFC 9110, sections 5.1 and 5.5: a name is a token, and a value has no control character
-HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-_HEADER_VALUE = re.compile(r"[\x21-\x7e](?:[\t\x20-\x7e]*[\x21-\x7e])?")
-# A run sets these itself, and another value would break it
-_OWN_HEADERS = {
-    "accept",
-    "connection",
-    "content-length",
-    "content-type",
-    "transfer-encoding",
-}
 
 JsonOption = Annotated[
     bool,
@@ -142,9 +132,9 @@ def read_headers(file: Path | None) -> dict[str, str]:
             continue
         name, _, value = line.partition(":")
         name, value = name.strip(), value.strip(" \t\r")
-        if not HEADER_NAME.fullmatch(name) or not _HEADER_VALUE.fullmatch(value):
+        if not HEADER_NAME.fullmatch(name) or not HEADER_VALUE.fullmatch(value):
             raise ValueError(f"line {number} of {place} is not a header, Name: value")
-        if name.lower() in _OWN_HEADERS:
+        if name.lower() in OWN_HEADERS:
             raise ValueError(f"line {number} of {place} is a header that the chat sets")
         if name.lower() in {other.lower() for other in found}:
             raise ValueError(f"line {number} of {place} names a header a second time")

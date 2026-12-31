@@ -1,6 +1,6 @@
 # Docker
 
-The image `ghcr.io/jaehyeon-kim/ag-ui-kit` runs [`ag-ui-kit serve`](index.md), the web chat for an AG-UI agent. With the command `ag-ui-kit gallery`, it runs the [gallery](gallery.md) with the three examples. Environment variables configure it. It runs on amd64 and arm64. The files of this page need Docker with Compose.
+The image `ghcr.io/jaehyeon-kim/ag-ui-kit` runs [`ag-ui-kit serve`](index.md), the web chat for an AG-UI agent. With the command `ag-ui-kit gallery`, it runs the [gallery](gallery.md) with the three examples. It runs on amd64 and arm64. [odctl](use-with-odctl.md) starts the gallery from this image with one command. This page starts one chat from a Compose file, which environment variables configure. It needs Docker with Compose.
 
 ---
 
@@ -11,7 +11,7 @@ Save this file as `compose.yaml` in an empty folder. It starts two containers of
 ```yaml title="docs/snippets/run-in-docker/compose.yaml:compose"
 services:
   chat:
-    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.7.0
     environment:
       AG_UI_KIT_AGENT: ${AG_UI_KIT_AGENT:-http://shop-assistant:8000/}
       AG_UI_KIT_TITLE: ${AG_UI_KIT_TITLE:-Shop Assistant}
@@ -26,7 +26,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   shop-assistant:
-    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
+    image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.7.0
     command: shop-assistant
     environment:
       LLM_MODEL: ${LLM_MODEL:-}
@@ -70,7 +70,7 @@ The agent lists orders, and asks before it cancels one:
 
 ![The chat in a browser: a list of conversations on the left, and a question with the buttons Approve and Deny before order 1042 is cancelled](../assets/images/run-in-docker.png)
 
-On Linux, a container reaches Ollama only when it listens on more than `127.0.0.1`. Start it with `OLLAMA_HOST=0.0.0.0:11434`, and keep other computers out with a firewall.
+On Linux, a container reaches Ollama only when it listens on an address other than `127.0.0.1`. Start it with `OLLAMA_HOST=0.0.0.0:11434`, and block access from other computers with a firewall.
 
 ---
 
@@ -124,7 +124,7 @@ Keep the single quotes around a token or a password. Without them, Compose takes
     ```yaml title="docs/snippets/run-in-docker/compose.yaml"
     services:
       chat:
-        image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
+        image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.7.0
         environment:
           AG_UI_KIT_AGENT: ${AG_UI_KIT_AGENT:-http://shop-assistant:8000/}
           AG_UI_KIT_TITLE: ${AG_UI_KIT_TITLE:-Shop Assistant}
@@ -139,7 +139,7 @@ Keep the single quotes around a token or a password. Without them, Compose takes
           - "host.docker.internal:host-gateway"
 
       shop-assistant:
-        image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.6.0
+        image: ghcr.io/jaehyeon-kim/ag-ui-kit:0.7.0
         command: shop-assistant
         environment:
           LLM_MODEL: ${LLM_MODEL:-}

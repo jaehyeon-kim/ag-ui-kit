@@ -2,6 +2,36 @@
 
 Each release has one section, with the newest first.
 
+## Version 0.7.0
+
+- **Settings of an app in one file:** the section `env` of `app.yaml` holds the model, its key and every other setting of the app. Each entry becomes an environment variable of its programs. See [Settings of an App](../server/gallery.md#settings-of-an-app).
+- **Key of the model in the app:** `llm_api_key` is the key of any provider. `llm_base_url` names another address, such as Ollama on another computer. See [Models and Keys](../server/gallery.md#models-and-keys).
+- **Upload without variables:** the field `gallery` of `app.yaml` holds the address and the login of the gallery for `ag-ui-kit apps upload`. It is not uploaded. See [Upload and Delete](../server/gallery.md#upload-and-delete).
+- **Agent that already runs:** a folder with only an `app.yaml` adds one to the gallery, with its own logo, colours and headers. See [Agent That Already Runs](../server/gallery.md#agent-that-already-runs).
+- **Settings of the gallery in a file:** `ag-ui-kit gallery --config gallery.yaml` takes the title, the users and the minutes until an unused app stops. See [Settings](../server/settings.md#gallery).
+- **Examples in the gallery:** the pages of the examples start them with `odctl up ag-ui-kit desflow-lite`. [Run Without the Gallery](../examples/run-without-the-gallery.md) has the steps to change their code, and to open them in the terminal.
+- **Delivery Dispatch in Sydney:** the five vans drive on a map of Sydney. See [Delivery Dispatch](../examples/delivery-dispatch.md).
+- **Fixed in the gallery:** in Windows, a delete right after an app has stopped waits until its files are free, and no longer fails.
+- **Upgrading:** the fields `model` and `variables` of `app.yaml` are now entries of `env`, and the gallery refuses an app with the old ones. It also no longer passes on its own variables, such as `ANTHROPIC_API_KEY`. Change the `app.yaml` of each app, upload its folder again, and delete the first upload.
+
+    Before, with the key and `INVOICE_DB` in the variables of the gallery:
+
+    ```yaml title="docs/snippets/gallery/upgrading/before.yaml"
+    title: Invoices
+    model: anthropic:claude-sonnet-5-6
+    variables: [INVOICE_DB]
+    ```
+
+    After:
+
+    ```yaml title="docs/snippets/gallery/upgrading/after.yaml"
+    title: Invoices
+    env:
+      llm_model: anthropic:claude-sonnet-5-6
+      llm_api_key: the-key
+      invoice_db: postgresql://user:password@postgres:5432/shop
+    ```
+
 ## Version 0.6.0
 
 - **Gallery:** `ag-ui-kit gallery` serves a page that lists applications, and opens each of them with one click. It installs their packages, starts and stops their programs, and has one login for all. See [Gallery](../server/gallery.md).
@@ -13,8 +43,8 @@ Each release has one section, with the newest first.
 
 ## Version 0.5.0
 
-- **Runs without a page:** a run goes on when its page is loaded again, is closed or loses its connection. A second tab follows the answer as it arrives, and can write and stop. `keep_running` ends a run that no page shows, by default after an hour. See [Leave While the Agent Works](../guides/chat-features/conversations.md#leave-while-the-agent-works).
-- **Several conversations at a time:** the user opens another conversation or another agent while one answers, on the web and in the terminal. The list shows which ones work and which wait for an answer. See [Leave While the Agent Works](../guides/chat-features/conversations.md#leave-while-the-agent-works).
+- **Runs without a page:** a run goes on when its page is loaded again, is closed or loses its connection. A second tab follows the answer as it arrives, and can write and stop. `keep_running` ends a run that no page shows, by default after an hour. See [Background Runs](../guides/chat-features/conversations.md#background-runs).
+- **Several conversations at a time:** the user opens another conversation or another agent while one answers, on the web and in the terminal. The list shows which ones work and which wait for an answer. See [Background Runs](../guides/chat-features/conversations.md#background-runs).
 - **List of conversations:** search by the words in a title or a message, pins, and Delete All. `ConversationStore(keep_days=...)` and `ag-ui-kit serve --keep-days` delete old conversations. A conversation can be saved as Markdown or JSON, from the list or with `ag-ui-kit export`. See [Keep the Conversations](../guides/chat-features/conversations.md#keep-the-conversations).
 - **Continue in a new conversation:** a conversation goes on from any message in a copy, and the first one stays as it is. See [Continue in a New Conversation](../guides/chat-features/conversations.md#continue-in-a-new-conversation).
 - **Custom store:** `Store` is the protocol of what a chat needs to keep conversations, so they can stand in another database than SQLite. See [Custom Store](../guides/chat-features/conversations.md#custom-store).

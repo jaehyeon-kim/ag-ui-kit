@@ -4,8 +4,10 @@ import asyncio
 import contextlib
 import json
 import os
+import shutil
 import sys
 import threading
+import zipfile
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
@@ -83,7 +85,11 @@ async def test_installs_starts_and_deletes_an_upload(
     keeper = make_keeper()
     changes: list[str] = []
     keeper.on_change(lambda: changes.append("change"))
-    folder = make_app(more="model: anthropic:claude-sonnet-5-6\nvariables: [SHOP_DB]\n")
+    more = (
+        "env:\n  llm_model: anthropic:claude-sonnet-5-6\n  llm_api_key: key-of-the-app\n"
+        "  a_new_name: 007\n"
+    )
+    folder = make_app(more=more)
 
     app = await keeper.add(zip_of(folder))
     assert (app.name, app.status, keeper.port_of("my-app")) == (
@@ -98,7 +104,10 @@ async def test_installs_starts_and_deletes_an_upload(
     assert await ask(keeper, "my-app", "/agent") == "the agent"
     found = json.loads(await ask(keeper, "my-app", "/variables"))
     assert found["LLM_MODEL"] == "anthropic:claude-sonnet-5-6"
-    assert found["ANTHROPIC_API_KEY"] == "key-of-anthropic"
+    assert found["ANTHROPIC_API_KEY"] == found["LLM_API_KEY"] == "key-of-the-app"
+    assert found["A_NEW_NAME"] == "007"
+    # The key of the gallery reaches no program
+    assert "key-of-anthropic" not in found.values()
     assert "AG_UI_KIT_PASSWORD" not in found
     assert Path(found["NICEGUI_STORAGE_PATH"]) == tmp_path / "data/state/my-app"
     port = keeper.port_of("my-app")
@@ -206,7 +215,8 @@ async def test_an_app_that_does_not_start_shows_its_log_without_a_key(
 ) -> None:
     text = 'import os\nraise SystemExit("no database at " + os.environ["SHOP_DB"])'
     folder = tmp_path / "examples/shop"
-    make_app("Shop", folder=folder, more="variables: [SHOP_DB]\n", web_py=text)
+    more = "env: {shop_db: postgresql://shop:very-secret@db/shop}\n"
+    make_app("Shop", folder=folder, more=more, web_py=text)
     keeper = make_keeper(examples=tmp_path / "examples")
 
     app = keeper.start("shop")
@@ -312,19 +322,92 @@ async def test_the_data_program_of_an_upload_does_not_run(
     assert not (app.folder / "loaded").exists()
 
 
-async def test_names_the_key_that_is_missing(
-    make_keeper: MakeKeeper, make_app: MakeApp, tmp_path: Path
+async def test_says_where_to_write_the_key_that_is_missing(
+    make_keeper: MakeKeeper, make_app: MakeApp, variables: dict[str, str]
 ) -> None:
-    folder = tmp_path / "examples/shop"
-    make_app("Shop", folder=folder, more="model: openai:gpt-5\n")
-    keeper = make_keeper(examples=tmp_path / "examples")
-    text = "openai:gpt-5 needs a key. Set OPENAI_API_KEY, and start the gallery again."
+    # A key of the gallery itself does not count
+    variables["OPENAI_API_KEY"] = "key-of-openai"
+    keeper = make_keeper()
+    app = await keeper.add(zip_of(make_app(more="env: {llm_model: openai:gpt-5}\n")))
+    await until(app, "ready")
+    text = (
+        "openai:gpt-5 needs a key. Write it in app.yaml under env, as llm_api_key, and "
+        "upload the app again."
+    )
 
     # Before anybody opens it too
-    assert keeper.hint(keeper.apps["shop"]) == text
-    app = keeper.start("shop")
+    assert keeper.hint(app) == text
+    while keeper._works:
+        await asyncio.sleep(0.01)
+    app = keeper.start("my-app")
 
     assert (app.status, app.reason) == ("failed", text)
+
+
+async def test_an_upload_of_the_release_before_says_what_to_change(
+    make_keeper: MakeKeeper, make_app: MakeApp, tmp_path: Path
+) -> None:
+    """A folder as 0.6.0 left it, with the fields that `env` has taken the place of."""
+    place = tmp_path / "data/apps/shop"
+    old = "model: ollama:qwen3.5:4b\nvariables: [SHOP_DB]\n"
+    make_app("Shop", folder=place / "code", more=old)
+    (place / "app.json").write_text(
+        '{"uploaded": "2026-12-30T10:00:00+00:00", "python": "3.14"}'
+    )
+
+    keeper = make_keeper()
+
+    app = keeper.start("shop")
+    assert app.status == "failed"
+    assert "model: write it under env, as llm_model: " in app.reason
+    assert "variables: write each variable under env" in app.reason
+    assert app.reason.endswith("upload the app again, and delete this one.")
+    await keeper.delete("shop")
+    assert not place.exists()
+
+
+async def test_a_connected_agent_is_one_file_and_goes_with_its_conversations(
+    make_keeper: MakeKeeper, tmp_path: Path
+) -> None:
+    keeper = make_keeper()
+    folder = tmp_path / "orders"
+    folder.mkdir()
+    (folder / "app.yaml").write_text(
+        "title: Order Assistant\nagent: http://127.0.0.1:1/\n"
+        "headers: {Authorization: Bearer my-token}\n"
+        "gallery: {password: password-of-the-gallery}\n"
+    )
+
+    app = await keeper.add(zip_of(folder))
+
+    # Nothing is installed
+    assert (app.status, app.is_example, app.can_be_deleted) == ("ready", False, True)
+    await start(keeper, app.name)
+    assert "Order Assistant" in await ask(keeper, app.name, "/")
+    place = tmp_path / "data/apps/order-assistant"
+    assert (place / "code/conversations.db").is_file()
+    assert not (place / "env").exists()
+    # The list is the same after a restart of the gallery
+    again = Library(tmp_path / "data").read()["order-assistant"]
+    assert (again.status, again.is_served) == ("ready", True)
+
+    await keeper.delete(app.name)
+
+    assert not place.exists()
+
+
+async def test_takes_the_login_out_of_a_zip_file_that_a_user_has_made(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    file = tmp_path / "own.zip"
+    with zipfile.ZipFile(file, "w") as made:
+        for one in make_app(more="gallery: {password: my-secret}\n").iterdir():
+            made.write(one, one.name)
+
+    app = Library(tmp_path / "data").add(file, set())
+
+    assert "my-secret" not in (app.folder / "app.yaml").read_text()
+    assert app.spec.title == "My App"
 
 
 async def test_an_agent_elsewhere_gets_the_chat_of_serve(
@@ -571,19 +654,98 @@ async def test_says_what_to_do_for_ollama(
     )
     wanted = {"one": "qwen3.5:4b", "two": "mistral", "three": "llama4"}
 
-    notice, notes = await module._notes_on(client, "http://gpu/v1", wanted)
+    notice, notes = await module._notes_on(client, "http://gpu/v1", None, wanted)
 
     assert notice == ""
-
     assert notes == {"three": "Ollama does not have this model yet: ollama pull llama4"}
 
     def refuse(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused")
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(refuse))
-    notice, notes = await module._notes_on(client, "http://gpu/v1", {"one": "x"})
+    notice, notes = await module._notes_on(
+        client, "http://a:b@gpu/v1", None, {"one": "x"}
+    )
     assert "Ollama does not answer at http://gpu/v1" in notice
     assert "OLLAMA_HOST=0.0.0.0" in notice
-    notice, _ = await module._notes_on(client, "http://a:b@gpu:abc/v1", {"one": "x"})
+    assert notes == {"one": "Ollama does not answer at http://gpu/v1"}
+    notice, _ = await module._notes_on(client, "http://gpu:abc/v1", None, {"one": "x"})
     assert "at http://gpu:abc/v1." in notice
-    assert notes == {"one": "Ollama does not answer"}
+
+
+async def test_asks_each_ollama_that_an_app_names(
+    make_keeper: MakeKeeper,
+    make_app: MakeApp,
+    tmp_path: Path,
+    variables: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    variables["LLM_BASE_URL"] = "http://own/v1"
+    asked: list[tuple[str, str | None, list[str]]] = []
+
+    async def note(
+        client: object, address: str, key: str | None, wanted: dict[str, str]
+    ) -> tuple[str, dict[str, str]]:
+        asked.append((address, key, list(wanted)))
+        return f"{address} is off", dict.fromkeys(wanted, "off")
+
+    monkeypatch.setattr(module, "_notes_on", note)
+    for name, more in (
+        ("one", "llm_model: ollama:x"),
+        (
+            "two",
+            "llm_model: ollama:x, llm_base_url: http://gpu/v1, llm_api_key: key-of-gpu",
+        ),
+        ("three", "llm_model: openai:x, llm_api_key: k"),
+    ):
+        folder = tmp_path / "examples" / name
+        make_app(name.title(), folder=folder, more=f"env: {{{more}}}\n")
+
+    keeper = make_keeper(examples=tmp_path / "examples")
+    for _ in range(100):
+        if keeper.notes:
+            break
+        await asyncio.sleep(0.01)
+
+    assert sorted(asked, key=str) == [
+        ("http://gpu/v1", "key-of-gpu", ["two"]),
+        ("http://own/v1", None, ["one"]),
+    ]
+    assert keeper.notes == {"one": "off", "two": "off"}
+    # The line above the list is for the Ollama of the gallery only
+    assert keeper.notice == "http://own/v1 is off"
+
+
+def test_a_delete_waits_for_a_file_that_is_still_in_use(
+    tmp_path: Path, make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = Library(tmp_path / "data")
+    app = library.add(zip_of(make_app()), set())
+    remove, tries = shutil.rmtree, []
+
+    def in_use(folder: Path) -> None:
+        tries.append(folder)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use", str(folder))
+        remove(folder)
+
+    monkeypatch.setattr("ag_ui_kit.gallery.library.shutil.rmtree", in_use)
+    library.delete(app)
+
+    assert len(tries) == 3
+    assert not app.folder.exists()
+
+
+def test_a_delete_says_which_file_stays_in_use(
+    tmp_path: Path, make_app: MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = Library(tmp_path / "data")
+    app = library.add(zip_of(make_app()), set())
+
+    def in_use(folder: Path) -> None:
+        raise PermissionError(13, "in use", "a.txt")
+
+    monkeypatch.setattr("ag_ui_kit.gallery.library._IN_USE_SECONDS", 0.2)
+    monkeypatch.setattr("ag_ui_kit.gallery.library.shutil.rmtree", in_use)
+    with pytest.raises(AppError, match="a.txt cannot be removed: in use"):
+        library.delete(app)

@@ -7,16 +7,18 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from ag_ui_kit.gallery.archive import unpack
-from ag_ui_kit.gallery.spec import AppError, AppSpec, folder_name, read_app
+from ag_ui_kit.gallery.archive import unpack, without_gallery
+from ag_ui_kit.gallery.spec import SPEC, AppError, AppSpec, folder_name, read_app
 
 Status = Literal["installing", "ready", "starting", "running", "failed"]
 _NOTE = "app.json"
+_IN_USE_SECONDS = 5.0
 _PYTHON = f"{sys.version_info.major}.{sys.version_info.minor}"
 
 
@@ -38,13 +40,18 @@ class App:
     """What the user can do, or what is going on."""
     lines: list[str] = field(default_factory=list)
     """The last lines of a program that failed."""
-    is_served: bool = False
-    """Whether it is the chat of `ag-ui-kit serve` for an agent that runs elsewhere."""
+    is_named: bool = False
+    """Whether AG_UI_KIT_AGENT names its agent, and nobody has uploaded it."""
+
+    @property
+    def is_served(self) -> bool:
+        """Whether the gallery makes its chat, for an agent that runs elsewhere."""
+        return self.is_named or not self.spec.has_own_chat
 
     @property
     def is_example(self) -> bool:
         """Whether the app is one of the examples of the image."""
-        return self.uploaded is None and not self.is_served
+        return self.uploaded is None and not self.is_named
 
     @property
     def can_be_deleted(self) -> bool:
@@ -86,7 +93,7 @@ class Library:
         found: dict[str, App] = {}
         examples = self._examples
         for folder in sorted(examples.iterdir()) if examples else []:
-            if (folder / "app.yaml").is_file():
+            if (folder / SPEC).is_file():
                 spec = read_app(folder)
                 name = folder_name(spec.title, found)
                 found[name] = App(name, spec, folder, Path(sys.executable))
@@ -128,6 +135,10 @@ class Library:
             whole.mkdir()
             unpack(file, whole / "code")
             spec = read_app(whole / "code")
+            if spec.gallery is not None:
+                # A zip file that `ag-ui-kit apps upload` has not made
+                file = whole / "code" / SPEC
+                file.write_text(without_gallery(file.read_text("utf-8-sig")), "utf-8")
             uploaded = datetime.now(UTC)
             _write_note(whole, uploaded, python=None)
             # Two uploads at once would choose the same name
@@ -135,7 +146,8 @@ class Library:
                 there = {one.name for one in self._apps.iterdir()}
                 name = folder_name(spec.title, taken | there)
                 whole.rename(self._apps / name)
-        return self._app_of(name, spec, uploaded, "installing")
+        status: Status = "installing" if spec.has_own_chat else "ready"
+        return self._app_of(name, spec, uploaded, status)
 
     def installed(self, app: App) -> None:
         """Note that the packages of an app are installed, for this version of Python.
@@ -157,8 +169,7 @@ class Library:
         """
         try:
             for folder in (self._apps / app.name, self.state_of(app)):
-                if folder.exists():
-                    shutil.rmtree(folder)
+                _remove(folder)
         except OSError as error:
             raise AppError(
                 f"{error.filename} cannot be removed: {error.strerror}"
@@ -198,12 +209,17 @@ class Library:
         try:
             spec = read_app(place / "code")
         except AppError as error:
-            app = self._app_of(
-                place.name, AppSpec(title=place.name), uploaded, "failed"
+            unknown = AppSpec(title=place.name)
+            app = self._app_of(place.name, unknown, uploaded, "failed")
+            # Such as the format of an earlier release
+            wrong = ". ".join(str(error).splitlines())
+            app.reason = (
+                f"{wrong}. Correct it, upload the app again, and delete this one."
             )
-            app.reason = str(error)
             return app
         app = self._app_of(place.name, spec, uploaded, "ready")
+        if app.is_served:
+            return app
         if note.get("python") != _PYTHON or not app.python.exists():
             app.status = "installing"
         return app
@@ -228,10 +244,29 @@ class Library:
     ) -> App:
         place = self._apps / name
         inside = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
-        return App(name, spec, place / "code", place / "env" / inside, uploaded, status)
+        # The chat that the gallery makes needs no packages of its own
+        own = place / "env" / inside
+        python = own if spec.has_own_chat else Path(sys.executable)
+        return App(name, spec, place / "code", python, uploaded, status)
 
 
 def _write_note(place: Path, uploaded: datetime, *, python: str | None) -> None:
     """Write what the folder itself does not tell."""
     note = {"uploaded": uploaded.isoformat(), "python": python}
     (place / _NOTE).write_text(json.dumps(note), encoding="utf-8")
+
+
+def _remove(folder: Path) -> None:
+    """Remove a folder, and wait for a program that still uses a file of it.
+
+    In Windows the Python of a virtual environment starts a second process, which ends a
+    moment after the first one.
+    """
+    until = time.monotonic() + _IN_USE_SECONDS
+    while folder.exists():
+        try:
+            shutil.rmtree(folder)
+        except PermissionError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.1)

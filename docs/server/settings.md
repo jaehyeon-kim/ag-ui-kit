@@ -1,10 +1,12 @@
 # Settings
 
-The chat server takes environment variables. Each option of [`ag-ui-kit serve`](../cli/serve.md) has one, such as `AG_UI_KIT_KEEP_DAYS` for `--keep-days`, and the Docker image starts this command. The headers and the password have only a variable or a file, and no option.
+This page lists the settings of the chat server, [`ag-ui-kit serve`](../cli/serve.md), and of the gallery, [`ag-ui-kit gallery`](../cli/gallery.md). The settings of an app are in its [`app.yaml`](gallery.md#app-format).
 
 ---
 
 ## Chat
+
+The chat server takes environment variables. Each option has one, such as `AG_UI_KIT_KEEP_DAYS` for `--keep-days`. The headers and the password have only a variable or a file, and no option.
 
 | Variable | What it sets | In the image |
 |---|---|---|
@@ -38,14 +40,35 @@ The chat server takes environment variables. Each option of [`ag-ui-kit serve`](
 
 ## Gallery
 
-[`ag-ui-kit gallery`](../cli/gallery.md) has these variables of its own:
+The settings of the gallery are in a file, `gallery.yaml`:
+
+```yaml title="docs/snippets/gallery/gallery.yaml"
+title: Apps of the Shop
+idle_minutes: 30
+users:
+  user: password
+  ann: another-password
+```
+
+`ag-ui-kit gallery --config gallery.yaml` reads it. In a container, the variable `AG_UI_KIT_GALLERY_CONFIG` names it too. For the gallery of odctl, [Agent Chat](https://jaehyeon.me/odctl/latest/guides/ag-ui-kit/) in the docs of odctl says where the file goes. Each field is optional:
+
+| Field | Default | What it is |
+|---|---|---|
+| `title` | `Gallery` | title of the page with the list |
+| `idle_minutes` | `15` | minutes without a page and without a run after which an app stops |
+| `users` | none | the password of each user, by name. Without users, there is no login |
+
+An option of the command or a variable comes before the file. When both name users, those of the file have no login. The gallery reads the file when it starts, so start it again after a change.
 
 | Variable | What it sets | In the image |
 |---|---|---|
+| `AG_UI_KIT_GALLERY_CONFIG` | the file with the settings above | none |
+| `AG_UI_KIT_GALLERY_TITLE` | `title` | none |
+| `AG_UI_KIT_GALLERY_IDLE` | `idle_minutes` | none |
 | `AG_UI_KIT_GALLERY_DATA` | folder for the uploaded apps, their packages and their conversations | `/data/gallery` |
 | `AG_UI_KIT_GALLERY_EXAMPLES` | folder with apps that users cannot delete | `/opt/examples` |
-| `AG_UI_KIT_GALLERY_TITLE` | title of the page with the list | `Gallery` |
-| `AG_UI_KIT_GALLERY_IDLE` | minutes without a page and without a run after which an app stops | `15` |
 | `AG_UI_KIT_GALLERY_URL` | address of the gallery for [`ag-ui-kit apps`](../cli/apps.md) | none, so `http://127.0.0.1:8080` |
 
-`AG_UI_KIT_HOST`, `AG_UI_KIT_PORT` and the variables of the login work as for the chat. `AG_UI_KIT_AGENT` puts [one more agent](gallery.md#agent-that-already-runs) into the list, and the other variables of the chat, such as `AG_UI_KIT_TITLE`, apply to it. The gallery also reads the [key of each provider](gallery.md#models-and-keys), and `LLM_BASE_URL` for another address of Ollama.
+- **Login and address:** `AG_UI_KIT_HOST`, `AG_UI_KIT_PORT` and the variables of the login work as for the chat.
+- **One agent without an upload:** `AG_UI_KIT_AGENT` puts an agent that already runs into the list. The other variables of the chat, such as `AG_UI_KIT_TITLE`, `AG_UI_KIT_COLORS` and `AG_UI_KIT_HEADERS`, apply to it. For more than one agent, [upload an `app.yaml`](gallery.md#agent-that-already-runs) for each.
+- **Ollama:** `LLM_BASE_URL` is the address of Ollama for each app without an `llm_base_url` of its own.

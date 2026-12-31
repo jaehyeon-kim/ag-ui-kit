@@ -1,6 +1,6 @@
 """Loads the routes of the vans, for today from 10:52 and for yesterday before that.
 
-It takes back every change of the dispatcher, so a second start gives the first routes again.
+It discards every change of the dispatcher, so each start gives the original routes.
 desflow and PostgreSQL have to run: python load.py
 """
 

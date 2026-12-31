@@ -20,13 +20,13 @@ from ag_ui_kit.gallery.library import App, Library, Status
 from ag_ui_kit.gallery.processes import LINES, Program, Relay, free_port
 from ag_ui_kit.gallery.spec import AppError, AppSpec, folder_name
 from ag_ui_kit.gallery.variables import (
-    missing_key,
+    needs_key,
     ollama_address,
-    ollama_key,
     plain_variables,
     provider_of,
     variables_of,
     variables_of_chat,
+    variables_of_made_chat,
     without_login,
 )
 
@@ -96,7 +96,7 @@ class Keeper:
             )
             name = folder_name(spec.title, self.apps)
             python = Path(sys.executable)
-            self.apps[name] = App(name, spec, Path.cwd(), python, is_served=True)
+            self.apps[name] = App(name, spec, Path.cwd(), python, is_named=True)
         self.notes: dict[str, str] = {}
         """What the user has to do for the model of an app, by the name of the app."""
         self.notice = ""
@@ -162,10 +162,10 @@ class Keeper:
         """
         if app.reason:
             return app.reason
-        if name := missing_key(app.spec, self._variables):
+        if needs_key(app.spec):
             return (
-                f"{app.spec.model} needs a key. Set {name}, and start the gallery "
-                "again."
+                f"{app.spec.model} needs a key. Write it in app.yaml under env, as "
+                "llm_api_key, and upload the app again."
             )
         return self.notes.get(app.name, "")
 
@@ -265,7 +265,8 @@ class Keeper:
         others = {name: one for name, one in self.apps.items() if not one.is_example}
         # The newest upload is the first one
         self.apps = {**examples, app.name: app, **others}
-        self._begin(app, self._install(app))
+        if app.status == "installing":
+            self._begin(app, self._install(app))
         self._tell()
         return app
 
@@ -327,8 +328,8 @@ class Keeper:
         self._works[app.name] = asyncio.create_task(whole(), name=f"app {app.name}")
 
     def _may_start(self, app: App) -> bool:
-        """Refuse an app whose key is missing, with the name of the variable."""
-        if missing_key(app.spec, self._variables) is None:
+        """Refuse an app whose key is missing, and say where to write it."""
+        if not needs_key(app.spec):
             return True
         app.reason, app.lines = "", []
         self._set(app, "failed", self.hint(app))
@@ -426,7 +427,7 @@ class Keeper:
         lines: deque[str] = deque(maxlen=LINES)
         run = self._runs[app.name] = _Run(free_port())
         variables = self._variables_of(app) | {"WEB_PORT": str(run.port)}
-        programs = [[app.spec.web]]
+        programs = [[app.spec.web or "web.py"]]
         try:
             if app.is_served:
                 variables["AG_UI_KIT_PORT"] = str(run.port)
@@ -510,7 +511,7 @@ class Keeper:
         if not app.spec.is_agent_elsewhere:
             return self._idle_seconds
         longest = KEEP_RUNNING
-        if app.is_served:
+        if app.is_named:
             with contextlib.suppress(ValueError):
                 longest = float(
                     self._variables.get("AG_UI_KIT_KEEP_RUNNING") or longest
@@ -518,12 +519,16 @@ class Keeper:
         return max(self._idle_seconds, longest)
 
     def _variables_of(self, app: App) -> dict[str, str]:
-        if app.is_served:
+        if app.is_named:
             found = variables_of_chat(
                 app.spec.agent, self._variables, has_login=self._has_login
             )
+        elif app.is_served:
+            found = variables_of_made_chat(
+                app.spec, self._variables, has_login=self._has_login
+            )
         else:
-            found = variables_of(app.spec, self._variables)
+            found = variables_of(app.spec, self._variables, is_example=app.is_example)
         # NiceGUI would write it into the code, which nobody may write in the image
         found["NICEGUI_STORAGE_PATH"] = str(self._library.state_of(app))
         return found
@@ -573,22 +578,23 @@ class Keeper:
 
     async def _ask_ollama(self) -> None:
         """Say what to do when Ollama does not answer, or has not the model of an app."""
-        address = ollama_address(self._variables)
-        key = ollama_key(self._variables)
-        headers = {"Authorization": f"Bearer {key}"} if key else {}
-        async with httpx.AsyncClient(
-            headers=headers, timeout=5, trust_env=False
-        ) as client:
+        own = ollama_address(self._variables)
+        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
             while True:
-                wanted = {
-                    name: app.spec.model.partition(":")[2]
-                    for name, app in self.apps.items()
-                    if app.spec.model and provider_of(app.spec.model) == "ollama"
-                }
+                # An app can name another Ollama, or a key for it
+                asked: dict[tuple[str, str | None], dict[str, str]] = {}
+                for name, app in self.apps.items():
+                    if app.spec.model and provider_of(app.spec.model) == "ollama":
+                        address = ollama_address(self._variables, app.spec)
+                        model = app.spec.model.partition(":")[2]
+                        asked.setdefault((address, app.spec.api_key), {})[name] = model
                 notice = ""
                 notes: dict[str, str] = {}
-                if wanted:
-                    notice, notes = await _notes_on(client, address, wanted)
+                for (address, key), wanted in asked.items():
+                    text, found = await _notes_on(client, address, key, wanted)
+                    notes |= found
+                    if address == own:
+                        notice = notice or text
                 if (notice, notes) != (self.notice, self.notes):
                     self.notice, self.notes = notice, notes
                     self._tell()
@@ -611,19 +617,21 @@ class Keeper:
 
 
 async def _notes_on(
-    client: httpx.AsyncClient, address: str, wanted: Mapping[str, str]
+    client: httpx.AsyncClient, address: str, key: str | None, wanted: Mapping[str, str]
 ) -> tuple[str, dict[str, str]]:
     """Ask Ollama for its models. Return a notice, and a sentence for each app without one."""
     try:
-        answer = await client.get(f"{address.rstrip('/')}/models")
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        answer = await client.get(f"{address.rstrip('/')}/models", headers=headers)
         answer.raise_for_status()
         there = {str(one["id"]) for one in answer.json()["data"] or []}
     except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
+        short = f"Ollama does not answer at {without_login(address)}"
         text = (
-            f"Ollama does not answer at {without_login(address)}. Start it. On Linux it also has to listen "
-            "for containers: OLLAMA_HOST=0.0.0.0 ollama serve"
+            f"{short}. Start it. On Linux it also has to listen for containers: "
+            "OLLAMA_HOST=0.0.0.0 ollama serve"
         )
-        return text, dict.fromkeys(wanted, "Ollama does not answer")
+        return text, dict.fromkeys(wanted, short)
     return "", {
         name: f"Ollama does not have this model yet: ollama pull {model}"
         for name, model in wanted.items()

@@ -46,4 +46,4 @@ Each guide describes one part of ag-ui-kit, with its options, its limits and a r
 | [Inspector](debug-and-test/inspector.md) | the events, the tools, the state and the tokens of a run |
 | [Test an Interface](debug-and-test/test-an-interface.md) | scripted agents, and `ag-ui-kit check` |
 
-[Configuration](../configuration/index.md) covers the look and all options of a chat, and [Server](../server/index.md) a chat without Python code.
+[Configuration](../configuration/index.md) covers the theme, the icons and all options of a chat, and [Server](../server/index.md) a chat without Python code.

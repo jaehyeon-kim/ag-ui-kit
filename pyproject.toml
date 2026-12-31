@@ -1,6 +1,6 @@
 [project]
 name = "ag-ui-kit"
-version = "0.6.0"
+version = "0.7.0"
 description = "Chat interfaces for AI agents in Python, on the web and in the terminal: tool results as tables, charts and forms, approvals, attachments and saved conversations, with any agent that serves AG-UI."
 readme = "README.md"
 authors = [
